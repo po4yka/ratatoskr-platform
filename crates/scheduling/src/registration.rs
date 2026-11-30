@@ -350,4 +350,62 @@ mod tests {
             None
         );
     }
+
+    #[test]
+    fn the_previous_grid_point_is_strictly_before_an_off_grid_due_time() {
+        assert_eq!(
+            previous_before("0 6 * * *", at("2026-10-10T06:30:00Z"), WEEK),
+            Some(at("2026-10-10T06:00:00Z"))
+        );
+    }
+
+    #[test]
+    fn the_next_occurrence_is_strictly_after_a_due_time_on_the_grid() {
+        assert_eq!(
+            next_after("0 3 * * *", at("2026-11-30T03:00:00Z")),
+            Some(at("2026-12-01T03:00:00Z"))
+        );
+    }
+
+    #[test]
+    fn the_next_occurrence_ignores_the_fraction_of_a_second() {
+        assert_eq!(
+            next_after("0 3 * * *", at("2026-11-30T02:59:59.5Z")),
+            Some(at("2026-11-30T03:00:00Z"))
+        );
+    }
+
+    #[test]
+    fn the_next_occurrence_of_a_step_expression_is_the_next_step() {
+        assert_eq!(
+            next_after("*/15 * * * *", at("2026-11-30T10:07:00Z")),
+            Some(at("2026-11-30T10:15:00Z"))
+        );
+    }
+
+    // The day-of-week field counts from Sunday as 1, not as 0. 2026-11-30 is a Monday.
+    #[test]
+    fn day_of_week_one_is_sunday_and_names_are_accepted() {
+        assert_eq!(
+            next_after("0 6 * * 1", at("2026-11-30T00:00:00Z")),
+            Some(at("2026-12-06T06:00:00Z"))
+        );
+        assert_eq!(
+            next_after("0 6 * * mon", at("2026-11-30T00:00:00Z")),
+            Some(at("2026-11-30T06:00:00Z"))
+        );
+    }
+
+    #[test]
+    fn only_five_field_expressions_are_evaluated() {
+        let now = at("2026-11-30T00:00:00Z");
+        assert_eq!(next_after("0 6 * *", now), None);
+        assert_eq!(next_after("0 0 6 * * *", now), None);
+        assert_eq!(next_after("0 0 6 * * * 2027", now), None);
+    }
+
+    #[test]
+    fn an_expression_that_never_occurs_has_no_next_occurrence() {
+        assert_eq!(next_after("0 0 31 2 *", at("2026-11-30T00:00:00Z")), None);
+    }
 }
