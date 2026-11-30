@@ -79,7 +79,7 @@ COPY --from=builder /out/ /
 # ---------------------------------------------------------------------------------------------
 # runtime
 # ---------------------------------------------------------------------------------------------
-FROM debian:12-slim@sha256:7c7b2c966bc9ee8cedfeef67e0e279108992c77681fa595db4a9d65c06ccc587 AS runtime
+FROM debian:12-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS runtime
 
 # The trust store the OTLP exporter's `tls-roots` feature reads. Without it an `https://` collector
 # endpoint fails at handshake time, which surfaces as spans that silently never arrive.
