@@ -466,8 +466,11 @@ pub struct ListedSession {
 
 /// The columns and joins of the session listing: the bound device, and for a `site_owner`
 /// session its site and the hostname of the site's approval.
-const LISTED_FROM: &str =
-    "select s.session_id, s.user_id, s.kind, s.issued_at, s.expires_at, s.last_seen_at,
+// A macro rather than a `const`, so `concat!` can join it into the two statements below and each
+// stays a `&'static str`: sqlx takes only static text, or text a caller asserts is safe.
+macro_rules! listed_from {
+    () => {
+        "select s.session_id, s.user_id, s.kind, s.issued_at, s.expires_at, s.last_seen_at,
             d.device_id as device_id, d.kind as device_kind, d.display_name as device_name,
             a.site_id as site_id, a.hostname as hostname
        from identity.sessions s
@@ -477,7 +480,9 @@ const LISTED_FROM: &str =
       where s.user_id = $1
         and s.revoked_at is null
         and s.expires_at > $2
-        and (s.kind <> 'site_owner' or coalesce(s.last_seen_at, s.issued_at) > $3)";
+        and (s.kind <> 'site_owner' or coalesce(s.last_seen_at, s.issued_at) > $3)"
+    };
+}
 
 /// List one user's live sessions, newest first, cursor-paginated.
 ///
@@ -502,24 +507,26 @@ where
     // One row beyond the limit answers "is there a next page" without a second query. The two
     // statement shapes differ only in their cursor predicate, so one execution site serves both.
     let fetch = limit + 1;
-    let sql_with_cursor = format!(
-        "{LISTED_FROM}
+    let sql_with_cursor: &'static str = concat!(
+        listed_from!(),
+        "
                 and (s.issued_at, s.session_id) < ($4, $5)
               order by s.issued_at desc, s.session_id desc
               limit $6"
     );
-    let sql_first_page = format!(
-        "{LISTED_FROM}
+    let sql_first_page: &'static str = concat!(
+        listed_from!(),
+        "
               order by s.issued_at desc, s.session_id desc
               limit $4"
     );
     let idle_before = to_offset(now - SITE_OWNER_IDLE);
     let mut query = match after {
-        Some((_, _)) => sqlx::query(&sql_with_cursor)
+        Some((_, _)) => sqlx::query(sql_with_cursor)
             .bind(user_id)
             .bind(to_offset(now))
             .bind(idle_before),
-        None => sqlx::query(&sql_first_page)
+        None => sqlx::query(sql_first_page)
             .bind(user_id)
             .bind(to_offset(now))
             .bind(idle_before),

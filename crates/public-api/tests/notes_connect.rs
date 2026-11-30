@@ -213,10 +213,11 @@ async fn refused_connect_keeps_no_notes_text() {
         "the operation holds the notes text: {stored}"
     );
     for table in ["operation_errors", "operation_progress"] {
-        let (found,): (i64,) = sqlx::query_as(&format!(
+        // `table` comes from the fixed list of this loop.
+        let (found,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "select count(*) from operations.{table} as row \
               where row::text like '%MARKER-NOTES-TEXT%'"
-        ))
+        )))
         .fetch_one(harness.pool())
         .await
         .expect("the table scan");

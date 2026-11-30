@@ -169,7 +169,7 @@ async fn upload_content(
     if content.is_empty() {
         return Err(FailureKind::InvalidRequest);
     }
-    let hash = format!("{:x}", Sha256::digest(&content));
+    let hash = hex::encode(Sha256::digest(&content));
     let blobs = format!("/v1/notes/connections/{}/blobs", scoped.connection_id);
     let claims = site_claims(principal, correlation, site);
     let mut json_claims = claims.clone();

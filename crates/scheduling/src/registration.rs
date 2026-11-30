@@ -3,9 +3,9 @@
 use std::collections::BTreeSet;
 use std::str::FromStr as _;
 
-use chrono::DateTime;
-use cron::Schedule;
 use jiff::Timestamp;
+use jiff::tz::TimeZone;
+use jiff_cron::Schedule;
 use platform_eventing::inbox::Outcome;
 use platform_eventing::{Handler, Incoming, MessageClass, Subject};
 use platform_identity::{AuditEvent, AuditOutcome};
@@ -240,9 +240,9 @@ pub(crate) fn next_after(expression: &str, after: Timestamp) -> Option<Timestamp
         return None;
     }
     let schedule = Schedule::from_str(&format!("0 {expression} *")).ok()?;
-    let after = DateTime::from_timestamp(after.as_second(), 0)?;
-    let next = schedule.after(&after).next()?;
-    Timestamp::from_second(next.timestamp()).ok()
+    let after = whole_second_utc(after)?;
+    let next = schedule.after(after).next()?;
+    Timestamp::from_second(next.timestamp().as_second()).ok()
 }
 
 /// The cron grid point strictly before `due`, at most `max_back` earlier.
@@ -260,13 +260,22 @@ pub(crate) fn previous_before(
         return None;
     }
     let schedule = Schedule::from_str(&format!("0 {expression} *")).ok()?;
-    let due_at = DateTime::from_timestamp(due.as_second(), 0)?;
+    let due_at = whole_second_utc(due)?;
     let floor = due.checked_sub(max_back).ok()?;
     let previous = schedule
-        .after(&due_at)
+        .after(due_at)
         .next_back()
-        .and_then(|previous| Timestamp::from_second(previous.timestamp()).ok());
+        .and_then(|previous| Timestamp::from_second(previous.timestamp().as_second()).ok());
     Some(previous.map_or(floor, |previous| previous.max(floor)))
+}
+
+/// `at` in UTC, truncated to the whole second: the cron grid has no sub-second field.
+fn whole_second_utc(at: Timestamp) -> Option<jiff::Zoned> {
+    Some(
+        Timestamp::from_second(at.as_second())
+            .ok()?
+            .to_zoned(TimeZone::UTC),
+    )
 }
 
 /// Deterministic identifier of the occurrence of `schedule_id` due at `due_at`.

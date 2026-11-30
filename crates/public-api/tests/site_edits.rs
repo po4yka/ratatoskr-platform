@@ -50,7 +50,7 @@ fn content() -> String {
 }
 
 fn content_hash() -> String {
-    format!("{:x}", Sha256::digest(content().as_bytes()))
+    hex::encode(Sha256::digest(content().as_bytes()))
 }
 
 fn blob_ref() -> Value {
@@ -405,7 +405,8 @@ async fn edit_content_never_enters_outbox_logs_or_stream() {
     for (schema, table) in tables {
         let sql =
             format!("select count(*) from {schema}.{table} t where position($1 in t::text) > 0");
-        let rows: i64 = sqlx::query_scalar(&sql)
+        // `schema` and `table` are names the catalogue of this test's own database returned.
+        let rows: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
             .bind(MARKER)
             .fetch_one(harness.pool())
             .await

@@ -43,7 +43,7 @@ fn write_mode_uri() -> String {
 fn blob_of(bytes: &[u8], media_type: &str) -> serde_json::Value {
     serde_json::json!({
         "owner_service": "ratatoskr-notes",
-        "digest": { "algorithm": "sha256", "hex": format!("{:x}", Sha256::digest(bytes)) },
+        "digest": { "algorithm": "sha256", "hex": hex::encode(Sha256::digest(bytes)) },
         "media_type": media_type,
         "length_bytes": bytes.len(),
     })
@@ -309,7 +309,7 @@ async fn write_command_carries_no_file_bytes() {
     assert_eq!(payload["origin"], "platform");
     assert_eq!(
         payload["idempotency_key"]["hex"],
-        format!("{:x}", Sha256::digest(b"write-1"))
+        hex::encode(Sha256::digest(b"write-1"))
     );
     assert_eq!(
         payload["operation"]["update"]["blob"],

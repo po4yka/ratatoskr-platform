@@ -369,7 +369,7 @@ fn social_command(
     social: &SocialCaptureProvenance,
 ) -> Result<serde_json::Value, FailureKind> {
     let original_permalink = PostPermalink::parse(url).map_err(|_| FailureKind::InvalidRequest)?;
-    let hex = format!("{:x}", Sha256::digest(idempotency_key.as_bytes()));
+    let hex = hex::encode(Sha256::digest(idempotency_key.as_bytes()));
     let hex = DigestHex::parse(&hex).map_err(|_| FailureKind::RequestTimeout)?;
     let social_payload = SocialCaptureRequested {
         operation_id: OperationId(operation.operation_id),

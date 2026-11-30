@@ -60,13 +60,10 @@ async fn the_schema_applies_once_and_tolerates_being_applied_again() {
     // collation is stated rather than inherited, so a text index behaves the same here as where it
     // is built. The name comes from a UUID and can carry no injection.
     admin_pool
-        .execute(
-            format!(
-                r#"create database "{name}" template template0
-                   locale_provider icu icu_locale 'und-x-icu' encoding 'UTF8'"#
-            )
-            .as_str(),
-        )
+        .execute(sqlx::AssertSqlSafe(format!(
+            r#"create database "{name}" template template0
+               locale_provider icu icu_locale 'und-x-icu' encoding 'UTF8'"#
+        )))
         .await
         .expect("a disposable database");
 
@@ -88,17 +85,20 @@ async fn the_schema_applies_once_and_tolerates_being_applied_again() {
         "operations.operations",
         "platform_ingest.webhook_sources",
     ] {
-        let present: Option<String> =
-            sqlx::query_scalar(&format!("select to_regclass('{table}')::text"))
-                .fetch_one(database.pool())
-                .await
-                .expect("the catalogue must be readable");
+        let present: Option<String> = sqlx::query_scalar("select to_regclass($1)::text")
+            .bind(table)
+            .fetch_one(database.pool())
+            .await
+            .expect("the catalogue must be readable");
         assert!(present.is_some(), "{table} must exist after apply_schema");
     }
 
     database.close().await;
     admin_pool
-        .execute(format!(r#"drop database "{name}" with (force)"#).as_str())
+        // `name` is the UUID-derived name this test generated above.
+        .execute(sqlx::AssertSqlSafe(format!(
+            r#"drop database "{name}" with (force)"#
+        )))
         .await
         .expect("the disposable database must be droppable");
     admin_pool.close().await;

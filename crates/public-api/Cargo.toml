@@ -54,6 +54,7 @@ time.workspace       = true
 tracing.workspace    = true
 fs4.workspace        = true
 sha2.workspace       = true
+hex.workspace        = true
 secrecy.workspace    = true
 tower-http.workspace = true
 

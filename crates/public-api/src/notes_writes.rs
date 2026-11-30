@@ -337,7 +337,7 @@ async fn submit(
 
 /// The SHA-256 of the caller's `Idempotency-Key`, as the command carries it.
 fn key_digest(key: &str) -> Result<ContentDigest, FailureKind> {
-    let hex = DigestHex::parse(&format!("{:x}", Sha256::digest(key.as_bytes())))
+    let hex = DigestHex::parse(&hex::encode(Sha256::digest(key.as_bytes())))
         .map_err(|_| FailureKind::RequestTimeout)?;
     Ok(ContentDigest {
         algorithm: DigestAlgorithm::Sha256,

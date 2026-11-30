@@ -228,7 +228,8 @@ async fn device_session_cannot_issue_code() {
 /// The rows of `identity.<table>` whose text form holds `needle`.
 async fn rows_holding(pool: &sqlx::PgPool, table: &str, needle: &str) -> i64 {
     let sql = format!("select count(*) from identity.{table} t where position($1 in t::text) > 0");
-    sqlx::query_scalar(&sql)
+    // `table` is a name the catalogue of this test's own database returned.
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
         .bind(needle)
         .fetch_one(pool)
         .await

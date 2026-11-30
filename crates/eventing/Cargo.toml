@@ -22,6 +22,7 @@ ratatoskr-event-envelope.workspace       = true
 ratatoskr-operation-contracts.workspace  = true
 ratatoskr-document-contracts.workspace   = true
 sha2.workspace       = true
+hex.workspace        = true
 async-nats.workspace  = true
 futures-util.workspace = true
 sqlx.workspace       = true

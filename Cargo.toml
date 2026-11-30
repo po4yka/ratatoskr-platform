@@ -75,7 +75,7 @@ ratatoskr-sites-contracts = { git = "https://github.com/po4yka/ratatoskr-contrac
 # ledger to record.
 # `time` rather than `chrono`: contracts uses jiff on the wire, neither is a native sqlx type, and
 # `time::OffsetDateTime` converts to a jiff::Timestamp through unix nanoseconds without a calendar.
-sqlx = { version = "0.8.6", default-features = false, features = [
+sqlx = { version = "0.9.1", default-features = false, features = [
     "runtime-tokio", "tls-rustls-ring", "postgres", "uuid", "time", "macros",
 ] }
 
@@ -85,26 +85,26 @@ sqlx = { version = "0.8.6", default-features = false, features = [
 fs4 = { version = "1.1.0", default-features = false, features = ["sync"] }
 
 # ---- async runtime and HTTP ----
-tokio      = { version = "1.53.1", features = ["rt-multi-thread", "macros", "signal", "net", "time", "sync"] }
+tokio      = { version = "1.54.1", features = ["rt-multi-thread", "macros", "signal", "net", "time", "sync"] }
 axum       = { version = "0.8.9", default-features = false, features = ["http1", "json", "matched-path", "query", "tokio", "tracing"] }
 tower      = "0.5.3"
-tower-http = { version = "0.7.0", default-features = false, features = ["catch-panic", "limit", "timeout"] }
+tower-http = { version = "0.7.1", default-features = false, features = ["catch-panic", "limit", "timeout"] }
 http       = "1.5.0"
 http-body-util = "0.1.5"
-hyper          = { version = "1.11.0", features = ["client", "http1"] }
-hyper-util     = { version = "0.1.20", features = ["client-legacy", "tokio", "http1"] }
+hyper          = { version = "1.13.0", features = ["client", "http1"] }
+hyper-util     = { version = "0.1.21", features = ["client-legacy", "tokio", "http1"] }
 
 # ---- configuration ----
 figment = { version = "0.10.19", features = ["env"] }
 secrecy = { version = "0.10.3", features = ["serde"] }
-url     = { version = "2.5.8", features = ["serde"] }
+url     = { version = "2.5.9", features = ["serde"] }
 
 # ---- telemetry ----
 tracing                     = "0.1.44"
 tracing-subscriber          = { version = "0.3.23", default-features = false, features = ["std", "registry", "env-filter", "fmt", "json", "ansi"] }
-tracing-opentelemetry       = "0.33.0"
-opentelemetry               = "0.32.0"
-opentelemetry_sdk           = { version = "0.32.1", features = ["rt-tokio", "trace"] }
+tracing-opentelemetry       = "0.34.0"
+opentelemetry               = "0.33.1"
+opentelemetry_sdk           = { version = "0.33.1", features = ["rt-tokio", "trace"] }
 # The three `tls-*` features are load-bearing, not defensive. Without a TLS feature the exporter
 # REFUSES to build for an `https://` endpoint ("uses HTTPS but no TLS feature is enabled"), so the
 # process exits 1 — while validation rule V7 and `.env.example` both advertise `https`, and the one
@@ -112,7 +112,7 @@ opentelemetry_sdk           = { version = "0.32.1", features = ["rt-tokio", "tra
 # `tls-ring` is the crypto provider; the two root sets are the trust anchors, and tonic merges them:
 # `tls-webpki-roots` works in an image with no CA bundle, `tls-roots` picks up a private CA an
 # operator installed in the image's trust store.
-opentelemetry-otlp          = { version = "0.32.0", default-features = false, features = ["grpc-tonic", "trace", "tls-ring", "tls-roots", "tls-webpki-roots"] }
+opentelemetry-otlp          = { version = "0.33.1", default-features = false, features = ["grpc-tonic", "trace", "tls-ring", "tls-roots", "tls-webpki-roots"] }
 metrics                     = "0.24.6"
 metrics-exporter-prometheus = { version = "0.18.3", default-features = false }
 
@@ -122,22 +122,25 @@ metrics-exporter-prometheus = { version = "0.18.3", default-features = false }
 # time, which is what makes duplicate publication refusable by a primary key (ARCHITECTURE.md S14).
 # The SHA-1 underneath v5 is not a security control there — both inputs are values this system
 # minted, and nothing is authenticated by the digest.
-uuid = { version = "1.18.1", features = ["v5", "v7", "serde"] }
+uuid = { version = "1.29.3", features = ["v5", "v7", "serde"] }
 # `time` is sqlx's timestamptz type here; contracts speaks jiff. The two convert through unix
 # nanoseconds, which needs no calendar and cannot be ambiguous.
-time = { version = "0.3.44", default-features = false, features = ["std"] }
-jiff = { version = "0.2.15", default-features = false, features = ["std"] }
-cron = "0.17.0"
-chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+time = { version = "0.3.55", default-features = false, features = ["std"] }
+jiff = { version = "0.2.46", default-features = false, features = ["std"] }
+# `jiff-cron` and not `cron`: a fork with the same expression parser and a rewritten evaluator on
+# jiff, so no chrono (RUSTSEC-2026-0543, unmaintained) enters the graph. For the five-field UTC use
+# here it gave the same occurrences as cron 0.17 on every expression compared, and the tests in
+# `crates/scheduling/src/registration.rs` pin that.
+jiff-cron = "0.3.0"
 
 # ---- the bus ----
 # JetStream, not core NATS: ARCHITECTURE S8.2 assumes at-least-once delivery with redelivery and a
 # dead-letter path, and core NATS is at-most-once with no persistence at all.
-async-nats   = "0.50.0"
+async-nats   = "0.53.0"
 # Stream combinators for the JetStream message stream. No executor, no runtime.
 # Generator syntax for the one place a stream is authored by hand.
 async-stream = "0.3.6"
-futures-util = { version = "0.3.31", default-features = false, features = ["std"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 
 # ---- schema generation ----
 # The SAME major `ratatoskr-contracts` uses, and it must stay the same: two schemars majors in one
@@ -148,19 +151,23 @@ schemars = { version = "1.2.2", features = ["uuid1", "jiff02"] }
 
 # ---- hashing and signatures ----
 # SHA-256 for the idempotency key and request fingerprint. Not a password hash and not used as one.
-sha2 = "0.10.9"
+sha2 = "0.11.2"
+# Lower-case hex of a SHA-256 digest. sha2 0.11 returns a `hybrid_array::Array`, which has no
+# `LowerHex`, so `format!("{:x}", digest)` no longer compiles. Already in the graph.
+hex = "0.4.3"
 # Ed25519 VERIFICATION for identity assertions (ADR-0011). `ring` rather than a new signature crate
 # because it is already in the graph beneath rustls, so this adds a direct dependency and not a
 # dependency. Platform holds only public keys: it verifies assertions and cannot issue one.
 ring = "0.17.14"
-# base64url for the two-part assertion token. Already in the graph; `default-features = false` keeps
-# it out of the allocator-free paths it does not need.
-base64 = "0.22.1"
+# base64url for the two-part assertion token. sqlx and async-nats still pull 0.22, so the graph holds
+# both until they move. `default-features = false` drops the `simd-unsafe` engine that 0.23 turns on
+# by default: the tokens are short, and the scalar engine keeps the unsafe surface where it was.
+base64 = { version = "0.23.1", default-features = false, features = ["std"] }
 
 # ---- serialization and errors ----
 serde      = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
-thiserror  = "2.0.20"
+thiserror  = "2.0.21"
 
 # ---- dev only ----
 

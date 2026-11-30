@@ -130,9 +130,10 @@ async fn connect_body_is_not_persisted_or_logged() {
     }
     for (schema, table) in &tables {
         for marker in MARKERS {
-            let (found,): (i64,) = sqlx::query_as(&format!(
+            // `schema` and `table` are names the catalogue of this test's own database returned.
+            let (found,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 r#"select count(*) from "{schema}"."{table}" as row where row::text like '%' || $1 || '%'"#
-            ))
+            )))
             .bind(marker)
             .fetch_one(harness.pool())
             .await

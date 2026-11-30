@@ -31,7 +31,7 @@ const CAPABILITIES: &[&str] = &["pages.read", "draft.read", "notes.edit"];
 type Steps = Arc<AtomicUsize>;
 
 fn digest() -> String {
-    format!("{:x}", Sha256::digest(CONTENT.as_bytes()))
+    hex::encode(Sha256::digest(CONTENT.as_bytes()))
 }
 
 /// The JSON extractor rejects an absent or incorrect media type before this handler runs.

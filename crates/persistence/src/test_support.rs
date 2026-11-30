@@ -10,7 +10,7 @@
 use std::env;
 
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
-use sqlx::{ConnectOptions as _, Executor as _};
+use sqlx::{AssertSqlSafe, ConnectOptions as _, Executor as _};
 use uuid::Uuid;
 
 use crate::{Database, PersistenceError};
@@ -75,13 +75,10 @@ impl TestDatabase {
         // holding means one external account maps to two internal users. ICU because PostgreSQL
         // tracks its version and warns on a mismatch, while a glibc collation changes silently
         // across a distribution upgrade.
-        pool.execute(
-            format!(
-                r#"create database "{name}" template template0
-                   locale_provider icu icu_locale 'und-x-icu' encoding 'UTF8'"#
-            )
-            .as_str(),
-        )
+        pool.execute(AssertSqlSafe(format!(
+            r#"create database "{name}" template template0
+               locale_provider icu icu_locale 'und-x-icu' encoding 'UTF8'"#
+        )))
         .await
         .map_err(PersistenceError::Query)?;
         pool.close().await;
@@ -137,9 +134,13 @@ impl TestDatabase {
             .connect(&admin_url())
             .await
             .map_err(PersistenceError::Connect)?;
-        pool.execute(format!(r#"drop database if exists "{}" with (force)"#, self.name).as_str())
-            .await
-            .map_err(PersistenceError::Query)?;
+        // `self.name` is the UUID-derived name `create` generated; see the comment there.
+        pool.execute(AssertSqlSafe(format!(
+            r#"drop database if exists "{}" with (force)"#,
+            self.name
+        )))
+        .await
+        .map_err(PersistenceError::Query)?;
         pool.close().await;
         Ok(())
     }

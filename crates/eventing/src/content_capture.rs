@@ -76,10 +76,9 @@ impl ContentCaptureCommand<'_> {
     /// [`ContentCaptureError::Invalid`] if the address, the correlation or the assembled payload is
     /// outside the contract.
     pub fn envelope(&self) -> Result<serde_json::Value, ContentCaptureError> {
-        let hex = DigestHex::parse(&format!(
-            "{:x}",
-            Sha256::digest(self.idempotency_key.as_bytes())
-        ))
+        let hex = DigestHex::parse(&hex::encode(Sha256::digest(
+            self.idempotency_key.as_bytes(),
+        )))
         .map_err(|_| ContentCaptureError::Invalid("idempotency_key"))?;
         let (url, blob) = match self.source {
             CaptureSource::Url(url) => (
