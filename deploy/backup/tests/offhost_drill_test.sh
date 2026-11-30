@@ -44,8 +44,11 @@ make_fake_aws() {
 }
 
 wait_for_postgres() {
+    # TCP, not the Unix socket. The image entrypoint runs initdb behind a temporary server that
+    # listens on the socket only, then stops it and starts the real one. A socket probe can see the
+    # temporary server, and the next psql then fails in the gap between the two servers.
     for _ in $(seq 1 60); do
-        if docker exec "$container" pg_isready -U postgres -d postgres > /dev/null 2>&1; then
+        if docker exec "$container" pg_isready -h 127.0.0.1 -U postgres -d postgres > /dev/null 2>&1; then
             return 0
         fi
         sleep 1
