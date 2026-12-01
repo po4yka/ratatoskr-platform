@@ -154,7 +154,7 @@ schemars = { version = "1.2.2", features = ["uuid1", "jiff02"] }
 
 # ---- hashing and signatures ----
 # SHA-256 for the idempotency key and request fingerprint. Not a password hash and not used as one.
-sha2 = "0.11.2"
+sha2 = "0.11.3"
 # Lower-case hex of a SHA-256 digest. sha2 0.11 returns a `hybrid_array::Array`, which has no
 # `LowerHex`, so `format!("{:x}", digest)` no longer compiles. Already in the graph.
 hex = "0.4.3"
