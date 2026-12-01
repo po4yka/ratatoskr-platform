@@ -127,10 +127,13 @@ uuid = { version = "1.29.3", features = ["v5", "v7", "serde"] }
 # nanoseconds, which needs no calendar and cannot be ambiguous.
 time = { version = "0.3.55", default-features = false, features = ["std"] }
 jiff = { version = "0.2.46", default-features = false, features = ["std"] }
-# `jiff-cron` and not `cron`: a fork with the same expression parser and a rewritten evaluator on
-# jiff, so no chrono (RUSTSEC-2026-0543, unmaintained) enters the graph. For the five-field UTC use
-# here it gave the same occurrences as cron 0.17 on every expression compared, and the tests in
-# `crates/scheduling/src/registration.rs` pin that.
+# `jiff-cron` and not `cron`: a fork of cron on jiff, so no chrono (RUSTSEC-2026-0543,
+# unmaintained) enters the graph. It is not the same code: its 0.2 release moved the parser from
+# `nom` to `winnow`, moved the names to `phf` maps and re-implemented the next/previous evaluation.
+# For the five-field UTC use here its occurrences equal those of cron 0.17.0. The tests
+# `next_after_gives_the_occurrences_of_cron_0_17` and
+# `previous_before_gives_the_grid_points_of_cron_0_17` in `crates/scheduling/src/registration.rs`
+# pin that with instants taken from cron 0.17.0 itself.
 jiff-cron = "0.3.0"
 
 # ---- the bus ----

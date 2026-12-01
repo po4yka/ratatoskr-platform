@@ -417,4 +417,109 @@ mod tests {
     fn an_expression_that_never_occurs_has_no_next_occurrence() {
         assert_eq!(next_after("0 0 31 2 *", at("2026-11-30T00:00:00Z")), None);
     }
+
+    // Each expected instant below is the output of `cron` 0.17.0, the engine before `jiff-cron`,
+    // run through the same `next_after` body. `jiff-cron` re-implemented the evaluator, so these
+    // rows pin the old behaviour, not the new one. 2026-11-30 is a Monday; 2028 is a leap year;
+    // the year field is `*`, which both engines bound at 2100. One row per case, so not formatted.
+    #[rustfmt::skip]
+    const NEXT_AFTER_AS_CRON_0_17: &[(&str, &str, Option<&str>)] = &[
+        // Day of month 29, 30 and 31: a month without that day is skipped.
+        ("0 0 29 * *", "2027-01-30T00:00:00Z", Some("2027-03-29T00:00:00Z")),
+        ("0 0 29 * *", "2028-01-30T00:00:00Z", Some("2028-02-29T00:00:00Z")),
+        ("0 0 30 * *", "2028-01-31T00:00:00Z", Some("2028-03-30T00:00:00Z")),
+        ("0 0 31 * *", "2026-11-30T00:00:00Z", Some("2026-12-31T00:00:00Z")),
+        ("0 0 31 * *", "2027-01-31T00:00:00Z", Some("2027-03-31T00:00:00Z")),
+        ("0 0 31 * *", "2027-03-31T00:00:00Z", Some("2027-05-31T00:00:00Z")),
+        ("0 0 29-31 * *", "2027-01-31T00:00:00Z", Some("2027-03-29T00:00:00Z")),
+        ("0 0 29-31 * *", "2028-02-01T00:00:00Z", Some("2028-02-29T00:00:00Z")),
+        // February 29 occurs only in a leap year; February 30 never.
+        ("0 0 29 2 *", "2026-11-30T00:00:00Z", Some("2028-02-29T00:00:00Z")),
+        ("0 0 29 2 *", "2028-02-29T00:00:00Z", Some("2032-02-29T00:00:00Z")),
+        ("0 0 30 2 *", "2026-11-30T00:00:00Z", None),
+        // Day of month AND day of week, not OR. 6 is Friday (Sunday is 1).
+        ("0 0 13 * 6", "2026-11-30T00:00:00Z", Some("2027-08-13T00:00:00Z")),
+        ("0 0 13 * FRI", "2026-11-30T00:00:00Z", Some("2027-08-13T00:00:00Z")),
+        ("0 12 1 * MON", "2026-11-30T00:00:00Z", Some("2027-02-01T12:00:00Z")),
+        ("0 0 29 2 MON", "2026-11-30T00:00:00Z", Some("2044-02-29T00:00:00Z")),
+        // Month and weekday names, lists and ranges.
+        ("0 0 * JAN-MAR *", "2026-11-30T00:00:00Z", Some("2027-01-01T00:00:00Z")),
+        ("0 0 1 JAN-MAR *", "2027-01-01T00:00:00Z", Some("2027-02-01T00:00:00Z")),
+        ("0 0 1 JAN-MAR *", "2027-03-01T00:00:00Z", Some("2028-01-01T00:00:00Z")),
+        ("0 9 * * MON-FRI", "2026-12-04T09:00:00Z", Some("2026-12-07T09:00:00Z")),
+        ("0 9 * * MON-FRI", "2026-12-05T12:00:00Z", Some("2026-12-07T09:00:00Z")),
+        ("0 9 * * SUN", "2026-11-30T00:00:00Z", Some("2026-12-06T09:00:00Z")),
+        ("0 9 * * SUN", "2026-12-06T09:00:00Z", Some("2026-12-13T09:00:00Z")),
+        ("0 9 * * SAT,SUN", "2026-12-01T00:00:00Z", Some("2026-12-05T09:00:00Z")),
+        ("0 9 * DEC SUN", "2026-12-28T00:00:00Z", Some("2027-12-05T09:00:00Z")),
+        // Step values.
+        ("*/15 * * * *", "2026-11-30T10:45:00Z", Some("2026-11-30T11:00:00Z")),
+        ("*/15 * * * *", "2026-12-31T23:59:59Z", Some("2027-01-01T00:00:00Z")),
+        ("1-10/3 * * * *", "2026-11-30T10:07:00Z", Some("2026-11-30T10:10:00Z")),
+        ("1-10/3 * * * *", "2026-11-30T10:10:00Z", Some("2026-11-30T11:01:00Z")),
+        ("0 1-10/3 * * *", "2026-11-30T10:00:00Z", Some("2026-12-01T01:00:00Z")),
+        ("0 0 */10 * *", "2026-11-30T00:00:00Z", Some("2026-12-01T00:00:00Z")),
+        ("0 0 1 */5 *", "2026-11-30T00:00:00Z", Some("2027-01-01T00:00:00Z")),
+        // The year ceiling: nothing occurs after 2100-12-31T23:59:00Z.
+        ("0 0 1 1 *", "2099-12-31T00:00:00Z", Some("2100-01-01T00:00:00Z")),
+        ("0 0 1 1 *", "2100-01-01T00:00:00Z", None),
+        ("59 23 31 12 *", "2100-12-31T23:58:00Z", Some("2100-12-31T23:59:00Z")),
+        ("59 23 31 12 *", "2100-12-31T23:59:00Z", None),
+        ("0 0 29 2 *", "2096-02-29T00:00:00Z", None),
+        ("0 0 * * *", "2100-12-31T00:00:00Z", None),
+        ("0 0 * * *", "2101-01-01T00:00:00Z", None),
+    ];
+
+    #[test]
+    fn next_after_gives_the_occurrences_of_cron_0_17() {
+        for &(expression, after, expected) in NEXT_AFTER_AS_CRON_0_17 {
+            assert_eq!(
+                next_after(expression, at(after)),
+                expected.map(at),
+                "next_after({expression:?}, {after})"
+            );
+        }
+    }
+
+    // As above: expected instants from `cron` 0.17.0 through the same `previous_before` body. The
+    // bound (in hours) is wide where the row pins the grid point itself and not the clamp.
+    #[rustfmt::skip]
+    const PREVIOUS_BEFORE_AS_CRON_0_17: &[(&str, &str, i64, &str)] = &[
+        // Across a month boundary, a short month included.
+        ("0 6 * * *", "2026-12-01T06:00:00Z", 168, "2026-11-30T06:00:00Z"),
+        ("0 0 1 * *", "2027-01-01T00:00:00Z", 9600, "2026-12-01T00:00:00Z"),
+        ("0 0 31 * *", "2026-12-01T00:00:00Z", 9600, "2026-10-31T00:00:00Z"),
+        ("0 0 31 * *", "2027-03-01T00:00:00Z", 9600, "2027-01-31T00:00:00Z"),
+        ("0 0 30 * *", "2027-03-01T00:00:00Z", 9600, "2027-01-30T00:00:00Z"),
+        ("0 0 29 * *", "2027-03-01T00:00:00Z", 9600, "2027-01-29T00:00:00Z"),
+        ("0 0 29 * *", "2028-03-01T00:00:00Z", 9600, "2028-02-29T00:00:00Z"),
+        ("0 0 29 2 *", "2028-03-01T00:00:00Z", 48000, "2028-02-29T00:00:00Z"),
+        ("0 0 29 2 *", "2027-03-01T00:00:00Z", 48000, "2024-02-29T00:00:00Z"),
+        // Across a year boundary.
+        ("0 23 * * *", "2027-01-01T00:00:00Z", 168, "2026-12-31T23:00:00Z"),
+        ("0 0 31 12 *", "2027-01-01T00:00:00Z", 9600, "2026-12-31T00:00:00Z"),
+        ("*/15 * * * *", "2027-01-01T00:00:00Z", 168, "2026-12-31T23:45:00Z"),
+        ("1-10/3 * * * *", "2027-01-01T00:00:00Z", 168, "2026-12-31T23:10:00Z"),
+        ("0 9 * * MON-FRI", "2027-01-04T09:00:00Z", 168, "2027-01-01T09:00:00Z"),
+        ("0 9 * * SUN", "2027-01-01T00:00:00Z", 168, "2026-12-27T09:00:00Z"),
+        ("0 0 13 * 6", "2027-01-01T00:00:00Z", 24000, "2026-11-13T00:00:00Z"),
+        ("0 0 1 JAN-MAR *", "2027-01-01T00:00:00Z", 9600, "2026-03-01T00:00:00Z"),
+        // After the year ceiling, the last occurrence is still found.
+        ("0 0 1 1 *", "2101-01-01T00:00:00Z", 9600, "2100-01-01T00:00:00Z"),
+    ];
+
+    #[test]
+    fn previous_before_gives_the_grid_points_of_cron_0_17() {
+        for &(expression, due, bound_hours, expected) in PREVIOUS_BEFORE_AS_CRON_0_17 {
+            assert_eq!(
+                previous_before(
+                    expression,
+                    at(due),
+                    jiff::SignedDuration::from_hours(bound_hours)
+                ),
+                Some(at(expected)),
+                "previous_before({expression:?}, {due}, {bound_hours}h)"
+            );
+        }
+    }
 }
