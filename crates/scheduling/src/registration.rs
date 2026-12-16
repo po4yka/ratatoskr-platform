@@ -4,8 +4,8 @@ use std::collections::BTreeSet;
 use std::str::FromStr as _;
 
 use jiff::Timestamp;
-use jiff::tz::TimeZone;
 use jiff_cron::Schedule;
+use jiff02::tz::TimeZone;
 use platform_eventing::inbox::Outcome;
 use platform_eventing::{Handler, Incoming, MessageClass, Subject};
 use platform_identity::{AuditEvent, AuditOutcome};
@@ -270,9 +270,12 @@ pub(crate) fn previous_before(
 }
 
 /// `at` in UTC, truncated to the whole second: the cron grid has no sub-second field.
-fn whole_second_utc(at: Timestamp) -> Option<jiff::Zoned> {
+///
+/// `jiff-cron` is written against jiff 0.2, so the value it takes is that major's `Zoned`; whole unix
+/// seconds are the bridge from this workspace's jiff 1 `Timestamp`.
+fn whole_second_utc(at: Timestamp) -> Option<jiff02::Zoned> {
     Some(
-        Timestamp::from_second(at.as_second())
+        jiff02::Timestamp::from_second(at.as_second())
             .ok()?
             .to_zoned(TimeZone::UTC),
     )

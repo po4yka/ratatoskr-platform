@@ -40,7 +40,7 @@ fn offset(value: Timestamp) -> time::OffsetDateTime {
 fn stamp_directory(path: &Path, at: Timestamp) {
     std::fs::File::open(path)
         .expect("the directory")
-        .set_modified(at.into())
+        .set_modified(at.try_into().expect("a system time"))
         .expect("a modification time");
 }
 
