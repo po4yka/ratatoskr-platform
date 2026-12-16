@@ -36,7 +36,7 @@ thiserror.workspace  = true
 tracing.workspace    = true
 
 [dev-dependencies]
-nkeys = "0.4.5"
+nkeys = "0.6.0"
 serde_norway = "0.9"
 platform-nats-profile.workspace = true
 ratatoskr-platform-persistence = { workspace = true, features = ["test-support"] }

@@ -27,6 +27,7 @@ uuid.workspace       = true
 time.workspace       = true
 jiff.workspace       = true
 jiff-cron.workspace  = true
+jiff02.workspace     = true
 serde_json.workspace = true
 thiserror.workspace  = true
 tracing.workspace    = true

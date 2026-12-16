@@ -56,18 +56,18 @@ platform-nats-profile          = { version = "0.1.0", path = "crates/nats-profil
 # distinct packages, so `EntityRef` from one would not unify with `EntityRef` from the other and the
 # compiler error would be baffling.
 # Replaced by a version requirement when contracts milestone 10 publishes.
-ratatoskr-identifiers     = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6d0c927a2c21e54f93b2d293c809460d7119320f" }
-ratatoskr-error-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6d0c927a2c21e54f93b2d293c809460d7119320f" }
-ratatoskr-event-envelope  = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6d0c927a2c21e54f93b2d293c809460d7119320f" }
-ratatoskr-operation-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6d0c927a2c21e54f93b2d293c809460d7119320f" }
-ratatoskr-operational-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6d0c927a2c21e54f93b2d293c809460d7119320f" }
-ratatoskr-social-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6d0c927a2c21e54f93b2d293c809460d7119320f" }
-ratatoskr-blob-transfer-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6d0c927a2c21e54f93b2d293c809460d7119320f" }
-ratatoskr-ai-archive-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6d0c927a2c21e54f93b2d293c809460d7119320f" }
-ratatoskr-document-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6d0c927a2c21e54f93b2d293c809460d7119320f" }
-ratatoskr-channel-digest-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6d0c927a2c21e54f93b2d293c809460d7119320f" }
-ratatoskr-notes-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6d0c927a2c21e54f93b2d293c809460d7119320f" }
-ratatoskr-sites-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6d0c927a2c21e54f93b2d293c809460d7119320f" }
+ratatoskr-identifiers     = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "a742aed1a60762d87cd07be516c56dd34564e0d2" }
+ratatoskr-error-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "a742aed1a60762d87cd07be516c56dd34564e0d2" }
+ratatoskr-event-envelope  = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "a742aed1a60762d87cd07be516c56dd34564e0d2" }
+ratatoskr-operation-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "a742aed1a60762d87cd07be516c56dd34564e0d2" }
+ratatoskr-operational-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "a742aed1a60762d87cd07be516c56dd34564e0d2" }
+ratatoskr-social-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "a742aed1a60762d87cd07be516c56dd34564e0d2" }
+ratatoskr-blob-transfer-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "a742aed1a60762d87cd07be516c56dd34564e0d2" }
+ratatoskr-ai-archive-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "a742aed1a60762d87cd07be516c56dd34564e0d2" }
+ratatoskr-document-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "a742aed1a60762d87cd07be516c56dd34564e0d2" }
+ratatoskr-channel-digest-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "a742aed1a60762d87cd07be516c56dd34564e0d2" }
+ratatoskr-notes-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "a742aed1a60762d87cd07be516c56dd34564e0d2" }
+ratatoskr-sites-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "a742aed1a60762d87cd07be516c56dd34564e0d2" }
 
 # ---- persistence ----
 # No `migrate` feature: the schema is one file, `include_str!`d into the binary by
@@ -82,17 +82,17 @@ sqlx = { version = "0.9.1", default-features = false, features = [
 # ---- filesystem ----
 # Free space of the staging volume (XR-021 R5-04): one safe call on rustix, instead of hand-written
 # statvfs FFI in a workspace that forbids unsafe code.
-fs4 = { version = "1.1.0", default-features = false, features = ["sync"] }
+fs4 = { version = "1.1.1", default-features = false, features = ["sync"] }
 
 # ---- async runtime and HTTP ----
-tokio      = { version = "1.54.1", features = ["rt-multi-thread", "macros", "signal", "net", "time", "sync"] }
+tokio      = { version = "1.54.2", features = ["rt-multi-thread", "macros", "signal", "net", "time", "sync"] }
 axum       = { version = "0.8.9", default-features = false, features = ["http1", "json", "matched-path", "query", "tokio", "tracing"] }
 tower      = "0.5.3"
 tower-http = { version = "0.7.1", default-features = false, features = ["catch-panic", "limit", "timeout"] }
-http       = "1.5.0"
+http       = "1.6.0"
 http-body-util = "0.1.5"
-hyper          = { version = "1.13.0", features = ["client", "http1"] }
-hyper-util     = { version = "0.1.21", features = ["client-legacy", "tokio", "http1"] }
+hyper          = { version = "1.13.1", features = ["client", "http1"] }
+hyper-util     = { version = "0.1.22", features = ["client-legacy", "tokio", "http1"] }
 
 # ---- configuration ----
 figment = { version = "0.10.19", features = ["env"] }
@@ -100,8 +100,8 @@ secrecy = { version = "0.10.3", features = ["serde"] }
 url     = { version = "2.5.9", features = ["serde"] }
 
 # ---- telemetry ----
-tracing                     = "0.1.44"
-tracing-subscriber          = { version = "0.3.23", default-features = false, features = ["std", "registry", "env-filter", "fmt", "json", "ansi"] }
+tracing                     = "0.1.45"
+tracing-subscriber          = { version = "0.3.24", default-features = false, features = ["std", "registry", "env-filter", "fmt", "json", "ansi"] }
 tracing-opentelemetry       = "0.34.0"
 opentelemetry               = "0.33.1"
 opentelemetry_sdk           = { version = "0.33.1", features = ["rt-tokio", "trace"] }
@@ -113,8 +113,8 @@ opentelemetry_sdk           = { version = "0.33.1", features = ["rt-tokio", "tra
 # `tls-webpki-roots` works in an image with no CA bundle, `tls-roots` picks up a private CA an
 # operator installed in the image's trust store.
 opentelemetry-otlp          = { version = "0.33.1", default-features = false, features = ["grpc-tonic", "trace", "tls-ring", "tls-roots", "tls-webpki-roots"] }
-metrics                     = "0.24.6"
-metrics-exporter-prometheus = { version = "0.18.3", default-features = false }
+metrics                     = "0.25.1"
+metrics-exporter-prometheus = { version = "0.19.0", default-features = false }
 
 # ---- identity and time on the boundary between the database and the wire ----
 # `uuid` v7 because ratatoskr-contracts mints v7 and the database stores the same bytes.
@@ -126,7 +126,7 @@ uuid = { version = "1.29.3", features = ["v5", "v7", "serde"] }
 # `time` is sqlx's timestamptz type here; contracts speaks jiff. The two convert through unix
 # nanoseconds, which needs no calendar and cannot be ambiguous.
 time = { version = "0.3.55", default-features = false, features = ["std"] }
-jiff = { version = "0.2.46", default-features = false, features = ["std"] }
+jiff = { version = "1.1.1", default-features = false, features = ["std"] }
 # `jiff-cron` and not `cron`: a fork of cron on jiff, so no chrono (RUSTSEC-2026-0543,
 # unmaintained) enters the graph. It is not the same code: its 0.2 release moved the parser from
 # `nom` to `winnow`, moved the names to `phf` maps and re-implemented the next/previous evaluation.
@@ -135,6 +135,11 @@ jiff = { version = "0.2.46", default-features = false, features = ["std"] }
 # `previous_before_gives_the_grid_points_of_cron_0_17` in `crates/scheduling/src/registration.rs`
 # pin that with instants taken from cron 0.17.0 itself.
 jiff-cron = "0.3.0"
+# jiff-cron 0.3.0 (latest; its main branch too) is written against jiff 0.2 and takes and returns that
+# major's `Zoned`. The rest of the workspace is on jiff 1, as ratatoskr-contracts is, so the scheduling
+# crate alone depends on 0.2 under this name and crosses over through whole unix seconds. Drop this
+# entry when jiff-cron releases on jiff 1.
+jiff02 = { package = "jiff", version = "0.2.46", default-features = false, features = ["std"] }
 
 # ---- the bus ----
 # JetStream, not core NATS: ARCHITECTURE S8.2 assumes at-least-once delivery with redelivery and a
@@ -150,7 +155,7 @@ futures-util = { version = "0.3.34", default-features = false, features = ["std"
 # graph are two `JsonSchema` traits, so a contract type would not implement the one this
 # repository's generator calls. Cargo resolves every `1.x` requirement to one version, and
 # `Cargo.lock` records which; Q5 in DEVELOPMENT.md records that contracts' constraint is graph-wide.
-schemars = { version = "1.2.2", features = ["uuid1", "jiff02"] }
+schemars = { version = "=1.2.3", features = ["uuid1"] }
 
 # ---- hashing and signatures ----
 # SHA-256 for the idempotency key and request fingerprint. Not a password hash and not used as one.
@@ -168,7 +173,7 @@ ring = "0.17.14"
 base64 = { version = "0.23.1", default-features = false, features = ["std"] }
 
 # ---- serialization and errors ----
-serde      = { version = "1.0.229", features = ["derive"] }
+serde      = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 thiserror  = "2.0.21"
 
