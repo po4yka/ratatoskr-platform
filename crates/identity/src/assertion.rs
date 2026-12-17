@@ -15,8 +15,8 @@
 //! algorithm out of the thing it is verifying is the oldest defect in this category, and this module
 //! makes it unexpressible rather than reviewed.
 
+use aws_lc_rs::signature::{ED25519, UnparsedPublicKey};
 use base64::Engine as _;
-use ring::signature::{ED25519, UnparsedPublicKey};
 use sqlx::PgExecutor;
 use uuid::Uuid;
 
@@ -198,7 +198,7 @@ where
 /// build rather than a bad input.
 pub fn sign(
     claims: &AssertionClaims,
-    key_pair: &ring::signature::Ed25519KeyPair,
+    key_pair: &aws_lc_rs::signature::Ed25519KeyPair,
 ) -> Result<String, AssertionRejected> {
     let payload = serde_json::to_vec(claims).map_err(|_| AssertionRejected::Malformed)?;
     let payload = B64.encode(payload);

@@ -12,9 +12,9 @@
     reason = "assertions in a test binary"
 )]
 
+use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair as _};
 use platform_identity::assertion::{self, AssertionClaims, AssertionRejected, TELEGRAM_ISSUER};
 use platform_persistence::test_support::TestDatabase;
-use ring::signature::{Ed25519KeyPair, KeyPair as _};
 use uuid::Uuid;
 
 const AUDIENCE: &str = "edge";
@@ -27,7 +27,7 @@ fn now() -> jiff::Timestamp {
 /// A fresh issuer. The private half exists only here: no service binary has one, which is the
 /// property ADR-0011 is built on.
 fn issuer() -> Ed25519KeyPair {
-    let rng = ring::rand::SystemRandom::new();
+    let rng = aws_lc_rs::rand::SystemRandom::new();
     let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).expect("a key pair");
     Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).expect("a usable key pair")
 }

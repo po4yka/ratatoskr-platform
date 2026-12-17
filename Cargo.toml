@@ -76,7 +76,7 @@ ratatoskr-sites-contracts = { git = "https://github.com/po4yka/ratatoskr-contrac
 # `time` rather than `chrono`: contracts uses jiff on the wire, neither is a native sqlx type, and
 # `time::OffsetDateTime` converts to a jiff::Timestamp through unix nanoseconds without a calendar.
 sqlx = { version = "0.9.1", default-features = false, features = [
-    "runtime-tokio", "tls-rustls-ring", "postgres", "uuid", "time", "macros",
+    "runtime-tokio", "tls-rustls-aws-lc-rs", "postgres", "uuid", "time", "macros",
 ] }
 
 # ---- filesystem ----
@@ -109,10 +109,10 @@ opentelemetry_sdk           = { version = "0.33.1", features = ["rt-tokio", "tra
 # REFUSES to build for an `https://` endpoint ("uses HTTPS but no TLS feature is enabled"), so the
 # process exits 1 — while validation rule V7 and `.env.example` both advertise `https`, and the one
 # milestone-1 secret is the collector `authorization` header that travels on this link.
-# `tls-ring` is the crypto provider; the two root sets are the trust anchors, and tonic merges them:
+# `tls-aws-lc` is the crypto provider; the two root sets are the trust anchors, and tonic merges them:
 # `tls-webpki-roots` works in an image with no CA bundle, `tls-roots` picks up a private CA an
 # operator installed in the image's trust store.
-opentelemetry-otlp          = { version = "0.33.1", default-features = false, features = ["grpc-tonic", "trace", "tls-ring", "tls-roots", "tls-webpki-roots"] }
+opentelemetry-otlp          = { version = "0.33.1", default-features = false, features = ["grpc-tonic", "trace", "tls-aws-lc", "tls-roots", "tls-webpki-roots"] }
 metrics                     = "0.25.1"
 metrics-exporter-prometheus = { version = "0.19.0", default-features = false }
 
@@ -144,7 +144,7 @@ jiff02 = { package = "jiff", version = "0.2.46", default-features = false, featu
 # ---- the bus ----
 # JetStream, not core NATS: ARCHITECTURE S8.2 assumes at-least-once delivery with redelivery and a
 # dead-letter path, and core NATS is at-most-once with no persistence at all.
-async-nats   = "0.53.0"
+async-nats   = { version = "0.53.0", default-features = false, features = ["server_2_10", "server_2_11", "server_2_12", "server_2_14", "service", "aws-lc-rs", "jetstream", "nkeys", "crypto", "object-store", "kv", "websockets", "nuid"] }
 # Stream combinators for the JetStream message stream. No executor, no runtime.
 # Generator syntax for the one place a stream is authored by hand.
 async-stream = "0.3.6"
@@ -163,10 +163,11 @@ sha2 = "0.11.3"
 # Lower-case hex of a SHA-256 digest. sha2 0.11 returns a `hybrid_array::Array`, which has no
 # `LowerHex`, so `format!("{:x}", digest)` no longer compiles. Already in the graph.
 hex = "0.4.3"
-# Ed25519 VERIFICATION for identity assertions (ADR-0011). `ring` rather than a new signature crate
-# because it is already in the graph beneath rustls, so this adds a direct dependency and not a
-# dependency. Platform holds only public keys: it verifies assertions and cannot issue one.
-ring = "0.17.14"
+# Ed25519 VERIFICATION for identity assertions (ADR-0011). `aws-lc-rs` rather than a new signature
+# crate because it is already in the graph beneath rustls, sqlx and async-nats, so this adds a direct
+# dependency and not a new one. Platform holds only public keys: it verifies assertions and cannot
+# issue one.
+aws-lc-rs = "1.20"
 # base64url for the two-part assertion token. sqlx and async-nats still pull 0.22, so the graph holds
 # both until they move. `default-features = false` drops the `simd-unsafe` engine that 0.23 turns on
 # by default: the tokens are short, and the scalar engine keeps the unsafe surface where it was.

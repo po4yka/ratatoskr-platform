@@ -179,10 +179,10 @@ impl<'a> NewSession<'a> {
 /// [`PersistenceError::Query`] carrying the generator's failure. A system random generator that
 /// cannot produce bytes is not a condition to paper over with a weaker source.
 pub fn mint_credential() -> Result<(String, SecretDigest), PersistenceError> {
-    use ring::rand::SecureRandom as _;
+    use aws_lc_rs::rand::SecureRandom as _;
 
     let mut bytes = [0_u8; 32];
-    ring::rand::SystemRandom::new()
+    aws_lc_rs::rand::SystemRandom::new()
         .fill(&mut bytes)
         .map_err(|_| {
             PersistenceError::Query(sqlx::Error::Configuration(
