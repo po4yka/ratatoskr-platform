@@ -188,7 +188,7 @@ fn tracer_provider(
 
 /// The OTLP/gRPC span exporter.
 ///
-/// An `https` endpoint needs both halves of TLS: the `tls-ring` crypto provider, which is a Cargo
+/// An `https` endpoint needs both halves of TLS: the `tls-aws-lc` crypto provider, which is a Cargo
 /// feature and without which `build()` refuses the endpoint outright, and trust anchors, which
 /// `ClientTlsConfig::new()` does NOT carry — the exporter's own default would fail every connection
 /// with `UnknownIssuer`. `with_enabled_roots` activates every root set the manifest enabled.

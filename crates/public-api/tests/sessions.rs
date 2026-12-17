@@ -12,6 +12,7 @@
 
 use std::sync::Arc;
 
+use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair as _};
 use axum::Router;
 use axum::body::Body;
 use http::{Request, StatusCode};
@@ -22,7 +23,6 @@ use platform_http::{HttpState, RuntimeState};
 use platform_identity::assertion::{self, AssertionClaims, TELEGRAM_ISSUER};
 use platform_persistence::test_support::TestDatabase;
 use platform_public_api::ApiState;
-use ring::signature::{Ed25519KeyPair, KeyPair as _};
 use tower::ServiceExt as _;
 use uuid::Uuid;
 
@@ -37,7 +37,7 @@ fn now() -> jiff::Timestamp {
 }
 
 fn issuer() -> Ed25519KeyPair {
-    let rng = ring::rand::SystemRandom::new();
+    let rng = aws_lc_rs::rand::SystemRandom::new();
     let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).expect("a key pair");
     Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).expect("a usable key pair")
 }

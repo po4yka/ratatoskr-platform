@@ -90,7 +90,7 @@ async fn capture_outbox_row_decodes_as_content_capture_requested() {
         Some("https://example.test/article")
     );
     assert!(payload.blob.is_none());
-    let key_digest = ring::digest::digest(&ring::digest::SHA256, b"typed-1");
+    let key_digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, b"typed-1");
     let expected = key_digest
         .as_ref()
         .iter()
