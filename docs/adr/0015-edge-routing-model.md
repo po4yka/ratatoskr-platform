@@ -2,7 +2,7 @@
 
 > Status: Accepted
 > Date: 2026-08-26
-> Milestone: post-plan (platform parity prompt 5, decision half; the gateway implementation continues under `openspec/changes/add-edge-gateway-routing`)
+> Milestone: post-plan (platform parity prompt 5, decision half; the implemented behaviour is in [`docs/specs/edge-gateway.md`](../specs/edge-gateway.md))
 
 ## Context
 

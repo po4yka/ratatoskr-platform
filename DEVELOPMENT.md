@@ -549,7 +549,7 @@ rather than deleted so the answer stays attached to the question.
 |---|---|---|
 | ~~Q1~~ | ~~`README.md` and `docs/ARCHITECTURE.md` listed different crate sets.~~ **Closed by the implemented workspace.** S3 now records the actual crates and keeps future boundaries out of the current tree. | — |
 | ~~Q2~~ | ~~**Ingress schema spelling.**~~ **Closed by [ADR-0009](docs/adr/0009-one-spelling-for-generic-ingest.md) at milestone 7.** The word is `ingest` wherever it is an identifier: the schema, the crate, the library, the binary, the S18 database role and the `/v1/ingest` path prefix. `README.md` is corrected; `AGENTS.md` turned out to use "ingress" only in prose and needed no change. | — |
-| ~~Q3~~ | ~~**Event family mismatch.**~~ **Closed by workspace change [`unblock-the-first-domain-service`](https://github.com/po4yka/ratatoskr-workspace/tree/main/openspec/changes/unblock-the-first-domain-service).** Domain services publish `platform.operation.reported.v1`; Platform consumes those reports and owns the full-snapshot `platform.operation.progressed.v1` contract. Emitting the snapshot event is not implemented yet because no second consumer needs it; clients read the projection through REST and SSE. | — |
+| ~~Q3~~ | ~~**Event family mismatch.**~~ **Closed by workspace change [`unblock-the-first-domain-service`](https://github.com/po4yka/ratatoskr-workspace/tree/238d0f1/openspec/changes/archive/2026-08-21-unblock-the-first-domain-service).** Domain services publish `platform.operation.reported.v1`; Platform consumes those reports and owns the full-snapshot `platform.operation.progressed.v1` contract. Emitting the snapshot event is not implemented yet because no second consumer needs it; clients read the projection through REST and SSE. | — |
 | ~~Q4~~ | ~~**`correlation` is not in `contracts.toml [entity_kinds].known`.**~~ **Closed by milestone 4 without widening the governed fixture vocabulary.** `EntityKind` is open on the wire, Platform keeps its event fixtures in this repository, and the published contracts deliberately keep `correlation` out of their closed fixture list. See [ADR-0007](docs/adr/0007-correlation-identity-and-trace-context.md). | — |
 | Q5 | Contracts pins `serde_json = "=1.0.157"` and `schemars = "=1.2.3"` exactly. Those are graph-wide constraints: Platform cannot move past them while depending on this contracts commit, including for a security advisory. The remedy is a contracts bump, and it is worth knowing before an advisory rather than during one. | any milestone, on the day it happens |
 | Q6 | `docs/ARCHITECTURE.md` S18's "no public listener except health" is read here as "the scheduler binds exactly one listener and it serves only probes", enforced by a startup validation rule. If health was meant to sit on a public listener alongside the API, the readiness body must be narrowed further, because it would then be reachable from the internet. | milestone 1, if the reading is wrong — one validation rule and one router |
@@ -572,25 +572,14 @@ on work that has not been done yet. Do not raise one to make a build pass. Take
 `#[expect(clippy::too_many_lines, reason = "...")]` at the site that needs it — `expect` and not
 `allow`, so the exemption reports itself as unfulfilled and is deleted once the item shrinks.
 
-## What a clone needs before you plan a change
+## After you clone
 
-A change is planned with OpenSpec, which is a CLI a clone installs for itself. Use the version
-that `.github/workflows/reusable-openspec.yml` in `ratatoskr-workspace` pins, so your terminal and
-the gate answer the same:
-
-```bash
-npm install --global @fission-ai/openspec@1.10.0
-```
-
-Cross-repository behaviour lives in a store, and registering one is per-machine state that no
-repository can turn on for you — the same kind of step as `git config core.hooksPath .githooks`:
+Turn on the pre-commit hook, which refuses a private key or a credential in a URL. Git cannot turn it on
+for you, so each clone does it once:
 
 ```bash
-git clone git@github.com:po4yka/ratatoskr-workspace.git <path>
-openspec store register <path> --id ratatoskr-workspace
+git config core.hooksPath .githooks
 ```
-
-`openspec doctor` reports whether both are in place.
 
 ## The Rust skills in this repository
 

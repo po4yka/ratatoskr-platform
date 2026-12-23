@@ -463,7 +463,7 @@ the same rule.
 The corresponding routes derive tenant `user:<internal-user-uuid>` from the authenticated principal,
 delegate only to fixed loopback paths, and return bounded public projections with `Cache-Control:
 no-store`. Search ranking and read-state persistence remain owned by Knowledge. The fleet-visible
-contract is `library-search-read-state` in the `ratatoskr-workspace` OpenSpec store.
+contract is `docs/specs/library-search-read-state.md` of `ratatoskr-workspace`.
 
 ## 13. Persistence
 

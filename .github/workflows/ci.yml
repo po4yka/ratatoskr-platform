@@ -326,7 +326,7 @@ jobs:
   # The artifact of this commit, published only after the gate and the arm64 smoke test above have
   # passed on it: `ghcr.io/po4yka/ratatoskr-platform:sha-<commit>`, the three binaries with
   # SHA256SUMS, an SPDX SBOM and a build-provenance attestation. The steps live once, in
-  # ratatoskr-workspace (openspec `release-artifacts`); `deploy/ansible/` there installs nothing else.
+  # ratatoskr-workspace (`docs/specs/release-artifacts.md`); `deploy/ansible/` there installs nothing else.
   # A tag that already exists is never moved, so a re-run of this job publishes nothing.
   release-artifact:
     needs: [gate, artifact]
@@ -336,4 +336,4 @@ jobs:
       packages: write      # push to ghcr.io
       id-token: write      # the OIDC token the attestation is signed with
       attestations: write  # record the attestation against this repository
-    uses: po4yka/ratatoskr-workspace/.github/workflows/reusable-release-artifact.yml@d469fb14a8c6295644501732d8a07c571c0d041a # main
+    uses: po4yka/ratatoskr-workspace/.github/workflows/reusable-release-artifact.yml@42353aa155bf415d51dce8a94a2b55ecb5d5a05c # zizmor: ignore[stale-action-refs,ref-version-mismatch]

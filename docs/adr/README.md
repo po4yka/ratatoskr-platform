@@ -13,7 +13,7 @@ request that writes it.
   ADR-0001 in an old review comment must not resolve to something else.
 - [ADR-0002](0002-operation-state-machine-and-progress-semantics.md): Operation state machine and
   progress semantics. **Accepted.** Open question Q3 is answered by workspace change
-  [`unblock-the-first-domain-service`](https://github.com/po4yka/ratatoskr-workspace/tree/main/openspec/changes/unblock-the-first-domain-service):
+  [`unblock-the-first-domain-service`](https://github.com/po4yka/ratatoskr-workspace/tree/238d0f1/openspec/changes/archive/2026-08-21-unblock-the-first-domain-service):
   producers report progress to Platform, and Platform owns the snapshot contract.
 - [ADR-0003](0003-service-identity-and-producer-name.md): Service identity and the wire producer
   name. **Accepted.**
@@ -45,8 +45,8 @@ request that writes it.
 - [ADR-0015](0015-edge-routing-model.md): Edge routing to domain services — path-prefix reverse
   proxy at edge, minted identity claims instead of per-service credentials, streaming pass-through,
   route-class budgets, envelope normalization, truthful upstream failures, and why client uploads
-  traverse edge to per-service blob receipts. **Accepted**; the gateway implementation continues
-  under `openspec/changes/add-edge-gateway-routing`.
+  traverse edge to per-service blob receipts. **Accepted**; `docs/specs/edge-gateway.md` describes the
+  gateway as it behaves today.
 - [ADR-0016](0016-device-credential-model.md): Device credential model — primary-session pairing,
   device-root and rotating session credentials, lifecycle visibility, revocation, and pairing abuse
   limits. **Accepted**, and closes the authentication half milestone 8 left open.

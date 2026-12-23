@@ -1,0 +1,91 @@
+# Operation report projection
+
+How Edge turns a domain service's operation report into the snapshot that a client reads. Platform stores the
+references and diagnostics of a report, never the content behind them. The producer rules of the fleet are
+`docs/specs/operation-report-authority.md` of `ratatoskr-workspace`.
+
+## What a report leaves behind
+
+- Edge stores the complete result references of a valid `platform.operation.reported.v1` report and returns them
+  unchanged. A `BlobRef` keeps its target, owner, digest, media type and byte length.
+- Errors and warnings round-trip complete too. An error keeps its retryability, and a warning keeps its field
+  path and any additive data.
+- An `ai_archive.import` result keeps its `ai_archive_import_summary` unchanged. Edge does not interpret archive
+  content or diagnostics.
+- A result target can be any valid `EntityRef`, with an underscore in its kind too (`ai_archive:<uuid>`).
+- The status, results, errors, warnings and the inbox record of one report commit together or not at all.
+
+## What Edge rejects
+
+A rejected report is recorded in the inbox as rejected. It changes nothing in the operation, and the snapshot
+stays readable.
+
+- A report that does not parse, or that contradicts itself: for example `partially_succeeded` with neither a
+  warning nor an error, or `failed` without an error.
+- A report for an operation that Platform does not have.
+- A report that fails one of the authority checks below.
+- A second, different terminal status. This is also logged as an error.
+
+An older status after a newer one is stale, and the same status again is a duplicate. Both are normal traffic,
+leave the status unchanged and write no progress entry.
+
+## Who may report
+
+Every check runs before the report is applied. Edge compares the envelope `tenant_id`, the envelope `producer`
+and the ingress subject with the stored operation.
+
+| Operation kind | Allowed producers |
+|---|---|
+| `content.capture.submit` | `ratatoskr-extractor`, `ratatoskr-x`, `ratatoskr-instagram`, `ratatoskr-threads` |
+| `channel_digest.subscription.set`, `channel_digest.run`, `channel_digest.schedule.occurrence` | `ratatoskr-channel-digests` |
+| `notes.connection.connect`, `notes.file.write`, `notes.connection.write_mode` | `ratatoskr-notes` |
+| `sites.release.build` | `ratatoskr-sites` |
+| `ai_archive.import` | the producer of the bound provider |
+
+- This is one table in `platform_operations`. A kind that is not in it allows no producer.
+- `tenant_id` must be present and equal `user:<owner>` of the operation.
+- For every kind but `ai_archive.import`, the producer must also equal the `reporter` that the operation
+  recorded. An operation without a reporter accepts no report.
+
+### The recorded reporter
+
+`operations.operations.reporter` names the service that the work was dispatched to. `accept` refuses a reporter
+that the kind does not list, and then records no operation.
+
+| Intake | Reporter |
+|---|---|
+| URL capture, blob capture, webhook content capture | `ratatoskr-extractor` |
+| Social capture | `ratatoskr-x`, `ratatoskr-instagram` or `ratatoskr-threads`, by provider |
+| Channel-digest routes | `ratatoskr-channel-digests` |
+| Notes connect, write and write-mode routes | `ratatoskr-notes` |
+| Site build | `ratatoskr-sites` |
+| Scheduled occurrence | the `service_name` of the schedule, or none when the table does not list it for the kind |
+| AI archive | none |
+
+### AI archive reports
+
+- They arrive on `evt.ai-archive.chatgpt.operation.reported.v1` and
+  `evt.ai-archive.claude.operation.reported.v1`, in the unchanged `platform.operation.reported.v1` envelope.
+- The subject, the producer (`ratatoskr-chatgpt` or `ratatoskr-claude`) and the provider bound to the operation
+  must name the same provider. A report for any other kind of operation is rejected on these subjects.
+- An envelope without `tenant_id` is accepted when Platform's acceptance record of that operation names its
+  owner. Without such a record, or with a record of another owner, the tenant is required. A `tenant_id` that is
+  present is always checked.
+- On the bus, each provider has its own credential. It publishes only its own archive report subject, cannot
+  publish the other provider's, and cannot subscribe to the global event wildcard. Anonymous publication is
+  refused. Credentials stay outside repository files and diagnostics.
+- The admin readiness projection shows the staging root, the receipt path and the report consumer of each
+  provider. This adds no public capability name. When one of them is down, preparation is refused for the
+  affected provider; the staging root is common to both.
+
+## Concurrent writers
+
+One function applies every transition. It locks the operation row before it reads the status. When two writers
+fail one operation at the same time, the second one waits, gets `Duplicate`, and the operation holds one
+`failed` progress entry.
+
+An Edge failure path adds its error only when its own write advanced the status. The projection of a report does
+not have that check: an accepted report that is stale or a duplicate still adds its results, errors and warnings,
+and its error replaces the retryable flag.
+
+Tests: `crates/operations/tests/report_authority.rs`, `crates/operations/tests/lifecycle.rs`.

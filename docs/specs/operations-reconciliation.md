@@ -1,0 +1,31 @@
+# Operations reconciliation
+
+How an operation whose worker died reaches a terminal status. Edge runs a reaper; a client sees an ordinary
+failure. The decision is in [ADR-0014](../adr/0014-stale-operation-reconciliation.md).
+
+## What is stale
+
+- An operation is stale when it is `accepted`, `queued` or `running`, and the newest recorded fact about it is
+  older than the window. A fact is a change of status or an entry in the progress history.
+- Only a report that advances the status writes a progress entry. A repeated report with the same status
+  records nothing, so it does not keep an operation alive. Work that stays `running` for longer than the window
+  is failed.
+
+## What the reaper does
+
+- It moves the operation to `failed` through the same transition rule as every other writer. It records one
+  error with the code `platform.operation.stale`, marks the operation retryable, sets the termination time and
+  adds a progress entry with a user-safe message.
+- It selects at most 100 operations per pass, oldest first, and runs every minute. A larger backlog takes later
+  passes.
+- Each operation has its own transaction, which checks again under a row lock that the operation is still
+  stale. A fact that arrived in between wins.
+- A second pass over the same rows changes nothing.
+- A later report never moves the operation out of `failed`.
+
+## The window
+
+- `RATATOSKR__OPERATIONS__STALE_AFTER_SECONDS` sets it: default `86400`, allowed range 3600 to 2592000. A value
+  outside the range stops startup, before any listener opens, with a report that names the key and the rule.
+  Zero is refused too, and does not mean "disabled".
+- `platform_operations_reconciled_total` counts each termination.

@@ -9,6 +9,7 @@
 - `THREAT_MODEL.md` — public-boundary and identity risks.
 - `TESTING.md` — API, auth, event, database, and integration tests.
 - `IMPLEMENTATION_PLAN.md` — vertical implementation sequence.
+- `specs/` — the behaviour that holds today, one short file per topic.
 - `adr/README.md` — decision process.
 
 Root: `README.md`, `AGENTS.md`, `DEVELOPMENT.md`, `SECURITY.md`. Documents start Proposed and become Implemented only with code and evidence.

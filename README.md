@@ -214,7 +214,7 @@ summaries rather than the loopback owner's schema or errors. `library.search` an
 Knowledge observation is healthy. That observation accepts only a document naming service
 `knowledge` and declaring both `library.search` and `library.read_state`; a reachable endpoint with
 a partial or unrelated document cannot enable either route family. The cross-repository contract is
-`library-search-read-state` in the `ratatoskr-workspace` OpenSpec store.
+`docs/specs/library-search-read-state.md` of `ratatoskr-workspace`.
 
 `notes.vaults` appears while the database is reachable and the deployment routes the notes service
 (`RATATOSKR__GATEWAY__ROUTES__NOTES__*`). The notes service serves no capability document, so the
