@@ -130,13 +130,13 @@ fn sites_durables_are_provisioned() {
 struct Nothing;
 
 impl Handler for Nothing {
-    async fn handle(
+    fn handle(
         &self,
         _transaction: &mut sqlx::PgTransaction<'_>,
         _message: &Incoming,
         _now: jiff::Timestamp,
-    ) -> Result<Outcome, EventingError> {
-        Ok(Outcome::Applied)
+    ) -> impl Future<Output = Result<Outcome, EventingError>> {
+        std::future::ready(Ok(Outcome::Applied))
     }
 }
 

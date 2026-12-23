@@ -70,8 +70,7 @@ impl metrics::Recorder for GaugeRecorder {
         let capability = key
             .labels()
             .find(|label| label.key() == "capability")
-            .map(|label| label.value().to_owned())
-            .unwrap_or_default();
+            .map_or_default(|label| label.value().to_owned());
         metrics::Gauge::from_arc(Arc::new(RecordingGauge {
             capability,
             recorded: self.0.clone(),
@@ -287,7 +286,7 @@ async fn the_document_is_the_shape_s12_fixes_and_nothing_more() {
     assert_eq!(body["api_version"], "1.0");
     assert_eq!(body["minimum_client_versions"]["web"], "1.0");
     assert_eq!(body["minimum_client_versions"]["mobile"], "1.0");
-    assert!(body["services"].as_array().expect("an array").is_empty());
+    assert_eq!(body["services"], serde_json::json!([]));
 }
 
 /// P-2. A whole deployment reports the capability it can honour.

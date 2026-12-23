@@ -58,26 +58,26 @@ impl FlakyPublisher {
 }
 
 impl Publisher for FlakyPublisher {
-    async fn publish(
+    fn publish(
         &self,
         subject: &Subject,
         _payload: &[u8],
         message_id: &str,
-    ) -> Result<(), PublishError> {
+    ) -> impl Future<Output = Result<(), PublishError>> {
         if self
             .failures_remaining
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
             .is_ok()
         {
-            return Err(PublishError::NotAcknowledged(Box::new(
+            return std::future::ready(Err(PublishError::NotAcknowledged(Box::new(
                 std::io::Error::other("the broker refused"),
-            )));
+            ))));
         }
         self.published
             .lock()
             .expect("the lock")
             .push(format!("{subject}/{message_id}"));
-        Ok(())
+        std::future::ready(Ok(()))
     }
 }
 

@@ -103,7 +103,7 @@ fn parse_reads_every_stanza_of_a_fixture_conf() {
     assert_eq!(beta.name, "BETA_GAMMA");
     assert_eq!(beta.placeholder, BETA);
     assert_eq!(beta.publish_allow, ["evt.one", "evt.two"]);
-    assert!(beta.publish_deny.is_empty());
+    assert_eq!(beta.publish_deny, [] as [String; 0]);
     assert_eq!(beta.subscribe_allow, ["_INBOX.>", "evt.three"]);
 }
 

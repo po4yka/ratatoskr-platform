@@ -376,7 +376,10 @@ async fn a_rendered_envelope_round_trips_through_the_contracts_deserializer() {
     let envelope: ErrorEnvelope = serde_json::from_str(&body).unwrap();
 
     assert_eq!(envelope.code.as_str(), "platform.route.not_found");
-    assert!(envelope.field_violations.is_empty());
+    assert_eq!(
+        envelope.field_violations,
+        [] as [ratatoskr_error_contracts::FieldViolation; 0]
+    );
     assert!(envelope.extensions.is_empty());
     assert_eq!(serde_json::to_string(&envelope).unwrap(), body);
 }

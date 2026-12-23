@@ -92,12 +92,12 @@ pub struct Serving {
 pub struct NoPublicRoutes;
 
 impl PublicRoutes for NoPublicRoutes {
-    async fn build(
+    fn build(
         self,
         _config: &PlatformConfig,
         _health: &Arc<RuntimeState>,
-    ) -> Result<Serving, String> {
-        Ok(Serving::default())
+    ) -> impl Future<Output = Result<Serving, String>> {
+        std::future::ready(Ok(Serving::default()))
     }
 }
 
@@ -225,7 +225,6 @@ pub async fn run<R: PublicRoutes>(role: RuntimeRole, routes: R) -> ExitCode {
 /// It exists so a `ConfigMap` can be validated in CI or an init container before a pod is allowed
 /// to start. Both outputs go to stderr: no subscriber exists yet, and the workspace forbids writing
 /// to stdout so that a stray line can never be mistaken for a log record.
-#[must_use]
 pub fn check_config(role: RuntimeRole) -> ExitCode {
     match platform_core::config::load(role) {
         Ok(config) => {

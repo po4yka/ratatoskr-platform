@@ -127,8 +127,14 @@ async fn session_upload_claim_names_the_session_kind() {
         values(&request.headers, "x-ratatoskr-session-kind"),
         ["browser"]
     );
-    assert!(values(&request.headers, "x-ratatoskr-device-id").is_empty());
-    assert!(values(&request.headers, "x-ratatoskr-device-kind").is_empty());
+    assert_eq!(
+        values(&request.headers, "x-ratatoskr-device-id"),
+        [] as [String; 0]
+    );
+    assert_eq!(
+        values(&request.headers, "x-ratatoskr-device-kind"),
+        [] as [String; 0]
+    );
     assert!(request.headers.get("authorization").is_none());
     task.abort();
     harness.cleanup().await.expect("cleanup");

@@ -447,7 +447,7 @@ async fn listing_is_scoped_filtered_and_paginated() {
     let cursor = first["next_cursor"]
         .as_str()
         .expect("a continuation cursor");
-    assert!(!cursor.is_empty());
+    assert_ne!(cursor, "");
 
     let (_, second) = send(&app, list(Some(CREDENTIAL), &format!("?cursor={cursor}"))).await;
     let rest = second["operations"].as_array().expect("rows");

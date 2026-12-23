@@ -98,17 +98,17 @@ struct Recorder {
 }
 
 impl Publisher for Recorder {
-    async fn publish(
+    fn publish(
         &self,
         subject: &Subject,
         payload: &[u8],
         _message_id: &str,
-    ) -> Result<(), PublishError> {
+    ) -> impl Future<Output = Result<(), PublishError>> {
         self.published
             .lock()
             .expect("the recorder lock")
             .push((subject.to_string(), payload.to_vec()));
-        Ok(())
+        std::future::ready(Ok(()))
     }
 }
 

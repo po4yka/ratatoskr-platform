@@ -230,7 +230,7 @@ async fn an_exhausted_message_is_dead_lettered_not_dropped() {
             .fetch_one(pool)
             .await
             .expect("reading");
-    assert!(!last_error.is_empty());
+    assert_ne!(last_error, "");
 
     harness.cleanup().await.expect("cleanup");
 }

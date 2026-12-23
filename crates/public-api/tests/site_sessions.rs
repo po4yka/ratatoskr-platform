@@ -162,7 +162,10 @@ async fn bearer_header_is_refused() {
         status_and_code(&app, request).await,
         (401, "platform.auth.unauthenticated".to_owned())
     );
-    assert!(outbox(harness.pool(), BUILD).await.is_empty());
+    assert_eq!(
+        outbox(harness.pool(), BUILD).await,
+        [] as [serde_json::Value; 0]
+    );
 
     harness.cleanup().await.expect("cleanup");
 }

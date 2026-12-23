@@ -190,8 +190,8 @@ async fn a_conflict_from_another_lane_tenant_or_kind_is_rejected() {
             "{incoming:?}"
         );
     }
-    assert!(results(pool, write).await.is_empty());
-    assert!(results(pool, connect).await.is_empty());
+    assert_eq!(results(pool, write).await, [] as [(String, String); 0]);
+    assert_eq!(results(pool, connect).await, [] as [(String, String); 0]);
 
     harness.cleanup().await.expect("cleanup");
 }

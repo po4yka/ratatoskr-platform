@@ -31,7 +31,7 @@
 # ---------------------------------------------------------------------------------------------
 # Pinned to the same version as `rust-toolchain.toml`, so the image does not download a second
 # toolchain on the first cargo invocation and then build with it instead.
-FROM rust:1.97.0-slim-bookworm@sha256:6d220bf85c74e842a79da63997af8d2e74455c0b8847d8bb3a5888572334991d AS builder
+FROM rust:1.100.1-slim-bookworm@sha256:47145dcd375f5f2a29b245a79009b5a341c6001cf42e9bff5f5e5ab9f4abf16a AS builder
 
 # `pkg-config` and a C compiler for the crates that build C: `ring` assembles its own primitives.
 # `git` because the workspace resolves `ratatoskr-contracts` as a git dependency pinned to a SHA.
@@ -79,7 +79,7 @@ COPY --from=builder /out/ /
 # ---------------------------------------------------------------------------------------------
 # runtime
 # ---------------------------------------------------------------------------------------------
-FROM debian:12-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS runtime
+FROM debian:12-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c AS runtime
 
 # The trust store the OTLP exporter's `tls-roots` feature reads. Without it an `https://` collector
 # endpoint fails at handshake time, which surfaces as spans that silently never arrive.

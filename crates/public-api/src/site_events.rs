@@ -513,20 +513,16 @@ pub struct SiteEventProjection {
     pub hub: Arc<SiteEventHub>,
 }
 
-impl Handler for SiteEventProjection {
-    async fn handle(
-        &self,
-        _transaction: &mut sqlx::PgTransaction<'_>,
-        message: &Incoming,
-        now: jiff::Timestamp,
-    ) -> Result<Outcome, EventingError> {
+impl SiteEventProjection {
+    /// Stage the event that `message` carries, or reject a message that is not one.
+    fn stage(&self, message: &Incoming, now: jiff::Timestamp) -> Outcome {
         let Some(payload) = message.payload.get("payload").cloned() else {
-            return Ok(Outcome::Rejected);
+            return Outcome::Rejected;
         };
         let (site, event) = match message.subject.as_str() {
             "evt.sites.release.published.v1" => {
                 let Ok(release) = serde_json::from_value::<ReleasePublished>(payload) else {
-                    return Ok(Outcome::Rejected);
+                    return Outcome::Rejected;
                 };
                 (
                     release.site_id,
@@ -538,7 +534,7 @@ impl Handler for SiteEventProjection {
             }
             "evt.sites.draft.changed.v1" => {
                 let Ok(draft) = serde_json::from_value::<DraftChanged>(payload) else {
-                    return Ok(Outcome::Rejected);
+                    return Outcome::Rejected;
                 };
                 (
                     draft.site_id,
@@ -549,11 +545,22 @@ impl Handler for SiteEventProjection {
                     }),
                 )
             }
-            _ => return Ok(Outcome::Rejected),
+            _ => return Outcome::Rejected,
         };
         self.hub
             .stage(message, site.as_str().to_owned(), event, now);
-        Ok(Outcome::Applied)
+        Outcome::Applied
+    }
+}
+
+impl Handler for SiteEventProjection {
+    fn handle(
+        &self,
+        _transaction: &mut sqlx::PgTransaction<'_>,
+        message: &Incoming,
+        now: jiff::Timestamp,
+    ) -> impl Future<Output = Result<Outcome, EventingError>> {
+        std::future::ready(Ok(self.stage(message, now)))
     }
 
     fn settled(&self, message: &Incoming, committed: bool) {
