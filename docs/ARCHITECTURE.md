@@ -1,6 +1,6 @@
 # Ratatoskr Platform Architecture
 
-> Status: target architecture. Milestones 1 through 10 are implemented. Statements explicitly
+> Status: implemented architecture. Milestones 1 through 10 are implemented. Statements explicitly
 > marked as future work remain target boundaries rather than claims about current behavior.
 
 ## 1. Purpose
@@ -59,6 +59,7 @@ ratatoskr-platform/
 │   ├── idempotency/
 │   ├── identity/
 │   ├── ingest/
+│   ├── nats-profile/
 │   ├── operations/
 │   ├── persistence/
 │   ├── public-api/
@@ -70,6 +71,7 @@ ratatoskr-platform/
 │   └── scheduler/
 ├── deploy/
 ├── openapi/
+├── tools/openapic/
 ├── schema.sql
 └── docs/
 ```
@@ -240,11 +242,11 @@ A provider integration maps an external identity to an internal user but does no
 - short-lived Telegram Mini App session;
 - service-to-service identity;
 - optional personal API token;
-- site owner session (`site_owner`, planned in changeset SITE-027 of `ratatoskr-workspace`).
+- site owner session (`site_owner`, changeset SITE-027 of `ratatoskr-workspace`).
 
 Each type has separate audience, lifetime, rotation, and revocation semantics.
 
-The site owner session is planned, not implemented. Its rules:
+The site owner session is implemented. Its rules:
 
 - Audience `site:<site id>`. Edge accepts it only on a site-origin route or on the release route
   of that same site, and only from the cookie `__Host-ratatoskr-site`. Edge reads that cookie on no

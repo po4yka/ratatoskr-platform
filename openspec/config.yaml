@@ -6,7 +6,7 @@ references:
 context: |
   `ratatoskr-platform` — The public control plane: identity, authentication, the Edge API, long-running operation tracking, generic ingestion entrypoints and deterministic scheduling.
 
-  Stack: Rust, edition 2024, toolchain pinned by rust-toolchain.toml. A Cargo workspace of sixteen members: twelve crates, three services and tools/openapic. Axum, Tokio, figment, PostgreSQL, NATS JetStream.
+  Stack: Rust, edition 2024, toolchain pinned by rust-toolchain.toml. A Cargo workspace of seventeen members: thirteen crates, three services and tools/openapic. Axum, Tokio, figment, PostgreSQL, NATS JetStream.
 
   Tests: `cargo test --workspace --locked`, against a real PostgreSQL and a NATS server with JetStream. The workspace debug build must run first: services/edge/tests/boot.rs starts ratatoskr-ingest and ratatoskr-scheduler as child processes, and `cargo test` does not build a sibling package's binary.
 

@@ -32,7 +32,7 @@ The Edge service owns:
 - OAuth callback coordination without retaining provider tokens;
 - request idempotency;
 - operation creation and status projections;
-- SSE or WebSocket progress delivery;
+- Server-Sent Events progress delivery;
 - public OpenAPI and capability discovery;
 - anonymous sanitized status and owner-authorized operational inspection;
 - rate limits, audit context, and safe error envelopes.
@@ -41,13 +41,7 @@ It accepts work, validates authority, creates an operation, publishes a command,
 
 ### `ratatoskr-ingest`
 
-The generic ingest process normalizes supported entrypoints such as:
-
-- RSS polling;
-- signed webhooks;
-- device capture queues;
-- import/drop-folder notifications;
-- generic URL and file submission.
+The generic ingest process normalizes a generic source into a platform command. The implemented adapter is the authenticated webhook, `POST /v1/ingest/webhooks/{source_id}`. RSS polling, drop-folder notifications and other generic sources are possible later adapters and do not exist yet.
 
 Provider-specific integrations with their own credentials or interaction state remain independent services. In particular, Telegram Bot API and Mini App behavior belongs to `ratatoskr-telegram`, not to a generic platform adapter.
 
@@ -295,7 +289,7 @@ route grants it, and the browser cannot promote itself.
 
 ## Observability
 
-The binaries emit structured `tracing` logs, OpenTelemetry spans, and twenty bounded-cardinality
+The binaries emit structured `tracing` logs, OpenTelemetry spans, and bounded-cardinality
 metrics. `platform_telemetry::metrics::ALL` is the canonical implemented-name inventory;
 `DEVELOPMENT.md` maps every S16 requirement to its publication point.
 
@@ -332,6 +326,6 @@ The authoritative sequence is `docs/IMPLEMENTATION_PLAN.md`.
 
 ## Project status
 
-Every milestone of `docs/IMPLEMENTATION_PLAN.md` is implemented, and milestone 10 ran the first end-to-end slice on the deployment target: three systemd units on a Raspberry Pi 5, one command shape from three producers, onto a real `JetStream`. Two of the three binaries serve public routes; `ratatoskr-scheduler` binds only its operator listener and publishes periodic commands from `operations.schedules`. The single-host deployment profile is in `deploy/`. Present since the post-milestone debts sweep: per-actor rate limiting on both public surfaces (a token bucket behind authentication, the contract 429 fault, and its decision counter), an on-host backup (`deploy/backup/`, daily dump to NVMe and a Borg copy to the second volume), and an encrypted S3-compatible off-host recovery set with a weekly restore drill on a non-Ratatoskr verifier host. Present since ADR-0014: stale-operation reconciliation — `ratatoskr-edge` fails an operation that shows no sign of life for a day with the stable code `platform.operation.stale`. Present since ADR-0016: registered-device credentials, pairing, and owner-scoped session/device lifecycle management. What remains and does not exist in the checkout: alert rules and operation-history retention. `DEVELOPMENT.md` states what is present and what is absent, command family by command family.
+Every milestone of `docs/IMPLEMENTATION_PLAN.md` is implemented, and milestone 10 ran the first end-to-end slice on the deployment target: three systemd units on a Raspberry Pi 5, one command shape from three producers, onto a real `JetStream`. Two of the three binaries serve public routes; `ratatoskr-scheduler` binds only its operator listener and publishes periodic commands from `operations.schedules`. The single-host deployment profile is in `deploy/`. Present since the post-milestone debts sweep: per-actor rate limiting on both public surfaces (a token bucket behind authentication, the contract 429 fault, and its decision counter), an on-host backup (`deploy/backup/`, daily dump to NVMe and a Borg copy to the second volume), and an encrypted S3-compatible off-host recovery set with a weekly restore drill on a non-Ratatoskr verifier host. Present since ADR-0014: stale-operation reconciliation — `ratatoskr-edge` fails an operation that shows no sign of life for a day with the stable code `platform.operation.stale`. Present since ADR-0016: registered-device credentials, pairing, and owner-scoped session/device lifecycle management. What remains: operation-history retention, which no milestone owns, and a running alert engine. The bus alert rules exist in `deploy/monitoring/ratatoskr-bus-alerts.rules.yml`, but nothing in this repository starts an engine that evaluates them. `DEVELOPMENT.md` states what is present and what is absent, command family by command family.
 
-Every accepted decision is binding: [ADR-0002](docs/adr/0002-operation-state-machine-and-progress-semantics.md) (operation state machine), [ADR-0003](docs/adr/0003-service-identity-and-producer-name.md) (one wire producer identity for all three binaries), [ADR-0004](docs/adr/0004-migration-layout-and-query-checking.md) (one schema definition and runtime-checked queries), [ADR-0005](docs/adr/0005-nats-subjects-and-delivery.md) (NATS subjects and delivery), [ADR-0006](docs/adr/0006-public-api-versioning-and-openapi.md) (REST versioning, and who owns the public `OpenAPI` document), [ADR-0007](docs/adr/0007-correlation-identity-and-trace-context.md) (correlation identity and trace context), [ADR-0008](docs/adr/0008-capability-discovery.md) (what a capability is computed from), and [ADR-0009](docs/adr/0009-one-spelling-for-generic-ingest.md) (one spelling for generic ingest), [ADR-0010](docs/adr/0010-single-node-deployment.md) (one process per role, and why the locks stay), [ADR-0011](docs/adr/0011-identity-assertion-trust-model.md) (what an identity assertion is), [ADR-0012](docs/adr/0012-oauth-callback-relay.md) (how an authorization code reaches the service that owns it), [ADR-0013](docs/adr/0013-single-host-deployment-profile.md) (the single-host deployment profile), [ADR-0014](docs/adr/0014-stale-operation-reconciliation.md) (stale-operation reconciliation), and [ADR-0016](docs/adr/0016-device-credential-model.md) (device credentials and lifecycle).
+Every accepted decision is binding: [ADR-0002](docs/adr/0002-operation-state-machine-and-progress-semantics.md) (operation state machine), [ADR-0003](docs/adr/0003-service-identity-and-producer-name.md) (one wire producer identity for all three binaries), [ADR-0004](docs/adr/0004-migration-layout-and-query-checking.md) (one schema definition and runtime-checked queries), [ADR-0005](docs/adr/0005-nats-subjects-and-delivery.md) (NATS subjects and delivery), [ADR-0006](docs/adr/0006-public-api-versioning-and-openapi.md) (REST versioning, and who owns the public `OpenAPI` document), [ADR-0007](docs/adr/0007-correlation-identity-and-trace-context.md) (correlation identity and trace context), [ADR-0008](docs/adr/0008-capability-discovery.md) (what a capability is computed from), and [ADR-0009](docs/adr/0009-one-spelling-for-generic-ingest.md) (one spelling for generic ingest), [ADR-0010](docs/adr/0010-single-node-deployment.md) (one process per role, and why the locks stay), [ADR-0011](docs/adr/0011-identity-assertion-trust-model.md) (what an identity assertion is), [ADR-0012](docs/adr/0012-oauth-callback-relay.md) (how an authorization code reaches the service that owns it), [ADR-0013](docs/adr/0013-single-host-deployment-profile.md) (the single-host deployment profile), [ADR-0014](docs/adr/0014-stale-operation-reconciliation.md) (stale-operation reconciliation), [ADR-0015](docs/adr/0015-edge-routing-model.md) (Edge routing to domain services), [ADR-0016](docs/adr/0016-device-credential-model.md) (device credentials and lifecycle), and [ADR-0017](docs/adr/0017-public-route-class.md) (the public and site route classes).

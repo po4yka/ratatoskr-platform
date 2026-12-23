@@ -1,8 +1,8 @@
 # Developing Ratatoskr Platform
 
-> Status: Every milestone is implemented.
+> Status: Every milestone is implemented.  
 > Owner: `ratatoskr-platform`  
-> Last reviewed: 2026-08-27
+> Last reviewed: 2026-12-23
 
 ## Current stage
 
@@ -127,9 +127,9 @@ must do for each:
 
 Present since milestone 6: the outbox publisher and the operation-event consumer run inside
 `ratatoskr-edge`, and `GET /v1/operations/{id}/events` streams progress as Server-Sent Events with
-`Last-Event-ID` replay. The bus is optional — a developer polling `/v1/operations` needs no broker —
-but a deployment without one accumulates commands nobody publishes, which the process warns about at
-startup, and `GET /v1/capabilities` reports `content.submit` as unavailable in it.
+`Last-Event-ID` replay. The bus is required: `ratatoskr-edge` refuses to start without
+`RATATOSKR__BUS__URL`, because a process without a publisher would accept captures that nobody
+delivers (section NATS).
 
 Present since milestone 5: the versioned public API — `POST /v1/captures` and
 `GET /v1/operations/{id}` — session authentication, and the idempotency ledger. `ratatoskr-edge` now
@@ -162,8 +162,9 @@ accept work write their command into the outbox; the pump runs in `ratatoskr-edg
 
 Absent: nothing that a milestone owns. Stale-operation reconciliation left this list at ADR-0014: it
 is the reaper pass in `ratatoskr-edge` (ADR-0014), bounded by
-`RATATOSKR__OPERATIONS__STALE_AFTER_SECONDS`. Alert rules and operation-history retention remain
-unowned and absent; none is scaffolded, stubbed, or present in the checkout.
+`RATATOSKR__OPERATIONS__STALE_AFTER_SECONDS`. Operation-history retention remains unowned and
+absent. The bus alert rules exist in `deploy/monitoring/ratatoskr-bus-alerts.rules.yml`, but this
+repository starts no engine that evaluates them (`deploy/README.md`, What is still missing).
 
 ## Toolchain
 
@@ -174,10 +175,9 @@ supported one, and every command is run with `--locked` against the committed `C
 
 ## Command families
 
-The first scaffold pull request must **document** exact Rust, PostgreSQL, NATS, schema, test,
-OpenAPI, and local-run commands. It does not make all seven runnable: three of them describe
-milestones 2, 4 and 5. Each family below therefore carries a truthful status and the milestone that
-makes it real.
+Each family below states whether its commands are runnable and the milestone that made them so. All
+of them are real today. The first scaffold pull request had to document seven families before three of
+them could run, and open question Q7 records how that requirement was read.
 
 | Family | Status | Arrives |
 |---|---|---|
@@ -210,8 +210,8 @@ directory that a previous `cargo build` has not already populated, which is ever
 That is why the failure was invisible on a developer machine and immediate in CI.
 
 This list and the step list in `.github/workflows/ci.yml` are the same list. If they drift, this
-document is wrong.  That is now asserted by a step in the workflow rather than left to
-whoever edits one of the two files.
+document is wrong. A step in the workflow asserts it for the `cargo` commands; the file-size line is
+compared by eye.
 
 `cargo deny check` is not in the list: it runs in its own `deny` job in the same workflow, so a new
 RustSec advisory fails that job without hiding a clippy or test failure in the gate behind it. Run
@@ -234,7 +234,7 @@ not in CI. The workflow holds no secret, and there is no `.cargo/config.toml`: C
 client reads an `https://` URL without help, which is why the `net.git-fetch-with-cli` workaround
 that an `ssh://` URL required is gone.
 
-If `ratatoskr-contracts` is ever made private, this reverses: the four URLs in `Cargo.toml` go back
+If `ratatoskr-contracts` is ever made private, this reverses: the contracts URLs in `Cargo.toml` go back
 to `ssh://git@github.com/…`, `.cargo/config.toml` returns with `net.git-fetch-with-cli = true`, and
 CI needs a read-only deploy key. That is a **build** credential, not a test credential — and it is
 worth not holding one until the day it protects something.
@@ -262,7 +262,12 @@ inherits `unsafe_code = "forbid"`.
 ### Local run
 
 ```bash
+# the database and the broker; edge refuses to start without either
+docker compose up -d
+
 # edge, with a public listener
+RATATOSKR__DATABASE__URL=postgres://platform:platform@127.0.0.1:5432/platform \
+RATATOSKR__BUS__URL=nats://127.0.0.1:4222 \
 RATATOSKR__PUBLIC__BIND=127.0.0.1:8080 \
 RATATOSKR__ADMIN__BIND=127.0.0.1:9464 \
 RATATOSKR__TELEMETRY__LOG_FORMAT=pretty \
@@ -480,7 +485,7 @@ The "Emitted" column is the point, and every `no` in it is deliberate. Emitting 
 an always-zero series would be worse than absence: a panel reading `outbox_lag: 0` and a `for: 5m`
 alert that never fires both assert that a component is healthy when nothing is watching it.
 
-Twenty instruments exist. `platform_telemetry::metrics::ALL` is the canonical list, and test T-4
+`platform_telemetry::metrics::ALL` is the canonical list of instruments, and test T-4
 fails if a rename or inventory change is not handled deliberately.
 
 **This table was a plan, became a debt, and is now closed.** Milestone 1 wrote it with an "Arrives"
@@ -504,6 +509,9 @@ before it breaks a dashboard.
 | idempotency hits and conflicts | `platform_idempotency_outcomes_total{outcome}` | `reserve`, the one statement that decides which of the three it is |
 | SSE connection count and delivery lag | `platform_sse_connections`, `platform_sse_delivery_lag_seconds` | a `Drop` guard on the stream, and the frame-building loop |
 | scheduler drift and duplicate suppression | `platform_scheduler_drift_seconds{schedule}`, `platform_scheduler_occurrences_total{schedule,outcome}` | the schedule pass |
+| archive staging hygiene (XR-021) | `platform_archive_staging_removed_total{reason}`, `platform_archive_staging_directories`, `platform_archive_staging_oldest_directory_age_seconds` | the archive staging reaper |
+| stream erasure outcomes (XR-021) | `platform_stream_erasure_total{outcome}` | the erasure consumer, per stream sequence |
+| bus consumer lag and stream size (XR-021) | `platform_bus_consumer_{pending,ack_pending,redelivered,oldest_unacked_age_seconds}{stream,durable}`, `platform_bus_stream_{messages,bytes,max_bytes,oldest_message_age_seconds}{stream}` | the observer |
 
 Two rules held throughout, and they are the reason this was its own piece of work rather than a tail
 end of some milestone that happened to notice the table.
@@ -527,7 +535,7 @@ impossible rather than a rule somebody has to remember.
 - Run Edge, Ingest, and Scheduler as separate roles from one repository.
 - Use typed configuration and secret-aware values.
 - Keep public request handlers short; durable work becomes an operation and command.
-- Write only `identity` and `operations` owned schemas.
+- Write only the owned schemas `identity`, `operations` and `platform_ingest`.
 - Add outbox/inbox and idempotency tests with every asynchronous path.
 - Generate the public API client from OpenAPI; never hand-maintain duplicate endpoint models.
 
@@ -546,7 +554,7 @@ rather than deleted so the answer stays attached to the question.
 | Q5 | Contracts pins `serde_json = "=1.0.157"` and `schemars = "=1.2.3"` exactly. Those are graph-wide constraints: Platform cannot move past them while depending on this contracts commit, including for a security advisory. The remedy is a contracts bump, and it is worth knowing before an advisory rather than during one. | any milestone, on the day it happens |
 | Q6 | `docs/ARCHITECTURE.md` S18's "no public listener except health" is read here as "the scheduler binds exactly one listener and it serves only probes", enforced by a startup validation rule. If health was meant to sit on a public listener alongside the API, the readiness body must be narrowed further, because it would then be reachable from the internet. | milestone 1, if the reading is wrong — one validation rule and one router |
 | Q7 | The seven-command-families sentence is genuinely ambiguous. This document takes the documentation reading; the literal reading forces a database and a message bus into milestone 1, contradicting `docs/IMPLEMENTATION_PLAN.md` items 2 and 4. | milestone 1, if the literal reading was intended |
-| Q8 | `README.md`'s former Observability metric names (`http_request_duration`, `operation_duration`, `outbox_lag`, …) carry no units and mostly have no subject. They are treated as aspirational and were replaced by the twenty names in `platform_telemetry::metrics::ALL`, with S16 as normative. If those former names are a contract with a dashboard that already exists somewhere, that needs saying. | ongoing |
+| Q8 | `README.md`'s former Observability metric names (`http_request_duration`, `operation_duration`, `outbox_lag`, …) carry no units and mostly have no subject. They are treated as aspirational and were replaced by the names in `platform_telemetry::metrics::ALL`, with S16 as normative. If those former names are a contract with a dashboard that already exists somewhere, that needs saying. | ongoing |
 | Q9 | `missing_docs`, `unwrap_used`, `expect_used` and `panic` are all denied, inherited from contracts. That is strict for a service: every `LazyLock` constant needs an `#[allow(…, reason = "…")]`. Kept, because a control plane is exactly where an `unwrap` is a 500 — but the `reason =` discipline must hold or the allows become noise. | ongoing |
 | ~~Q10~~ | ~~`ingest` and `scheduler` `main.rs` differ by one constant.~~ **Answered at milestone 7, as scheduled: they diverged.** Ingest gained a public listener, a required database, a schema check and a router; scheduler still binds nothing but its operator listener. The duplication is repaid and the two must not be collapsed. | — |
 
@@ -567,7 +575,8 @@ on work that has not been done yet. Do not raise one to make a build pass. Take
 ## What a clone needs before you plan a change
 
 A change is planned with OpenSpec, which is a CLI a clone installs for itself. Use the version
-`.github/workflows/openspec.yml` pins, so your terminal and the gate answer the same:
+that `.github/workflows/reusable-openspec.yml` in `ratatoskr-workspace` pins, so your terminal and
+the gate answer the same:
 
 ```bash
 npm install --global @fission-ai/openspec@1.10.0
