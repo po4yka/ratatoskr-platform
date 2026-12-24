@@ -114,7 +114,7 @@ pub async fn deliver<H: Handler>(
 ///
 /// # Errors
 ///
-/// [`EventingError::Persistence`] if the stream or consumer cannot be created.
+/// As [`run_filters`].
 pub async fn run<H: Handler>(
     context: &jetstream::Context,
     spec: &StreamSpec,
@@ -142,7 +142,8 @@ pub async fn run<H: Handler>(
 ///
 /// # Errors
 ///
-/// [`EventingError::Persistence`] if the stream or consumer cannot be created.
+/// [`EventingError::Bus`] if the stream or consumer cannot be created, and
+/// [`EventingError::SubscriptionEnded`] if the broker ends the subscription before `stop`.
 pub async fn run_filters<H: Handler>(
     context: &jetstream::Context,
     spec: &StreamSpec,
@@ -152,6 +153,24 @@ pub async fn run_filters<H: Handler>(
     handler: &H,
     stop: impl Future<Output = ()> + Send,
 ) -> Result<ConsumerReport, EventingError> {
+    let messages = subscribe(context, spec, durable_name, filters).await?;
+    consume(messages, pool, handler, stop).await
+}
+
+/// Declare the stream and the durable, and open the subscription that [`consume`] reads.
+///
+/// The first half of [`run_filters`]. A caller that reports readiness needs the moment between the
+/// halves: the durable answered, and messages arrive from here on.
+///
+/// # Errors
+///
+/// [`EventingError::Bus`] if the stream or consumer cannot be created.
+pub async fn subscribe(
+    context: &jetstream::Context,
+    spec: &StreamSpec,
+    durable_name: &str,
+    filters: &[&str],
+) -> Result<jetstream::consumer::pull::Stream, EventingError> {
     // The same spec the publisher would declare, for the same reason: whichever process reaches the
     // broker first creates the stream, and a stream created from `Config::default()` retains
     // everything and then silently drops the oldest. Two declaration sites, one policy.
@@ -190,12 +209,26 @@ pub async fn run_filters<H: Handler>(
         .await
         .map_err(|error| EventingError::Bus(error.to_string()))?;
 
-    let mut messages = consumer
+    consumer
         .messages()
         .await
-        .map_err(|error| EventingError::Bus(error.to_string()))?;
+        .map_err(|error| EventingError::Bus(error.to_string()))
+}
 
+/// Deliver every message of an open subscription to `handler` until `stop` resolves.
+///
+/// # Errors
+///
+/// [`EventingError::SubscriptionEnded`] if the subscription ends before `stop`, for example because
+/// somebody deleted the durable. It carries the last error of the subscription.
+pub async fn consume<H: Handler>(
+    mut messages: jetstream::consumer::pull::Stream,
+    pool: &PgPool,
+    handler: &H,
+    stop: impl Future<Output = ()> + Send,
+) -> Result<ConsumerReport, EventingError> {
     let mut report = ConsumerReport::default();
+    let mut last_error = None;
     tokio::pin!(stop);
 
     loop {
@@ -204,10 +237,18 @@ pub async fn run_filters<H: Handler>(
             () = &mut stop => break,
             next = messages.next() => next,
         };
-        let Some(message) = message else { break };
-        let Ok(message) = message else {
-            report.malformed += 1;
-            continue;
+        let Some(message) = message else {
+            return Err(EventingError::SubscriptionEnded(
+                last_error.unwrap_or_else(|| "the client gave no reason".to_owned()),
+            ));
+        };
+        let message = match message {
+            Ok(message) => message,
+            Err(error) => {
+                report.malformed += 1;
+                last_error = Some(error.to_string());
+                continue;
+            }
         };
 
         match parse(&message) {

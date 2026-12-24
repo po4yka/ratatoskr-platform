@@ -16,8 +16,8 @@ use platform_core::RuntimeRole;
 use platform_core::config::{PlatformConfig, RetentionConfig};
 use platform_eventing::stream_erasure::StreamErasureHandler;
 use platform_eventing::{
-    AI_ARCHIVE_REPORT_CONSUMERS, COMMAND_STREAM, EDGE_PROJECTION_CONSUMER, NatsPublisher,
-    StreamSpec, ensure_fixed_topology, pump,
+    AI_ARCHIVE_REPORT_CONSUMERS, COMMAND_STREAM, NatsPublisher, StreamSpec, ensure_fixed_topology,
+    pump,
 };
 use platform_http::{RuntimeState, Serving};
 use platform_operations::ProgressProjection;
@@ -25,6 +25,8 @@ use platform_persistence::Database;
 use platform_public_api::archives;
 use platform_scheduling::RegistrationHandler;
 use sqlx::PgPool;
+
+mod projections;
 
 const ROLE: RuntimeRole = RuntimeRole::Edge;
 
@@ -194,9 +196,9 @@ impl platform_http::PublicRoutes for EdgeRoutes {
         // computed from the SAME state the route reports (ADR-0008: one source for that fact, or
         // the two disagree and one of them is wrong).
         let state = Arc::new(state);
-        let mut tasks = vec![
+        let mut tasks = projections::spawn(database.pool(), &publisher, &state);
+        tasks.extend([
             spawn_publisher(database.pool().clone(), publisher.clone()),
-            spawn_projection(database.pool().clone(), publisher.clone(), &state),
             spawn_archive_projections(
                 database.pool().clone(),
                 publisher.clone(),
@@ -219,7 +221,7 @@ impl platform_http::PublicRoutes for EdgeRoutes {
                 database.pool().clone(),
                 config.operations.stale_after_seconds,
             ),
-        ];
+        ]);
         // The reaper and the periodic staging readiness exist only where archives can arrive: a
         // deployment with no receiver never writes under the root, so there is nothing to reap.
         if archive_enabled {
@@ -571,70 +573,6 @@ async fn sweep(pool: &PgPool, windows: &RetentionConfig) {
             "retention sweep",
         );
     }
-}
-
-/// Apply inbound progress events, and the conflict events of notes (OBS-024), to the operation
-/// projection, and the site events (SITE-027) to the site event stream, forever. The conflict and
-/// site event durables are created by their consumers, like `platform_schedule_registration`.
-fn spawn_projection(
-    pool: PgPool,
-    publisher: NatsPublisher,
-    state: &platform_public_api::ApiState,
-) -> tokio::task::JoinHandle<()> {
-    use platform_public_api::site_events::{
-        SITE_EVENTS_CONSUMER, SITE_EVENTS_SUBJECTS, SiteEditConflicts, SiteEditReports,
-        SiteEventProjection,
-    };
-    let site_events = SiteEventProjection {
-        hub: Arc::clone(&state.site_events),
-    };
-    // The two projections of operations also send the edit events of a site (SITE-027).
-    let reports_projection = SiteEditReports {
-        hub: Arc::clone(&state.site_events),
-    };
-    let conflicts_projection = SiteEditConflicts {
-        hub: Arc::clone(&state.site_events),
-    };
-    tokio::spawn(async move {
-        let events = StreamSpec::event_stream();
-        let reports = platform_eventing::consumer::run(
-            publisher.context(),
-            &events,
-            EDGE_PROJECTION_CONSUMER,
-            "evt.platform.operation.reported.v1",
-            &pool,
-            &reports_projection,
-            std::future::pending::<()>(),
-        );
-        let conflicts = platform_eventing::consumer::run(
-            publisher.context(),
-            &events,
-            platform_eventing::NOTES_CONFLICT_CONSUMER,
-            platform_eventing::NOTES_CONFLICT_SUBJECTS,
-            &pool,
-            &conflicts_projection,
-            std::future::pending::<()>(),
-        );
-        let sites = platform_eventing::consumer::run_filters(
-            publisher.context(),
-            &events,
-            SITE_EVENTS_CONSUMER,
-            &SITE_EVENTS_SUBJECTS,
-            &pool,
-            &site_events,
-            std::future::pending::<()>(),
-        );
-        let (reports, conflicts, sites) = tokio::join!(reports, conflicts, sites);
-        if let Err(error) = reports {
-            tracing::error!(%error, "the operation-event consumer stopped");
-        }
-        if let Err(error) = conflicts {
-            tracing::error!(%error, "the notes conflict consumer stopped");
-        }
-        if let Err(error) = sites {
-            tracing::error!(%error, "the site event consumer stopped");
-        }
-    })
 }
 
 /// Apply provider-scoped archive progress reports to their operation projection.

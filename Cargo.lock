@@ -2114,6 +2114,7 @@ dependencies = [
  "async-nats",
  "axum",
  "base64 0.23.1",
+ "futures-util",
  "jiff 1.1.1",
  "platform-nats-profile",
  "ratatoskr-platform-core",
