@@ -165,7 +165,7 @@ async fn accept(
         OPERATION_KIND,
         &correlation,
         Some(&key),
-        None,
+        platform_operations::archive_service(&provider),
         now,
     )
     .await

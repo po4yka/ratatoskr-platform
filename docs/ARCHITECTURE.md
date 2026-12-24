@@ -425,7 +425,7 @@ and, for a kind with a listed row, the envelope `producer` to equal the recorded
 operation of such a kind that recorded none accepts no producer. One second producer is allowed:
 `ratatoskr-knowledge` ends the analysis of a capture, whether the extractor or a social service
 saved its content, so its report is applied to that kind and to nothing else. `ai_archive.import` keeps its
-provider-bound subject and producer check and records no reporter. The ChatGPT and Claude services
+provider-bound subject and producer check; its reporter says only who runs the import. The ChatGPT and Claude services
 publish their reports with no envelope `tenant_id`, so for `ai_archive.import` the tenant may be
 absent when Platform's own acceptance record for the operation names the owner; a tenant that is
 present is always checked, and an import with no usable acceptance record needs the tenant like any

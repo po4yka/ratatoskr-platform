@@ -32,6 +32,16 @@ pub struct AiArchiveAcceptance {
     pub accepted_at: jiff::Timestamp,
 }
 
+/// The service that imports the archives of `provider`.
+#[must_use]
+pub fn archive_service(provider: &str) -> Option<&'static str> {
+    match provider {
+        "chatgpt" => Some("ratatoskr-chatgpt"),
+        "claude" => Some("ratatoskr-claude"),
+        _ => None,
+    }
+}
+
 /// Persist the immutable metadata that binds an archive delivery to its operation.
 ///
 /// Call this in the same transaction that created the operation and completed its idempotency
