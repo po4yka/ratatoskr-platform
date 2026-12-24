@@ -42,7 +42,7 @@ use tokio::net::TcpListener;
 use tracing::field::Empty;
 
 pub use crate::admin::admin_router;
-pub use crate::fault::{AuthoredFailure, preserve_contract_error, reject};
+pub use crate::fault::{AuthoredFailure, preserve_contract_error, reject, reject_rate};
 pub use crate::lifecycle::{
     Check, CheckName, CheckReason, CheckState, HttpState, Projection, RuntimeState,
 };

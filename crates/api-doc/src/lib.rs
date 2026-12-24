@@ -440,11 +440,27 @@ fn operation(route: &RouteDoc) -> Value {
         if let (Some(payload), Some(object)) = (response.payload, value.as_object_mut()) {
             object.insert("content".to_owned(), content(payload));
         }
+        // The limiter sets the header, not the route, so no route describes it.
+        if let (429, Some(object)) = (response.status, value.as_object_mut()) {
+            object.insert(
+                "headers".to_owned(),
+                json!({ "Retry-After": retry_after() }),
+            );
+        }
         responses.insert(response.status.to_string(), value);
     }
     object.insert("responses".to_owned(), Value::Object(responses));
 
     Value::Object(object)
+}
+
+/// The `OpenAPI` header object of `Retry-After`.
+fn retry_after() -> Value {
+    json!({
+        "description": "The whole seconds after which the same request passes. Absent when Edge \
+                        does not know the time.",
+        "schema": { "type": "integer", "minimum": 1 },
+    })
 }
 
 /// One `OpenAPI` parameter object.

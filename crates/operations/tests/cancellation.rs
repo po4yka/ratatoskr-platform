@@ -48,9 +48,9 @@ async fn seeded_in_status(pool: &sqlx::PgPool, owner_id: Uuid, status: Operation
     };
     sqlx::query(
         "insert into operations.operations
-             (operation_id, owner_user_id, kind, status, correlation_id,
+             (operation_id, owner_user_id, kind, reporter, status, correlation_id,
               accepted_at, status_changed_at, terminated_at)
-         values ($1, $2, 'content.capture.submit', $3, $4, $6, $6,
+         values ($1, $2, 'content.capture.submit', 'ratatoskr-extractor', $3, $4, $6, $6,
                  case when $5 then $6 end)",
     )
     .bind(operation_id)
@@ -152,7 +152,7 @@ async fn repeated_and_foreign_cancellation_requests_write_nothing_new() {
         "content.capture.submit",
         CORRELATION,
         None,
-        None,
+        Some("ratatoskr-extractor"),
         now(),
     )
     .await
@@ -265,7 +265,7 @@ async fn cancellation_races_resolve_to_one_truthful_outcome() {
         "content.capture.submit",
         CORRELATION,
         None,
-        None,
+        Some("ratatoskr-extractor"),
         now(),
     )
     .await

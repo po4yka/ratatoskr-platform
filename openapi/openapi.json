@@ -1965,6 +1965,10 @@
             "$ref": "#/components/schemas/WireTimestamp",
             "description": "When it was accepted."
           },
+          "cancellable": {
+            "description": "Whether the client can ask for this work to stop.",
+            "type": "boolean"
+          },
           "correlation_id": {
             "description": "The correlation identifier that ties this operation to its acceptance request.",
             "type": "string"
@@ -2024,11 +2028,127 @@
           "kind",
           "status",
           "retryable",
+          "cancellable",
           "correlation_id",
           "accepted_at",
           "status_changed_at"
         ],
         "type": "object"
+      },
+      "OperationView": {
+        "additionalProperties": true,
+        "description": "One operation: the contract snapshot, and whether its owner can stop it.",
+        "properties": {
+          "accepted_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "Instant the accepting component durably recorded the request. Platform-observed, not\nclient-asserted."
+          },
+          "cancellable": {
+            "description": "Whether `POST /v1/operations/{operation_id}/cancel` can stop the operation: it still runs,\nand the service that does the work obeys a request to stop.",
+            "type": "boolean"
+          },
+          "correlation_id": {
+            "$ref": "#/components/schemas/EntityRef",
+            "description": "The unit of user-visible work this operation belongs to, e.g. `operation:018f…`.\nEvery event and error emitted while serving the operation carries the same value."
+          },
+          "errors": {
+            "description": "Terminal failures. Non-empty exactly when `status` is `failed`; permitted on\n`partially_succeeded` and `cancelled`; forbidden on `succeeded`.",
+            "items": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OperationKind",
+            "description": "What work this operation performs."
+          },
+          "operation_id": {
+            "$ref": "#/components/schemas/OperationId",
+            "description": "Stable identity of the operation, assigned when it was accepted and never reused.\n`UUIDv7` when newly minted. Bare UUID on the wire."
+          },
+          "progress_percent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProgressPercent"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whole-percent completion estimate. Absent means unknown, never zero."
+          },
+          "results": {
+            "description": "References to what the operation produced. Empty until effects exist. Ordering is\nproducer-defined and is not contract-significant.",
+            "items": {
+              "$ref": "#/components/schemas/OperationResultRef"
+            },
+            "type": "array"
+          },
+          "retryable": {
+            "description": "Whether resubmitting the identical request may succeed. Meaningful only for a terminal\nunsuccessful status; `false` otherwise. Deliberately unconstrained by `status`: no\ndocument states the rule, and a harmless nonsensical value beats an invented one.",
+            "type": "boolean"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OperationStage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Producer-defined phase inside the current status. Absent when the producer publishes none."
+          },
+          "status": {
+            "$ref": "#/components/schemas/OperationStatus",
+            "description": "Current lifecycle state. Closed enum; see [`OperationStatus`]."
+          },
+          "status_changed_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "Instant `status` last changed. Platform-observed. Equal to `accepted_at` for the first\nsnapshot; never earlier."
+          },
+          "tenant_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TenantRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The owner of the data this operation concerns. Absent for system-initiated operations."
+          },
+          "terminated_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Instant the operation first reached a terminal status. Present exactly when\n`status.is_terminal()`."
+          },
+          "warnings": {
+            "description": "Non-terminal problems that did not prevent the recorded outcome. Distinct from `errors`\n(`ARCHITECTURE.md` S5.5).",
+            "items": {
+              "$ref": "#/components/schemas/WarningEnvelope"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "operation_id",
+          "kind",
+          "status",
+          "retryable",
+          "correlation_id",
+          "accepted_at",
+          "status_changed_at",
+          "cancellable"
+        ],
+        "type": "object",
+        "x-ratatoskr-unknown-policy": "preserve"
       },
       "OutputLanguage": {
         "description": "Language of the requested first-version recap projection.",
@@ -4211,7 +4331,16 @@
                 }
               }
             },
-            "description": "The caller has spent its request allowance."
+            "description": "The caller has spent its request allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -4339,7 +4468,16 @@
                 }
               }
             },
-            "description": "The caller has spent its request allowance."
+            "description": "The caller has spent its request allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -4431,7 +4569,16 @@
                 }
               }
             },
-            "description": "The caller has spent its request allowance."
+            "description": "The caller has spent its request allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -4531,7 +4678,16 @@
                 }
               }
             },
-            "description": "The caller has spent its request allowance."
+            "description": "The caller has spent its request allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -5082,7 +5238,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix."
+            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -5173,7 +5338,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix."
+            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -5284,7 +5458,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix."
+            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -5579,7 +5762,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance."
+            "description": "This caller has spent its request allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -5781,7 +5973,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance."
+            "description": "This caller has spent its request allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -5994,7 +6195,16 @@
                 }
               }
             },
-            "description": "This account has spent its request allowance."
+            "description": "This account has spent its request allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -6170,7 +6380,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix."
+            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -6744,7 +6963,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance."
+            "description": "This caller has spent its request allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -6844,7 +7072,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance."
+            "description": "This caller has spent its request allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "502": {
             "content": {
@@ -7005,7 +7242,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance."
+            "description": "This caller has spent its request allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "502": {
             "content": {
@@ -7156,7 +7402,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance."
+            "description": "This caller has spent its request allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -7238,7 +7493,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix."
+            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -7420,7 +7684,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix."
+            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -7449,7 +7722,7 @@
     },
     "/v1/operations/{operation_id}": {
       "get": {
-        "description": "Returns the operation as a snapshot: its status, the stage it is in, its progress, and its result or its errors once it has one. The same shape every consumer of an operation sees; there is no second, API-only projection to keep in step.\n\nPoll this, or subscribe to `GET /v1/operations/{operation_id}/events` to be told instead of asking. An operation you do not own and an operation that does not exist both answer 404, so this route cannot be used to discover which identifiers are real.",
+        "description": "Returns the operation as a snapshot: its status, the stage it is in, its progress, and its result or its errors once it has one. The same shape every consumer of an operation sees, and `cancellable`, which says whether a request to stop it can have an effect.\n\nPoll this, or subscribe to `GET /v1/operations/{operation_id}/events` to be told instead of asking. An operation you do not own and an operation that does not exist both answer 404, so this route cannot be used to discover which identifiers are real.",
         "operationId": "readOperation",
         "parameters": [
           {
@@ -7468,7 +7741,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OperationSnapshot"
+                  "$ref": "#/components/schemas/OperationView"
                 }
               }
             },
@@ -7502,7 +7775,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix."
+            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -7531,7 +7813,7 @@
     },
     "/v1/operations/{operation_id}/cancel": {
       "post": {
-        "description": "Records a request to stop one of your operations and delivers it to the service executing the work, which stops cooperatively and reports the outcome like any other progress report. The response carries the operation's CURRENT state, never the requested one: between the request and the confirmation the operation keeps whatever status its work has actually reached.\n\nThe route is idempotent without an `Idempotency-Key`. Cancelling twice queues one stop request, and cancelling an operation that already finished answers with its outcome as plain truth - a `succeeded` capture stays `succeeded`.",
+        "description": "Records a request to stop one of your operations and delivers it to the service executing the work, which stops cooperatively and reports the outcome like any other progress report. The response carries the operation's CURRENT state, never the requested one: between the request and the confirmation the operation keeps whatever status its work has actually reached.\n\nThe route is idempotent without an `Idempotency-Key`. Cancelling twice queues one stop request, and cancelling an operation that already finished answers with its outcome as plain truth - a `succeeded` capture stays `succeeded`.\n\nNot every service can stop its work. Offer this only while the operation says `cancellable`; a request for a running operation that does not answers `409`.",
         "operationId": "cancelOperation",
         "parameters": [
           {
@@ -7550,7 +7832,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OperationSnapshot"
+                  "$ref": "#/components/schemas/OperationView"
                 }
               }
             },
@@ -7560,7 +7842,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OperationSnapshot"
+                  "$ref": "#/components/schemas/OperationView"
                 }
               }
             },
@@ -7586,6 +7868,16 @@
             },
             "description": "No such operation, or it belongs to somebody else."
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The operation still runs, and no service that does its work can stop it. The code is `platform.operation.not_cancellable`, and nothing was recorded."
+          },
           "429": {
             "content": {
               "application/json": {
@@ -7594,7 +7886,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix."
+            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -7686,7 +7987,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix."
+            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -7746,7 +8056,16 @@
                 }
               }
             },
-            "description": "The allowance of this user is spent."
+            "description": "The allowance of this user is spent.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -7874,7 +8193,16 @@
                 }
               }
             },
-            "description": "The allowance of this user is spent."
+            "description": "The allowance of this user is spent.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -7981,7 +8309,16 @@
                 }
               }
             },
-            "description": "The allowance of this user is spent."
+            "description": "The allowance of this user is spent.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -8053,7 +8390,16 @@
                 }
               }
             },
-            "description": "The allowance of this user is spent."
+            "description": "The allowance of this user is spent.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -8311,7 +8657,16 @@
                 }
               }
             },
-            "description": "Too many sign-in attempts at this server. Retry later."
+            "description": "Too many sign-in attempts at this server. Retry later.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -8394,7 +8749,16 @@
                 }
               }
             },
-            "description": "More than five codes in a minute for this user."
+            "description": "More than five codes in a minute for this user.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -8487,7 +8851,16 @@
                 }
               }
             },
-            "description": "The allowance of this user is spent."
+            "description": "The allowance of this user is spent.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -8667,7 +9040,16 @@
                 }
               }
             },
-            "description": "Too many sign-in attempts at this server. Retry later."
+            "description": "Too many sign-in attempts at this server. Retry later.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -8750,7 +9132,16 @@
                 }
               }
             },
-            "description": "Too many challenges at this server. Retry later."
+            "description": "Too many challenges at this server. Retry later.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {

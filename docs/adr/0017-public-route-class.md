@@ -105,6 +105,11 @@ The guard of each class:
 - **management**: a primary session (one that a paired device did not open, ADR-0016) whose user
   holds the live `platform.owner` grant. No site capability changes this. Any other caller gets the
   stable unauthenticated or forbidden error, and the request does not reach the sites service.
+  The grant does not say whose site it is. The sites service holds the owner of a site and judges
+  every request that Edge forwards with the claims of the caller, the internal manifest read of an
+  approval included. Edge compares the user itself only where it answers from its own tables: a
+  withdrawal and a sign-in code need the user who approved the site, and any other caller gets the
+  `404` of a site without an approval.
 - **release**: the guard of `management`, or a `site_owner` session of the same site whose
   effective set holds `notes.edit` (SITE-027). The effective set is the capabilities of the last
   approved manifest that the active manifest of the sites service still declares; a session whose

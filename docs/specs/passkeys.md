@@ -38,7 +38,8 @@ and the sign-out. The decision is in [ADR-0019](../adr/0019-passkeys.md).
 - Every answer that signs nobody in gets the same `401`: a wrong one, a removed passkey, a used or expired
   challenge, and a user that is not active.
 - All callers together get 60 challenges in a minute. The attempts share the 20 in a minute of the sign-in with a
-  code. Beyond either the answer is `429`.
+  code. Beyond either the answer is `429` with `Retry-After`. A `429` because too many challenges are open has no
+  such header.
 
 ## Challenges
 

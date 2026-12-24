@@ -231,11 +231,11 @@ pub async fn pair(
     body: axum::body::Bytes,
 ) -> Response {
     let correlation = correlation_of(context);
-    if !state
+    if let Err(refusal) = state
         .pairing_limit
-        .admit(Uuid::nil(), jiff::Timestamp::now())
+        .check(Uuid::nil(), jiff::Timestamp::now())
     {
-        return platform_http::reject(FailureKind::RateLimited);
+        return refusal;
     }
 
     if body.len() > MAX_BODY {

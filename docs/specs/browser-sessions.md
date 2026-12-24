@@ -20,7 +20,8 @@ How a person signs in to the web client, and how its cookie authenticates. The d
   believed, or that was used before, gets `401`.
 - The code is `XXXX-XXXX-XXXX`: 60 random bits in Crockford base32. It lives five minutes and works once. A user
   has at most one live code, because a new one replaces it. The database holds only the SHA-256 digest.
-- A user gets at most five codes in a minute, then `429`.
+- A user gets at most five codes in a minute, then `429`. Every `429` of a request allowance, on this page and on
+  every other route, carries `Retry-After`: the whole seconds after which the same request passes.
 
 ## Signing in
 

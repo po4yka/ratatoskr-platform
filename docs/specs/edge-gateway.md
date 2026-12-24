@@ -22,6 +22,10 @@ service behind a route, see this. The decision is in [ADR-0015](../adr/0015-edge
   ([ADR-0017](../adr/0017-public-route-class.md)).
 - The generic proxy covers every prefix except `/v1/sites`, which has its own route classes:
   `docs/specs/site-route-classes.md` of `ratatoskr-workspace`.
+- A site belongs to one user. The sites service knows the owner and answers `404` to every other user, also to one
+  who holds the owner grant. Edge checks it itself only for `DELETE .../manifest/approval` and
+  `POST .../sign-in-codes`, which it answers without that service: they need the user who approved the site
+  (tests: `crates/public-api/tests/site_ownership.rs`).
 - Archive receipts go to `127.0.0.1:8096` (ChatGPT) and `127.0.0.1:8097` (Claude) at the fixed path
   `/v1/ai-archives/receipt`. The configuration is refused when only one of the two routes exists, when a provider
   points at the service of the other, or when two routes share a port. When one receiver or its report path is

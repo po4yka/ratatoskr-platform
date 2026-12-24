@@ -619,7 +619,8 @@ comment on table identity.site_approvals is
     'the manifest digest the owner approved. Edge writes the row and the approval event in one '
     'transaction.';
 comment on column identity.site_approvals.changed_by is
-    'The owner whose request made the last change; the tenant of the approval event.';
+    'The owner whose request made the last change; the tenant of the approval event. Only this user '
+    'withdraws the approval and signs in to the site. The sites service decides who may approve.';
 
 -- A hostname belongs to one approved site. A withdrawn row frees its hostname.
 create unique index site_approvals_hostname_is_unique_while_approved

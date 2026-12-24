@@ -109,6 +109,27 @@ pub(crate) async fn approved_hostname(
     })
 }
 
+/// The hostname of the approval of `site`, when `user_id` holds the approval. For every other user
+/// the site does not exist.
+async fn own_approved_hostname(
+    state: &ApiState,
+    site: &str,
+    user_id: uuid::Uuid,
+) -> Result<Option<String>, FailureKind> {
+    sqlx::query_scalar(
+        "select hostname from identity.site_approvals
+          where site_id = $1 and state = 'approved' and changed_by = $2",
+    )
+    .bind(site)
+    .bind(user_id)
+    .fetch_optional(state.database.pool())
+    .await
+    .map_err(|error| {
+        tracing::error!(%error, "the approval of a site could not be read");
+        FailureKind::RequestTimeout
+    })
+}
+
 /// Whether `path` is a path on the site that a redirect may lead to: one leading `/`, no second
 /// `/` or `\` after it, no control character, at most 1024 bytes.
 fn is_return_path(path: &str) -> bool {
@@ -145,7 +166,7 @@ pub(crate) async fn issue_code(
     if SiteId::parse(site).is_err() {
         return site_not_found(context);
     }
-    let hostname = match approved_hostname(state, site).await {
+    let hostname = match own_approved_hostname(state, site, principal.user_id).await {
         Ok(Some(hostname)) => hostname,
         Ok(None) => return site_not_found(context),
         Err(refusal) => return platform_http::reject(refusal),
@@ -346,9 +367,7 @@ pub(crate) async fn site_owner(
     let Some(found) = found.filter(|found| found.kind == SessionKind::SiteOwner) else {
         return Ok(None);
     };
-    if !state.actor_limit.admit(found.user_id, now) {
-        return Err(platform_http::reject(FailureKind::RateLimited));
-    }
+    state.actor_limit.check(found.user_id, now)?;
     if !matches!(parts.method, Method::GET | Method::HEAD | Method::OPTIONS) {
         let hostname = approved_hostname(state, site)
             .await
