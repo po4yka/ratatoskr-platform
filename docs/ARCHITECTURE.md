@@ -423,8 +423,8 @@ reporter that is not in the kind's row of the table in `crates/operations/src/au
 projection loads the operation first, then requires the envelope `tenant_id` to equal `user:<owner>`
 and, for a kind with a listed row, the envelope `producer` to equal the recorded reporter; an
 operation of such a kind that recorded none accepts no producer. One second producer is allowed:
-`ratatoskr-knowledge` ends the analysis of a capture that was dispatched to the extractor, so its
-report is applied to that kind with that recorded reporter and to nothing else. `ai_archive.import` keeps its
+`ratatoskr-knowledge` ends the analysis of a capture, whether the extractor or a social service
+saved its content, so its report is applied to that kind and to nothing else. `ai_archive.import` keeps its
 provider-bound subject and producer check and records no reporter. The ChatGPT and Claude services
 publish their reports with no envelope `tenant_id`, so for `ai_archive.import` the tenant may be
 absent when Platform's own acceptance record for the operation names the owner; a tenant that is
