@@ -161,3 +161,10 @@ RATATOSKR__TELEMETRY__LOG_FORMAT=json
 # schedule_owner_unknown. A wrong id therefore shows up as a worker that registered nothing, not as
 # operations that belong to nobody.
 RATATOSKR__SCHEDULING__ALLOWED_REGISTRARS=["ratatoskr-github","ratatoskr-channel-digests"]
+
+# The social services that get the links to their posts: any of "x", "instagram" and "threads".
+# Without this line the extractor gets every link. Add a service only when its unit runs here with a
+# release that accepts the acquisition `sent_link`; an older one leaves each such capture without an
+# end until the reaper ends it. It needs its gateway route above (rule V27). Instagram and Threads save
+# such a link without the text of the post, so nothing analyses it.
+#RATATOSKR__CAPTURES__SENT_LINK_SERVICES=["x"]

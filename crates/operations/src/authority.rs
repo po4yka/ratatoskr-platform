@@ -7,7 +7,7 @@
 //! service the operation was dispatched to. The table below holds the second answer, as the closed
 //! list of producers a kind may name; `operations.operations.reporter` holds the third, written by
 //! [`crate::accept`] when the intake path that mints the operation knows the lane. An AI-archive
-//! import is the exception: its reports carry no tenant and no recorded reporter, and Platform's
+//! import is the exception: its reports carry no tenant, and Platform's
 //! acceptance record binds the owner, the provider and the producer instead.
 //!
 //! A kind that is not in the table allows no producer. Adding a new operation kind to Platform
@@ -30,8 +30,9 @@ pub enum Producers {
     /// Exactly these producers, named as they appear in the envelope `producer` field.
     Listed(&'static [&'static str]),
     /// The producer is bound by the operation's own acceptance record (the provider it was
-    /// accepted for), not by this table. The projection keeps that check unchanged.
-    ProviderBound,
+    /// accepted for), not by this table. The projection keeps that check unchanged. The names are
+    /// the services that an operation may record as its reporter.
+    ProviderBound(&'static [&'static str]),
 }
 
 /// The producers that report for a capture, whichever lane the capture took.
@@ -41,6 +42,9 @@ const CAPTURE_PRODUCERS: &[&str] = &[
     "ratatoskr-instagram",
     "ratatoskr-threads",
 ];
+
+/// The services that import an AI archive, one for each provider.
+const ARCHIVE_PRODUCERS: &[&str] = &["ratatoskr-chatgpt", "ratatoskr-claude"];
 
 /// The one producer of every channel-digest operation.
 const CHANNEL_DIGEST_PRODUCERS: &[&str] = &["ratatoskr-channel-digests"];
@@ -65,7 +69,10 @@ pub const AUTHORITY: &[(&str, Producers)] = &[
         "content.capture.submit",
         Producers::Listed(CAPTURE_PRODUCERS),
     ),
-    ("ai_archive.import", Producers::ProviderBound),
+    (
+        "ai_archive.import",
+        Producers::ProviderBound(ARCHIVE_PRODUCERS),
+    ),
     (
         "channel_digest.subscription.set",
         Producers::Listed(CHANNEL_DIGEST_PRODUCERS),
@@ -113,11 +120,13 @@ pub fn producers_for(kind: &str) -> Option<&'static Producers> {
 }
 
 /// Whether `producer` may be recorded as the reporter of a new operation of `kind`: the kind has a
-/// listed row and names it. A kind bound some other way (`ai_archive.import`) and a kind without a
-/// row name no reporter.
+/// row that names it.
 #[must_use]
 pub fn allows(kind: &str, producer: &str) -> bool {
-    matches!(producers_for(kind), Some(Producers::Listed(listed)) if listed.contains(&producer))
+    matches!(
+        producers_for(kind),
+        Some(Producers::Listed(named) | Producers::ProviderBound(named)) if named.contains(&producer)
+    )
 }
 
 /// Whether a report from `producer` whose envelope names `envelope_tenant` may be applied to an
@@ -159,7 +168,7 @@ pub fn authorize(
                         || (listed.contains(&reporter) && continues(kind, producer))
                 })
         }
-        Some(Producers::ProviderBound) => {
+        Some(Producers::ProviderBound(_)) => {
             if envelope_tenant.is_some() {
                 tenant_ok
             } else {
@@ -287,13 +296,14 @@ mod tests {
     }
 
     #[test]
-    fn allows_names_only_the_producers_of_a_listed_kind() {
+    fn allows_names_only_the_producers_of_a_kind() {
         assert!(allows("content.capture.submit", "ratatoskr-threads"));
         assert!(!allows(
             "content.capture.submit",
             "ratatoskr-channel-digests"
         ));
-        assert!(!allows("ai_archive.import", "ratatoskr-chatgpt"));
+        assert!(allows("ai_archive.import", "ratatoskr-claude"));
+        assert!(!allows("ai_archive.import", "ratatoskr-extractor"));
         assert!(allows("github.sync", "ratatoskr-github"));
         assert!(!allows("github.sync", "ratatoskr-x"));
     }

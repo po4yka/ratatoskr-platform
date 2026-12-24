@@ -242,6 +242,7 @@ fn configure_state(
         state.actor_limit = Arc::new(platform_http::ActorLimiter::new(
             public.actor_requests_per_minute,
         ));
+        state.sent_link_services = Arc::new(config.captures.sent_link_services.clone());
         state.archive_deliveries = Arc::new(archives::deliveries::Deliveries::new(
             archives::deliveries::request_wait(Duration::from_secs(public.request_timeout_seconds)),
         ));

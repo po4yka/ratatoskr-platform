@@ -12,6 +12,7 @@ use axum::response::{IntoResponse as _, Response};
 use http::HeaderMap;
 use platform_api_doc::{In, Method, Parameter, Payload, ResponseDoc, RouteDoc, Security};
 use platform_core::FailureKind;
+use platform_core::config::SocialService;
 use platform_eventing::{CaptureSource, ContentCaptureCommand, MessageClass, Subject};
 use ratatoskr_event_envelope::{
     CommandEnvelope, CommandPayload, EnvelopeSchemaVersion, ProducerName,
@@ -115,6 +116,11 @@ pub async fn submit(
         Err(kind) => return platform_http::reject(kind),
     };
 
+    let social = match social_lane(&state, &submit) {
+        Ok(social) => social,
+        Err(kind) => return platform_http::reject(kind),
+    };
+
     let correlation = crate::correlation_of(context);
     let intake = Intake {
         route: ROUTE,
@@ -123,10 +129,17 @@ pub async fn submit(
         key: &key,
         fingerprint: &body,
         correlation: &correlation,
-        reporter: Some(capture_reporter(&submit)),
+        reporter: Some(capture_reporter(social.as_ref())),
     };
     accept(&state, principal, &intake, accepted, |operation, now| {
-        prepare_url(operation, &principal, &intake, now, &submit)
+        prepare_url(
+            operation,
+            &principal,
+            &intake,
+            now,
+            &submit.url,
+            social.as_ref(),
+        )
     })
     .await
 }
@@ -232,6 +245,44 @@ fn parse(
     Ok((key, submit))
 }
 
+/// A capture that goes to the service of a social provider and not to the extractor.
+struct SocialLane {
+    provider: SocialCaptureProvider,
+    permalink: PostPermalink,
+    acquisition: AcquisitionMethod,
+    /// The clock of the browser extension. Platform's own clock counts when there is none.
+    captured_at: Option<ratatoskr_identifiers::WireTimestamp>,
+}
+
+/// The social service of a capture: the one that the extension names, or the one whose post a sent
+/// link leads to, when this deployment sends it such links.
+fn social_lane(
+    state: &ApiState,
+    submit: &SubmitCapture,
+) -> Result<Option<SocialLane>, FailureKind> {
+    if let Some(social) = &submit.social {
+        return Ok(Some(SocialLane {
+            provider: social.provider,
+            permalink: PostPermalink::parse(&submit.url)
+                .map_err(|_| FailureKind::InvalidRequest)?,
+            acquisition: social.acquisition,
+            captured_at: Some(social.captured_at),
+        }));
+    }
+    Ok(crate::sent_links::post_of(&submit.url)
+        .filter(|(service, _)| state.sent_link_services.contains(service))
+        .map(|(service, permalink)| SocialLane {
+            provider: match service {
+                SocialService::X => SocialCaptureProvider::X,
+                SocialService::Instagram => SocialCaptureProvider::Instagram,
+                SocialService::Threads => SocialCaptureProvider::Threads,
+            },
+            permalink,
+            acquisition: AcquisitionMethod::SentLink,
+            captured_at: None,
+        }))
+}
+
 /// Checks that a typed provenance owner agrees with the public URL, without fetching it.
 fn is_provider_permalink(url: &str, provider: SocialCaptureProvider) -> bool {
     let Ok(parsed) = url::Url::parse(url) else {
@@ -272,9 +323,9 @@ fn is_provider_permalink(url: &str, provider: SocialCaptureProvider) -> bool {
 const EXTRACTOR_PRODUCER: &str = "ratatoskr-extractor";
 
 /// The service a capture is dispatched to, and so the only producer that may report for it: the
-/// provider's own service for an explicit social capture, the extractor for everything else.
-fn capture_reporter(submit: &SubmitCapture) -> &'static str {
-    match submit.social.as_ref().map(|social| &social.provider) {
+/// provider's own service for a social capture, the extractor for everything else.
+fn capture_reporter(social: Option<&SocialLane>) -> &'static str {
+    match social.map(|social| social.provider) {
         Some(SocialCaptureProvider::X) => "ratatoskr-x",
         Some(SocialCaptureProvider::Instagram) => "ratatoskr-instagram",
         Some(SocialCaptureProvider::Threads) => "ratatoskr-threads",
@@ -301,22 +352,15 @@ fn prepare_url(
     principal: &Principal,
     intake: &Intake<'_>,
     now: jiff::Timestamp,
-    submit: &SubmitCapture,
+    url: &str,
+    social: Option<&SocialLane>,
 ) -> Result<Prepared, FailureKind> {
     let command_id = Uuid::now_v7();
-    match &submit.social {
+    match social {
         Some(social) => Ok(Prepared {
             subject: command_subject(social.provider.command_subject())?,
             command_id,
-            payload: social_command(
-                command_id,
-                operation,
-                principal,
-                intake.key,
-                now,
-                &submit.url,
-                social,
-            )?,
+            payload: social_command(command_id, operation, principal, intake.key, now, social)?,
         }),
         None => Ok(Prepared {
             subject: command_subject(COMMAND_TYPE)?,
@@ -327,7 +371,7 @@ fn prepare_url(
                 principal,
                 intake,
                 now,
-                CaptureSource::Url(&submit.url),
+                CaptureSource::Url(url),
             )?,
         }),
     }
@@ -358,17 +402,15 @@ fn content_command(
     })
 }
 
-/// Builds the canonical contract envelope for the social service that owns an explicit capture.
+/// Builds the canonical contract envelope for the social service that owns the post.
 fn social_command(
     command_id: Uuid,
     operation: &platform_operations::Operation,
     principal: &Principal,
     idempotency_key: &str,
     now: jiff::Timestamp,
-    url: &str,
-    social: &SocialCaptureProvenance,
+    social: &SocialLane,
 ) -> Result<serde_json::Value, FailureKind> {
-    let original_permalink = PostPermalink::parse(url).map_err(|_| FailureKind::InvalidRequest)?;
     let hex = hex::encode(Sha256::digest(idempotency_key.as_bytes()));
     let hex = DigestHex::parse(&hex).map_err(|_| FailureKind::RequestTimeout)?;
     let social_payload = SocialCaptureRequested {
@@ -377,11 +419,13 @@ fn social_command(
             algorithm: DigestAlgorithm::Sha256,
             hex,
         },
-        original_permalink,
-        captured_at: social.captured_at,
+        original_permalink: social.permalink.clone(),
+        captured_at: social
+            .captured_at
+            .unwrap_or_else(|| ratatoskr_identifiers::WireTimestamp::from_jiff(now)),
         provider: social.provider,
         acquisition: social.acquisition,
-        saved_authority: social.saved_authority,
+        saved_authority: SavedAuthority::ExplicitUserCapture,
         extensions: Extensions::new(),
     };
     let serde_json::Value::Object(payload) =
@@ -432,6 +476,9 @@ the work happens elsewhere, and `GET /v1/operations/{operation_id}` is where its
 without a key is a second operation that looks like the first. Retrying with the same key and the \
 same body returns the ORIGINAL operation; the same key with a different body is refused, because \
 honouring it would silently replace the meaning of a request already sent.\n\n\
+A link to a post of X, Instagram or Threads can go to the service of that provider. Then the \
+operation has a result of the kind `social.post` in place of `content.document`. A client sends \
+only the link; `social` is for the browser extension.\n\n\
 The address is checked only for a usable scheme and host. Fetching it, following its redirects and \
 bounding what it returns belong to the service that opens the connection, not to this one.",
     tag: "captures",

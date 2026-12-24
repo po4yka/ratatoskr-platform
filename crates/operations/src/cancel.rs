@@ -22,9 +22,13 @@ use crate::{Operation, OperationError};
 /// The work that a request can stop, as `(kind, reporter)` of an operation.
 ///
 /// A row needs a service that consumes `platform.operation.cancel_requested.v1`, stops and reports
-/// `cancelled`. The extractor and Knowledge do both halves of a capture; a capture of a social
-/// provider, like every other kind, has no service that would answer.
-const STOPPABLE: &[(&str, &str)] = &[("content.capture.submit", "ratatoskr-extractor")];
+/// `cancelled`. The extractor and Knowledge do both halves of a capture, and the Claude importer
+/// stops its import. A capture of a social provider and an import of a `ChatGPT` archive, like every
+/// other kind, have no service that would answer.
+const STOPPABLE: &[(&str, &str)] = &[
+    ("content.capture.submit", "ratatoskr-extractor"),
+    ("ai_archive.import", "ratatoskr-claude"),
+];
 
 impl Operation {
     /// Whether a request to stop this operation can have an effect: it still runs, and a service that

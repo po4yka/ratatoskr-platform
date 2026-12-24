@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use http::{Request, StatusCode};
+use platform_core::config::SocialService;
 use platform_identity::SessionKind;
 use platform_persistence::test_support::TestDatabase;
 use uuid::Uuid;
@@ -242,6 +243,124 @@ async fn a_social_capture_records_its_provider_as_reporter() {
         );
     }
 
+    harness.cleanup().await.expect("cleanup");
+}
+
+fn with_social_services(
+    harness: &TestDatabase,
+    services: &[SocialService],
+) -> platform_public_api::ApiState {
+    let mut state = state(harness);
+    state.sent_link_services = std::sync::Arc::new(services.iter().copied().collect());
+    state
+}
+
+/// A sent link has no provenance of its own. Its address chooses the service, Platform's clock gives
+/// the capture time, and a link of the same site that is no post stays with the extractor.
+#[tokio::test]
+async fn a_sent_link_goes_to_the_service_of_its_post() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let pool = harness.pool();
+    let user = seed(pool, CREDENTIAL, AUDIENCE).await;
+    let app = app(with_social_services(
+        &harness,
+        &[
+            SocialService::X,
+            SocialService::Instagram,
+            SocialService::Threads,
+        ],
+    ));
+
+    for (provider, url) in [
+        ("x", "https://x.com/ratatoskr/status/20?s=20"),
+        ("instagram", "https://www.instagram.com/p/Cx1AbcDefGh/"),
+        (
+            "threads",
+            "https://www.threads.com/@ratatoskr/post/Cx1AbcDefGh",
+        ),
+    ] {
+        let capture = format!(r#"{{"url":"{url}"}}"#);
+        let (status, body) = send(&app, submit(Some(CREDENTIAL), Some(url), &capture)).await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{url}: {body}");
+        assert_eq!(
+            reporter_of(pool, &body).await,
+            Some(format!("ratatoskr-{provider}"))
+        );
+        let (subject, command): (String, serde_json::Value) = sqlx::query_as(
+            "select subject, payload from operations.outbox where operation_id = $1::uuid",
+        )
+        .bind(body["operation_id"].as_str())
+        .fetch_one(pool)
+        .await
+        .expect("the one command");
+        assert_eq!(subject, format!("cmd.{provider}.capture.requested.v1"));
+        assert_eq!(command["tenant_id"], format!("user:{user}"));
+        let payload = &command["payload"];
+        assert_eq!(payload["original_permalink"], url);
+        assert_eq!(payload["provider"], provider);
+        assert_eq!(payload["acquisition"], "sent_link");
+        assert_eq!(payload["saved_authority"], "explicit_user_capture");
+        assert_eq!(payload["captured_at"], command["issued_at"]);
+    }
+
+    let profile = r#"{"url":"https://x.com/ratatoskr"}"#;
+    let (status, body) = send(&app, submit(Some(CREDENTIAL), Some("profile"), profile)).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    assert_eq!(
+        reporter_of(pool, &body).await.as_deref(),
+        Some("ratatoskr-extractor")
+    );
+
+    harness.cleanup().await.expect("cleanup");
+}
+
+/// A deployment names the services that take sent links. The extractor keeps the links of the
+/// others, and all of them when none is named.
+#[tokio::test]
+async fn a_sent_link_goes_only_to_a_service_that_is_configured_for_it() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let pool = harness.pool();
+    seed(pool, CREDENTIAL, AUDIENCE).await;
+    let x_post = r#"{"url":"https://x.com/ratatoskr/status/20"}"#;
+    let threads_post = r#"{"url":"https://threads.com/@ratatoskr/post/Cx1"}"#;
+
+    for (key, services, capture, expected) in [
+        ("none", &[][..], threads_post, "ratatoskr-extractor"),
+        (
+            "other",
+            &[SocialService::Threads][..],
+            x_post,
+            "ratatoskr-extractor",
+        ),
+        (
+            "named",
+            &[SocialService::Threads][..],
+            threads_post,
+            "ratatoskr-threads",
+        ),
+    ] {
+        let app = app(with_social_services(&harness, services));
+        let (status, body) = send(&app, submit(Some(CREDENTIAL), Some(key), capture)).await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{key}: {body}");
+        assert_eq!(
+            reporter_of(pool, &body).await.as_deref(),
+            Some(expected),
+            "{key}"
+        );
+    }
+
+    harness.cleanup().await.expect("cleanup");
+}
+
+/// Only Platform says `sent_link`. A caller that claims it could give any capture time with it.
+#[tokio::test]
+async fn a_caller_cannot_claim_a_sent_link() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    seed(harness.pool(), CREDENTIAL, AUDIENCE).await;
+    let app = app(state(&harness));
+    let claimed = X_BROWSER_CAPTURE.replace("browser_extension", "sent_link");
+    let (status, body) = send(&app, submit(Some(CREDENTIAL), Some("claimed"), &claimed)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     harness.cleanup().await.expect("cleanup");
 }
 

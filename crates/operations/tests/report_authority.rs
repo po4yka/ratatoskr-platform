@@ -264,7 +264,7 @@ async fn accept_refuses_a_reporter_outside_the_kinds_list() {
     for (kind, reporter) in [
         ("content.capture.submit", "ratatoskr-channel-digests"),
         ("channel_digest.run", "ratatoskr-extractor"),
-        ("ai_archive.import", "ratatoskr-chatgpt"),
+        ("ai_archive.import", "ratatoskr-extractor"),
         ("vault.sync.requested", "ratatoskr-vault"),
         ("github.sync", "ratatoskr-x"),
     ] {
@@ -731,10 +731,9 @@ fn every_mint_site_passes_a_lane_for_a_listed_kind() {
             assert_ne!(args[5], "None", "{name} mints without a lane");
         }
     }
-    // AI-archive operations are bound by their acceptance record and record no lane.
     let archives = accept_calls(include_str!("../../public-api/src/archives.rs"));
     assert_eq!(archives.len(), 1);
-    assert_eq!(archives[0][5], "None");
+    assert_ne!(archives[0][5], "None");
 
     for (name, source) in [
         ("captures", include_str!("../../public-api/src/captures.rs")),
@@ -767,12 +766,12 @@ fn every_mint_site_passes_a_lane_for_a_listed_kind() {
 
 #[test]
 fn the_ai_archive_import_row_defers_to_the_acceptance_binding() {
-    assert_eq!(
+    assert!(matches!(
         producers_for("ai_archive.import"),
-        Some(&Producers::ProviderBound)
-    );
+        Some(Producers::ProviderBound(_))
+    ));
     assert!(AUTHORITY.iter().all(|(kind, producers)| match producers {
         Producers::Listed(listed) => !listed.is_empty() && !kind.is_empty(),
-        Producers::ProviderBound => *kind == "ai_archive.import",
+        Producers::ProviderBound(_) => *kind == "ai_archive.import",
     }));
 }
