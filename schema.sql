@@ -1433,6 +1433,7 @@ create table operations.schedules (
     created_at        timestamptz not null,
     updated_at        timestamptz not null,
     last_published_at timestamptz,
+    failure_raised_at timestamptz,
 
     -- A service-chosen name that becomes a metric label, so its grammar is the cardinality bound:
     -- no dots, no spaces, no unbounded length.
@@ -1480,6 +1481,11 @@ comment on column operations.schedules.next_due_at is
     'it just handled, which keeps an already-due occurrence stable across a registration edit.';
 comment on column operations.schedules.enabled is
     'The registering service controls whether its named schedule publishes commands.';
+comment on column operations.schedules.failure_raised_at is
+    'When Platform told the owner that work of this schedule failed. While it is set, another '
+    'failure raises no notification. A success of the schedule clears it, and a registration does '
+    'not. It is kept here and not derived from the operations, so two failures that end at the same '
+    'moment wait for one row and raise one notification.';
 
 create unique index schedules_service_name_key
     on operations.schedules (service_name, name);
@@ -1540,6 +1546,11 @@ create unique index schedule_occurrences_schedule_id_due_at_key
 -- a schedule's `next_due_at` before a rewind republishes instead of being suppressed.
 create index schedule_occurrences_schedule_id_published_at_idx
     on operations.schedule_occurrences (schedule_id, published_at desc);
+
+-- From an operation to its schedule, once for each operation that ends.
+create index schedule_occurrences_operation_id_idx
+    on operations.schedule_occurrences (operation_id)
+    where operation_id is not null;
 
 create view operations.schedule_status as
 select s.schedule_id, s.service_name, s.name, s.owner_user_id, s.next_due_at, s.enabled,

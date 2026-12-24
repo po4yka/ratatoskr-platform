@@ -105,7 +105,19 @@ that the kind does not list, and then records no operation.
 - A capture that a session of the Telegram bot sent raises none, because the bot shows its end in the message of
   that capture. `operations.operations.followed_by_bot` records this when the operation is accepted. The bot's
   session is the kind `telegram_mini_app`. A Mini App with the same kind of session would need its own mark.
-- Work that a schedule started, and work of every other client, raises one.
+- Work that no schedule started raises one for each failure, also when a schedule starts work of the same kind.
+- Work that a schedule started raises one for the first failure, and none until an operation of the same schedule
+  succeeds or reports `partially_succeeded`. `cancelled` changes nothing. An operation that the reaper ends is a
+  failure here, also when it keeps a result.
+- The same schedule is the same row of `operations.schedules`, the pair of service and name in
+  [schedule-registration.md](schedule-registration.md). Two schedules of one service, such as an hourly and a daily
+  synchronization, each raise their own. A new registration of the pair, a new cron expression or a stop and a start
+  begins nothing new.
+- The state is `operations.schedules.failure_raised_at`. It commits with the end of the operation, so neither a
+  restart nor two failures at the same moment raise a second one. The order is the order in which the ends are applied.
+- A failure with a code of this list raises none, whoever started the work, and is not the first failure of a
+  schedule. The service that reports it raises its own notification, which says what to do.
+  - `github.sync.reauthorization_required`
 - Whether and where the text is shown is up to `ratatoskr-telegram`: `docs/specs/telegram-notification-integration.md`
   of `ratatoskr-workspace`.
 
