@@ -67,6 +67,10 @@ pub enum EventingError {
     #[error("the bus could not be reached: {0}")]
     Bus(String),
 
+    /// The broker ended a subscription that nobody asked to stop, with its last error.
+    #[error("the subscription ended: {0}")]
+    SubscriptionEnded(String),
+
     /// The database refused or failed.
     #[error(transparent)]
     Persistence(#[from] PersistenceError),

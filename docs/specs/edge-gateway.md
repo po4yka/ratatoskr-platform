@@ -85,8 +85,9 @@ Tests: `crates/public-api/tests/notes_device_routes.rs`.
   it stale.
 - `notes.vaults` is listed to an authenticated caller only when the deployment routes Notes and the database is
   reachable. Notes serves no capability document, so the name does not depend on one.
-- `/health/ready` is `200` when the database, the bus, the archive staging root and the startup are healthy and
-  the process is not draining. An unwritable staging root makes it `503`.
+- `/health/ready` is `200` when the database, the bus, the projection consumers, the archive staging root and the
+  startup are healthy and the process is not draining. An unwritable staging root makes it `503`, and so does a
+  stopped [projection consumer](bus-topology.md#projection-consumers).
 - The four checks of the archive receivers do not decide readiness. They stay visible in the body, as
   `dependency_unavailable` when a receiver is down, and in the capabilities. The gauge `platform_readiness` stays
   1.
