@@ -31,6 +31,7 @@ pub mod browser;
 pub mod device;
 pub mod grant;
 pub mod pairing;
+pub mod passkey;
 pub mod refresh;
 pub mod relay;
 pub mod session;

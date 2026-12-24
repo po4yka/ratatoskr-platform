@@ -396,6 +396,7 @@ fn every_capability_names_a_route_this_build_serves() {
             Capability::LibraryReadState => "/v1/library/items/{analysis_id}/read-state",
             Capability::LibrarySearch => "/v1/library/search",
             Capability::NotesVaults => "/v1/notes/connections",
+            Capability::SessionsPasskeys => "/v1/passkeys/registrations",
             Capability::SitesManage => "/v1/sites",
             Capability::TelegramMiniApp => "/v1/sessions/telegram",
             // A new variant arrives here and fails until somebody names the route it promises,
@@ -448,12 +449,20 @@ async fn every_documented_path_is_served() {
     // The routes of the web client answer only where its origin is configured, and only to it.
     let origin = "https://app.example.org";
     state.web_origin = Some(origin.to_owned());
+    state.passkeys = Some(Arc::new(
+        platform_identity::passkey::RelyingParty::new(
+            "example.org",
+            &origin.parse().expect("an origin"),
+        )
+        .expect("a relying party"),
+    ));
     let app = app(state);
 
     for route in platform_public_api::surface().routes {
         let path = route
             .path
             .replace("{operation_id}", "01a018ae-b4e5-7f90-a17f-1e60c8ce61be")
+            .replace("{passkey_id}", "01a018ae-b4e5-7f90-a17f-1e60c8ce61be")
             .replace("{relay_id}", "01a018ae-b4e5-7f90-a17f-1e60c8ce61be")
             .replace("{provider}", "github")
             .replace("{token}", "rst_0v8k4a2j9pm1d7n5tp3es6uab")
@@ -490,6 +499,12 @@ async fn every_documented_path_is_served() {
                 status,
                 StatusCode::OK,
                 "{method} {path} is the anonymous read-only status route: {body}"
+            );
+        } else if route.path == "/v1/sessions/passkey/challenges" {
+            assert_eq!(
+                status,
+                StatusCode::CREATED,
+                "a challenge needs no body: {body}"
             );
         } else if route.security == platform_api_doc::Security::None {
             assert_eq!(
