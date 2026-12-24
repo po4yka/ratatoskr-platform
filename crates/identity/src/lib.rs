@@ -27,6 +27,7 @@ use uuid::Uuid;
 
 pub mod assertion;
 pub mod audit;
+pub mod browser;
 pub mod device;
 pub mod grant;
 pub mod pairing;

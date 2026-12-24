@@ -18,6 +18,10 @@ commands; session/device events; scheduled commands; audit records.
 - `Idempotency-Key` is required for mutation/capture APIs where replay is possible.
 - Commands include principal, operation, correlation, causation, idempotency, and schema version.
 - Events are past-tense facts and consumers use inbox deduplication.
+- `POST /v1/sessions/browser/codes`, `POST` and `DELETE /v1/sessions/browser` and
+  `POST /v1/sessions/browser/refresh` are the browser sign-in
+  ([specs/browser-sessions.md](specs/browser-sessions.md)). An unsafe request with the session cookie needs
+  `X-Ratatoskr-Web-Request: 1` and the `Origin` of the web client.
 - Assertions validate issuer, signature, audience, expiry, nonce, and subject binding.
 - Pagination, cancellation, optimistic concurrency, upload limits, and partial success are explicit.
 - Internal provider/database errors are mapped to safe public codes.

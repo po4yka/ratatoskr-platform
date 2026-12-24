@@ -49,6 +49,11 @@ ends every session including the caller. Pairing has both the authenticated acto
 unauthenticated process-wide limit, and a durable five-attempt code budget; grants and handler
 denials are recorded in `identity.audit_events`.
 
+Present since ADR-0018: the browser sign-in. `POST /v1/sessions/browser/codes` gives the Telegram
+service a one-time code for a linked user, and `POST /v1/sessions/browser` exchanges it for a session
+that lives only in a cookie. `RATATOSKR__IDENTITY__WEB_ORIGIN` turns it on. The suites are
+`browser_sessions.rs` in `crates/public-api/tests/` and `config_web_origin.rs` in `crates/core/tests/`.
+
 Present since the site owner session (workspace change `add-site-owner-editing-and-live`): a
 one-time PKCE sign-in code and a `site_owner` session per approved site, the site event stream with
 its bounds, the draft, upload, edit, conflict, library and knowledge routes of that session, and

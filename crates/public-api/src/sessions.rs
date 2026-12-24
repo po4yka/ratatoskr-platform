@@ -30,6 +30,9 @@ use crate::{ApiState, correlation_of};
 /// credential is useful in, since nothing here refreshes.
 const SESSION_LIFETIME: jiff::SignedDuration = jiff::SignedDuration::from_hours(1);
 
+/// The audited action of the exchange.
+const EXCHANGE: &str = "session.exchange_assertion";
+
 /// What a client presents.
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 pub struct ExchangeAssertion {
@@ -72,9 +75,37 @@ pub async fn exchange_telegram(
     body: axum::body::Bytes,
 ) -> Response {
     let correlation = crate::correlation_of(context);
+    let now = jiff::Timestamp::now();
+    let claims = match believed(&state, &body, &correlation, EXCHANGE, now).await {
+        Ok(claims) => claims,
+        Err(refusal) => return refusal,
+    };
 
-    let Ok(body) = serde_json::from_slice::<ExchangeAssertion>(&body) else {
-        return platform_http::reject(FailureKind::InvalidRequest);
+    match mint(&state, &claims, &correlation, now).await {
+        Minted::Session(response) => response,
+        Minted::Replayed => {
+            tracing::warn!(issuer = %claims.issuer, "an identity assertion was presented twice");
+            refuse(&state, &correlation, EXCHANGE, "replayed").await
+        }
+        Minted::Failed => platform_http::reject(FailureKind::RequestTimeout),
+    }
+}
+
+/// The claims of the assertion in `body`, when it is one that this deployment believes. Shared with
+/// the browser sign-in code (ADR-0018): one trust, checked in one place. The nonce is not spent yet.
+///
+/// # Errors
+///
+/// The refusal response, audited as a denied `action`.
+pub(crate) async fn believed(
+    state: &ApiState,
+    body: &[u8],
+    correlation: &str,
+    action: &'static str,
+    now: jiff::Timestamp,
+) -> Result<assertion::AssertionClaims, Response> {
+    let Ok(body) = serde_json::from_slice::<ExchangeAssertion>(body) else {
+        return Err(platform_http::reject(FailureKind::InvalidRequest));
     };
 
     // No key, no exchange. `GET /v1/capabilities` reports `telegram.mini_app` as unavailable in this
@@ -83,31 +114,21 @@ pub async fn exchange_telegram(
         tracing::warn!(
             "an assertion was presented but no verification key is configured; the route is refusing"
         );
-        return platform_http::reject(FailureKind::Unauthenticated);
+        return Err(platform_http::reject(FailureKind::Unauthenticated));
     };
 
     if body.assertion.len() > MAX_ASSERTION {
-        return refuse(&state, &correlation, "oversized").await;
+        return Err(refuse(state, correlation, action, "oversized").await);
     }
 
-    let now = jiff::Timestamp::now();
-    let claims = match assertion::verify(&body.assertion, key, &state.audience, now) {
-        Ok(claims) => claims,
+    match assertion::verify(&body.assertion, key, &state.audience, now) {
+        Ok(claims) => Ok(claims),
         Err(rejected) => {
             // The reason is for this log line and never for the caller: the difference between
             // "expired" and "bad signature" is a fact about our verification they must not probe.
             tracing::info!(%rejected, "an identity assertion was refused");
-            return refuse(&state, &correlation, "rejected").await;
+            Err(refuse(state, correlation, action, "rejected").await)
         }
-    };
-
-    match mint(&state, &claims, &correlation, now).await {
-        Minted::Session(response) => response,
-        Minted::Replayed => {
-            tracing::warn!(issuer = %claims.issuer, "an identity assertion was presented twice");
-            refuse(&state, &correlation, "replayed").await
-        }
-        Minted::Failed => platform_http::reject(FailureKind::RequestTimeout),
     }
 }
 
@@ -182,7 +203,7 @@ async fn mint(
             audit_event_id: Uuid::now_v7(),
             actor_user_id: Some(user_id),
             actor_session_id: Some(opened.session_id),
-            action: "session.exchange_assertion",
+            action: EXCHANGE,
             target_kind: "session",
             target_id: Some(opened.session_id),
             outcome: AuditOutcome::Allowed,
@@ -270,12 +291,17 @@ async fn resolve_person(
 /// The audit record is written on its own connection rather than in the caller's transaction,
 /// because there is no caller transaction: nothing else happened. A denial with no trace is the case
 /// `identity.audit_events` exists for.
-async fn refuse(state: &ApiState, correlation: &str, reason: &'static str) -> Response {
+pub(crate) async fn refuse(
+    state: &ApiState,
+    correlation: &str,
+    action: &'static str,
+    reason: &'static str,
+) -> Response {
     let event = AuditEvent {
         audit_event_id: Uuid::now_v7(),
         actor_user_id: None,
         actor_session_id: None,
-        action: "session.exchange_assertion",
+        action,
         target_kind: "assertion",
         target_id: None,
         outcome: AuditOutcome::Denied,
@@ -694,7 +720,6 @@ async fn record_denial(
     audit::record(&mut **transaction, &event, now).await
 }
 
-/// How the lifecycle routes are described in the generated document.
 /// How the session-listing route is described in the generated document.
 pub const LIST_DOC: RouteDoc = RouteDoc {
     method: Method::Get,

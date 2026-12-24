@@ -624,6 +624,14 @@ pub struct IdentityConfig {
     /// vulnerability an OAuth facade is most likely to ship (ADR-0012).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oauth_completion_url: Option<Url>,
+
+    /// `RATATOSKR__IDENTITY__WEB_ORIGIN`. The origin of the web client, which it shares with this
+    /// API, such as `https://app.example.org` (rule V25, ADR-0018).
+    ///
+    /// Absent means that Edge serves no browser sign-in and reads no session cookie: without the
+    /// origin it cannot tell a request of its own page from a forged one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub web_origin: Option<Url>,
 }
 
 /// The two phases of a graceful stop. They are separate knobs because they answer different

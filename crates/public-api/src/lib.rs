@@ -32,6 +32,8 @@ pub mod admin_operations;
 pub mod admin_schedules;
 pub mod archives;
 pub mod auth;
+mod browser_docs;
+pub mod browser_sessions;
 pub mod capabilities;
 pub mod captures;
 pub mod channel_digests;
@@ -85,6 +87,9 @@ pub struct ApiState {
     /// Where a browser goes after a provider callback has been relayed. Configured, never taken
     /// from the callback (ADR-0012).
     pub oauth_completion_url: Option<url::Url>,
+    /// The origin of the web client as a browser sends it, `https://app.example.org`. `None` means
+    /// that this deployment has no browser sign-in and reads no session cookie (ADR-0018).
+    pub web_origin: Option<String>,
     /// The per-actor allowance `ARCHITECTURE.md` S14 requires, applied in the [`Principal`]
     /// extractor — so every authenticated route is covered by one check rather than by a line
     /// somebody has to remember to add to the next handler.
@@ -96,6 +101,10 @@ pub struct ApiState {
     /// are attacker-controlled, so one process-wide bucket is the only honest identity before a
     /// pairing code has authenticated anything.
     pub pairing_limit: Arc<platform_http::ActorLimiter>,
+    /// The same kind of budget for the attempts to sign a browser in.
+    pub sign_in_limit: Arc<platform_http::ActorLimiter>,
+    /// How many browser sign-in codes one user can get in a minute.
+    pub sign_in_code_limit: Arc<platform_http::ActorLimiter>,
     /// The configured loopback domain-service route table.
     pub gateway: gateway::Gateway,
     /// Private durable root for operation-owned archive staging.
@@ -132,6 +141,8 @@ impl ApiState {
                 platform_core::config::DEFAULT_ACTOR_REQUESTS_PER_MINUTE,
             )),
             pairing_limit: Arc::new(platform_http::ActorLimiter::new(20)),
+            sign_in_limit: Arc::new(platform_http::ActorLimiter::new(20)),
+            sign_in_code_limit: Arc::new(platform_http::ActorLimiter::new(5)),
             database,
             audience: audience.into(),
             idempotency_ttl: jiff::SignedDuration::from_hours(24),
@@ -139,6 +150,7 @@ impl ApiState {
             bus_configured,
             assertion_key: None,
             oauth_completion_url: None,
+            web_origin: None,
             gateway: gateway::Gateway::disabled(),
             archive_staging_root: Arc::new(PathBuf::from(
                 "/tmp/ratatoskr-platform-ai-archive-staging",
@@ -313,6 +325,22 @@ fn table() -> Vec<Endpoint> {
             handler: post(sessions::exchange_telegram),
         },
         Endpoint {
+            doc: browser_sessions::CODE_DOC,
+            handler: post(browser_sessions::issue_code),
+        },
+        Endpoint {
+            doc: browser_sessions::OPEN_DOC,
+            handler: post(browser_sessions::open),
+        },
+        Endpoint {
+            doc: browser_sessions::REFRESH_DOC,
+            handler: post(browser_sessions::refresh),
+        },
+        Endpoint {
+            doc: browser_sessions::SIGN_OUT_DOC,
+            handler: delete(browser_sessions::sign_out),
+        },
+        Endpoint {
             doc: sessions::LIST_DOC,
             handler: get(sessions::list_sessions),
         },
@@ -467,7 +495,9 @@ pub fn routes(state: Arc<ApiState>) -> Router {
         }
         None => router,
     };
-    router.with_state(state)
+    router
+        .layer(axum::middleware::from_fn(browser_sessions::confine))
+        .with_state(state)
 }
 
 /// This listener's half of the generated `OpenAPI` document.
@@ -520,6 +550,9 @@ fn register_schemas(generator: &mut schemars::SchemaGenerator) {
     generator.subschema_for::<sessions::ExchangeAssertion>();
     generator.subschema_for::<sessions::SessionMinted>();
     generator.subschema_for::<sessions::SessionList>();
+    generator.subschema_for::<browser_sessions::BrowserCodeIssued>();
+    generator.subschema_for::<browser_sessions::OpenBrowserSession>();
+    generator.subschema_for::<browser_sessions::BrowserSession>();
     generator.subschema_for::<sessions::RevokedAll>();
     generator.subschema_for::<site_sessions::RevokeSiteSessions>();
     generator.subschema_for::<site_sessions::RevokedSiteSessions>();

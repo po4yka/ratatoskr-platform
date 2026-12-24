@@ -54,6 +54,9 @@ request that writes it.
   anonymous, cacheable class for the Content Delivery API of `ratatoskr-sites`, rate-limited at
   Edge before the proxy, and one class (`management`, `site-origin`, `sign-in`, `release`) for every
   route under `/v1/sites/{site}/`, without which Edge refuses to start. **Accepted** (SITE-025).
+- [ADR-0018](0018-browser-session.md): The browser session and its sign-in code — a one-time code
+  from the bot, a credential that lives only in a `__Host-` cookie, and the check against forged
+  requests. **Accepted.**
 
 Still unwritten, and deliberately unnumbered until somebody writes one: idempotency retention, which
 should be written in the same pull request as the retention loop rather than left here.
