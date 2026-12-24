@@ -214,19 +214,20 @@ fn truncate(mut value: String, max_chars: usize) -> String {
     value
 }
 
-fn no_store(mut response: Response) -> Response {
+pub(crate) fn no_store(mut response: Response) -> Response {
     response
         .headers_mut()
         .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response
 }
 
-struct KnowledgeClient<'a> {
+/// The typed loopback client of Knowledge.
+pub(crate) struct KnowledgeClient<'a> {
     state: &'a ApiState,
 }
 
 impl<'a> KnowledgeClient<'a> {
-    const fn new(state: &'a ApiState) -> Self {
+    pub(crate) const fn new(state: &'a ApiState) -> Self {
         Self { state }
     }
 
@@ -277,6 +278,30 @@ impl<'a> KnowledgeClient<'a> {
             .uri(url.as_str())
             .header(CONTENT_TYPE, "application/json")
             .body(Body::from(bytes))
+            .map_err(|_| FailureKind::UpstreamUnavailable)?;
+        self.execute(request, true).await
+    }
+
+    /// Read a resource of `user_id`. A `404` is the caller's `NotFound`, because Knowledge scopes
+    /// the resource to the tenant.
+    pub(crate) async fn read<T: serde::de::DeserializeOwned>(
+        &self,
+        user_id: uuid::Uuid,
+        path: &str,
+        offset: Option<u64>,
+    ) -> Result<T, FailureKind> {
+        let mut url = self.url(path)?;
+        {
+            let mut query = url.query_pairs_mut();
+            query.append_pair("tenant", &format!("user:{user_id}"));
+            if let Some(offset) = offset {
+                query.append_pair("offset", &offset.to_string());
+            }
+        }
+        let request = hyper::Request::builder()
+            .method(Method::GET)
+            .uri(url.as_str())
+            .body(Body::empty())
             .map_err(|_| FailureKind::UpstreamUnavailable)?;
         self.execute(request, true).await
     }

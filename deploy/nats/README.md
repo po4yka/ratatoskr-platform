@@ -180,7 +180,7 @@ delete a provisioned durable to roll back: its cursor is the delivery state.
 
 `evt.platform.operation.reported.v1` is one shared subject and the receiver trusts the envelope's
 `producer` field, so the identities allowed to publish it (`EXTRACTOR`, `X`, `INSTAGRAM`,
-`THREADS`, `CHANNEL_DIGESTS`, `NOTES`, `SITES` and `KNOWLEDGE`) can forge a report for each other, and `X` can read every
+`THREADS`, `CHANNEL_DIGESTS`, `GITHUB`, `NOTES`, `SITES` and `KNOWLEDGE`) can forge a report for each other, and `X` can read every
 tenant's operation-report metadata through `ratatoskr_x_extractor_reports`. Per-producer report
 subjects would need a contract change.
 

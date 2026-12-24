@@ -42,6 +42,7 @@ pub mod devices;
 pub mod gateway;
 mod intake;
 pub mod library;
+pub mod library_reader;
 pub mod notes;
 pub mod notes_writes;
 pub mod oauth;
@@ -297,6 +298,14 @@ fn table() -> Vec<Endpoint> {
         Endpoint {
             doc: library::READ_STATE_DOC,
             handler: put(library::replace_read_state),
+        },
+        Endpoint {
+            doc: library_reader::ANALYSIS_DOC,
+            handler: get(library_reader::analysis),
+        },
+        Endpoint {
+            doc: library_reader::DOCUMENT_DOC,
+            handler: get(library_reader::document),
         },
         Endpoint {
             doc: operations::CANCEL_DOC,
@@ -630,6 +639,8 @@ fn register_schemas(generator: &mut schemars::SchemaGenerator) {
     generator.subschema_for::<library::LibraryItem>();
     generator.subschema_for::<library::ReplaceReadState>();
     generator.subschema_for::<library::ReadStateResource>();
+    generator.subschema_for::<library_reader::LibraryAnalysis>();
+    generator.subschema_for::<library_reader::LibraryDocumentPage>();
     generator.subschema_for::<ratatoskr_operational_contracts::OperationInspectionPage>();
     generator.subschema_for::<ratatoskr_operational_contracts::ScheduleInspectionPage>();
     generator.subschema_for::<ratatoskr_operational_contracts::AuditEventPage>();

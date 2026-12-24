@@ -1166,6 +1166,175 @@
         "title": "InspectionCursor",
         "type": "string"
       },
+      "LibraryAnalysis": {
+        "description": "One accepted analysis.",
+        "properties": {
+          "analysis_id": {
+            "description": "Accepted Knowledge analysis identity.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "analyzed_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "When the analysis was accepted."
+          },
+          "citations": {
+            "description": "Every citation of the result, in result order. One path can have several.",
+            "items": {
+              "$ref": "#/components/schemas/LibraryCitation"
+            },
+            "type": "array"
+          },
+          "contract_version": {
+            "description": "The contract of `result`, for example `article_v1`.",
+            "type": "string"
+          },
+          "document_id": {
+            "description": "Opaque identity of the analyzed document.",
+            "type": "string"
+          },
+          "family": {
+            "description": "The family, which selects the shape of `result`: `article`, `repository`, `social`,\n`ai_archive_conversation`, `ai_archive_project` or `note`. A later family can appear.",
+            "type": "string"
+          },
+          "model": {
+            "description": "The model of the accepted answer.",
+            "type": "string"
+          },
+          "provider": {
+            "description": "The provider of the accepted answer.",
+            "type": "string"
+          },
+          "result": {
+            "additionalProperties": true,
+            "description": "The result, in the shape of `contract_version`.",
+            "type": "object"
+          },
+          "source_url": {
+            "description": "The `http` or `https` address of the source, absent when the source has none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "description": "The title of the document at the time of the analysis.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "analysis_id",
+          "family",
+          "contract_version",
+          "provider",
+          "model",
+          "document_id",
+          "analyzed_at",
+          "result",
+          "citations"
+        ],
+        "type": "object"
+      },
+      "LibraryBlock": {
+        "additionalProperties": true,
+        "description": "One block, or one part of a block that is too long for one entry.\n\nEvery text is plain text or, for the kind `markdown`, Markdown of the source. A client must\nescape all of it.",
+        "properties": {
+          "block_id": {
+            "description": "The identity that a citation names. The parts of one block share it.",
+            "type": "string"
+          },
+          "continues": {
+            "description": "Whether the next entry holds more of the same block. Join the `text`, the `items` or the\n`rows` of entries with one `block_id` until this is false; the other fields repeat.",
+            "type": "boolean"
+          },
+          "in_context": {
+            "description": "Whether the model received the block.",
+            "type": "boolean"
+          },
+          "kind": {
+            "description": "`heading` (`level`, `text`), `paragraph`, `quote`, `markdown` (`text`), `message` (`role`,\n`text`), `list` (`ordered`, `items` of `depth` and `text`), `code` (optional `language`, any\nstring that the page declared, `text`) or `table` (`header`, `rows`). A later kind can appear.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "block_id",
+          "kind",
+          "in_context",
+          "continues"
+        ],
+        "type": "object"
+      },
+      "LibraryCitation": {
+        "description": "One statement of a result and one block that supports it.",
+        "properties": {
+          "block_id": {
+            "description": "A `block_id` of the document of this analysis.",
+            "type": "string"
+          },
+          "path": {
+            "description": "JSON Pointer (RFC 6901) into `result`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "block_id"
+        ],
+        "type": "object"
+      },
+      "LibraryDocumentPage": {
+        "description": "One bounded page of the document of an analysis.",
+        "properties": {
+          "analysis_id": {
+            "description": "The analysis that this document belongs to.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "blocks": {
+            "description": "The entries of this page in document order.",
+            "items": {
+              "$ref": "#/components/schemas/LibraryBlock"
+            },
+            "type": "array"
+          },
+          "document_id": {
+            "description": "Opaque identity of the document.",
+            "type": "string"
+          },
+          "language": {
+            "description": "The language that the source declared.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "next_offset": {
+            "description": "The `offset` of the next page, or null on the last page.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "title": {
+            "description": "The title of the document at the time of the analysis.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "analysis_id",
+          "document_id",
+          "blocks"
+        ],
+        "type": "object"
+      },
       "LibraryItem": {
         "description": "One minimized public library result.",
         "properties": {
@@ -6022,6 +6191,220 @@
         "summary": "Push a signal from a registered source",
         "tags": [
           "ingest"
+        ]
+      }
+    },
+    "/v1/library/items/{analysis_id}": {
+      "get": {
+        "description": "Returns one accepted analysis of the authenticated principal with its citations. The cited blocks are in the document of the same analysis.",
+        "operationId": "readLibraryAnalysis",
+        "parameters": [
+          {
+            "description": "The `analysis_id` of a library item.",
+            "in": "path",
+            "name": "analysis_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryAnalysis"
+                }
+              }
+            },
+            "description": "The analysis."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The identifier is not a UUID, or a parameter is unknown."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The session does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The analysis is absent or belongs to another principal."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge returned an invalid response."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge is unavailable."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge exceeded its response budget."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Read one analysis",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/v1/library/items/{analysis_id}/document": {
+      "get": {
+        "description": "Returns one page of the exact text that the analysis was made from. A later capture of the same source makes another analysis and does not change this text. Follow `next_offset` until it is null.",
+        "operationId": "readLibraryDocument",
+        "parameters": [
+          {
+            "description": "The `analysis_id` of a library item.",
+            "in": "path",
+            "name": "analysis_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_offset` of the previous page; defaults to 0. An offset after the end gives no blocks.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "format": "uint64",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryDocumentPage"
+                }
+              }
+            },
+            "description": "One page of at most 262144 bytes."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The identifier is not a UUID, the offset is not valid, or a parameter is unknown."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The session does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The analysis is absent or belongs to another principal."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge returned an invalid response."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge is unavailable."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge exceeded its response budget."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Read the document of one analysis",
+        "tags": [
+          "library"
         ]
       }
     },
