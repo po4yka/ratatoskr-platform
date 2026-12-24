@@ -113,9 +113,9 @@ pub struct ArchiveStagingConfig {
     /// The largest archive Edge accepts for preparation, in bytes (rule V21).
     ///
     /// Its own limit, not the transfer budget's: the budget bounds one request body, and an archive
-    /// arrives as many chunk requests, so the two have nothing to do with each other. Edge
-    /// keeps the chunks until the receiver has the bytes, and checks the free space for each archive
-    /// and not for this limit.
+    /// arrives as many chunk requests, so the two have nothing to do with each other. An archive needs
+    /// about twice its own size in free space, for the chunks and for the copy that the receiver
+    /// stores on the same volume; Edge checks that for each archive and not for this limit.
     #[serde(default = "default_max_archive_bytes")]
     pub max_archive_bytes: u64,
     /// Seconds between two sweeps of the staging reaper (rule V23).

@@ -113,16 +113,16 @@ The stored error of a refused delivery is generic and holds nothing from the imp
 
 ## Room on the host
 
-Edge keeps the chunks of an archive until the importer has the bytes. The free space of the staging volume must hold,
-in bytes:
+Edge keeps the chunks of an archive until the importer has stored its own copy, and on the host both lie on the same
+volume. An archive that Edge can stage and the importer cannot store would fail after hours of upload, so Edge asks
+for both at the start. The free space of the staging volume must hold, in bytes:
 
-- the declared size of the archive;
-- for each other live transfer, its declared size without the chunks that are stored already;
+- two times the declared size of the archive;
+- for each other live transfer, two times its declared size without the chunks that are stored already;
 - a reserve of `1073741824`, because the database, the bus and the other services write to the same volume.
 
-A volume that cannot be measured has no room. The host therefore needs about 11 GiB free for one archive of 10 GiB, and
-about 21 GiB when the importer keeps its copy on the same volume, plus what the importer extracts. A smaller disk still
-takes smaller archives.
+A volume that cannot be measured has no room. The host therefore needs about 21 GiB free for one archive of 10 GiB, plus
+what the importer extracts. A smaller disk still takes smaller archives.
 
 Tests: `crates/public-api/tests/archive_staging_room.rs`.
 

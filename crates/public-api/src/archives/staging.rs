@@ -96,8 +96,10 @@ pub(super) async fn lock_room(connection: &mut sqlx::PgConnection) -> Result<(),
 
 /// Whether the staging volume holds an archive of `declared_bytes` for `operation_id`.
 ///
-/// The live transfers of other operations keep what they still need: their size without the chunks
-/// that are on the volume already. A volume that cannot be measured has no room.
+/// An archive needs twice its size: the chunks, and the copy that the importer stores on the same
+/// volume while the chunks are still there. The live transfers of other operations keep what they
+/// still need: twice their size without the chunks that are on the volume already. A volume that
+/// cannot be measured has no room.
 ///
 /// # Errors
 ///
@@ -110,7 +112,7 @@ pub(super) async fn has_room(
     declared_bytes: u64,
 ) -> Result<bool, sqlx::Error> {
     let promised: i64 = sqlx::query_scalar(
-        "select coalesce(sum(t.declared_size_bytes - coalesce(c.stored, 0)), 0)::bigint
+        "select coalesce(sum(2 * t.declared_size_bytes - coalesce(c.stored, 0)), 0)::bigint
            from operations.ai_archive_transfers t
            left join lateral (
                 select sum(byte_size) as stored from operations.ai_archive_transfer_chunks
@@ -122,6 +124,7 @@ pub(super) async fn has_room(
     .fetch_one(connection)
     .await?;
     let needed = declared_bytes
+        .saturating_mul(2)
         .saturating_add(u64::try_from(promised).unwrap_or(0))
         .saturating_add(STAGING_RESERVE_BYTES);
     if let Err(error) = tokio::fs::create_dir_all(root).await {
