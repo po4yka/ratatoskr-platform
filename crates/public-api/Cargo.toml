@@ -39,6 +39,7 @@ axum = { workspace = true, features = ["tokio"] }
 async-stream.workspace = true
 futures-util.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util"] }
+tokio-util = { workspace = true, features = ["rt"] }
 http.workspace       = true
 hyper.workspace      = true
 hyper-util.workspace = true
@@ -60,7 +61,6 @@ tower-http.workspace = true
 
 [dev-dependencies]
 ratatoskr-service-runtime.workspace = true
-tokio-util.workspace = true
 ratatoskr-platform-eventing = { workspace = true, features = ["test-support"] }
 ratatoskr-platform-persistence = { workspace = true, features = ["test-support"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

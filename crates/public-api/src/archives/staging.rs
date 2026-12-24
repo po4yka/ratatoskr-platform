@@ -8,6 +8,7 @@ use std::time::Duration;
 use platform_http::RuntimeState;
 use sqlx::PgPool;
 
+use super::deliveries::Deliveries;
 use super::reaper::{SweepLimits, sweep_once};
 
 /// The free space that archives never use: 1 GiB. The database, the bus and the other services write
@@ -95,9 +96,8 @@ pub(super) async fn lock_room(connection: &mut sqlx::PgConnection) -> Result<(),
 
 /// Whether the staging volume holds an archive of `declared_bytes` for `operation_id`.
 ///
-/// Edge keeps the chunks and the assembled copy, so an archive needs twice its size. The live
-/// transfers of other operations keep what they still need: twice their size without the chunks that
-/// are on the volume already. A volume that cannot be measured has no room.
+/// The live transfers of other operations keep what they still need: their size without the chunks
+/// that are on the volume already. A volume that cannot be measured has no room.
 ///
 /// # Errors
 ///
@@ -110,7 +110,7 @@ pub(super) async fn has_room(
     declared_bytes: u64,
 ) -> Result<bool, sqlx::Error> {
     let promised: i64 = sqlx::query_scalar(
-        "select coalesce(sum(2 * t.declared_size_bytes - coalesce(c.stored, 0)), 0)::bigint
+        "select coalesce(sum(t.declared_size_bytes - coalesce(c.stored, 0)), 0)::bigint
            from operations.ai_archive_transfers t
            left join lateral (
                 select sum(byte_size) as stored from operations.ai_archive_transfer_chunks
@@ -122,7 +122,6 @@ pub(super) async fn has_room(
     .fetch_one(connection)
     .await?;
     let needed = declared_bytes
-        .saturating_mul(2)
         .saturating_add(u64::try_from(promised).unwrap_or(0))
         .saturating_add(STAGING_RESERVE_BYTES);
     if let Err(error) = tokio::fs::create_dir_all(root).await {
@@ -156,6 +155,7 @@ pub async fn run<F>(
     health: Arc<RuntimeState>,
     settings: StagingSettings,
     free_bytes: F,
+    deliveries: Arc<Deliveries>,
 ) where
     F: Fn(&Path) -> std::io::Result<u64> + Send + Sync + 'static,
 {
@@ -169,6 +169,7 @@ pub async fn run<F>(
             &settings.root,
             jiff::Timestamp::now(),
             &settings.limits,
+            &deliveries,
         )
         .await
         {

@@ -9,6 +9,7 @@ use platform_telemetry::metrics::{
 };
 use sqlx::{PgPool, Row as _};
 
+use super::deliveries::Deliveries;
 use super::to_offset;
 
 /// The bounds of one sweep.
@@ -77,8 +78,9 @@ impl Reason {
     }
 }
 
-/// The first reason that applies, in the order of the contract: a session that failed or finalized
-/// is dead whatever its clock says, then the clock, then the operation.
+/// The first reason that applies. A `failed` session is dead whatever its clock says. A `finalized`
+/// one has no chunks and lives until its clock ends, whatever its operation does, because its device
+/// may still ask for the result.
 const CANDIDATES: &str = "
     select t.resumption_token,
            case when t.session_state = 'failed' then 'failed'
@@ -87,9 +89,9 @@ const CANDIDATES: &str = "
                 else 'terminal' end as reason
       from operations.ai_archive_transfers t
       join operations.operations o using (operation_id)
-     where t.session_state in ('failed', 'finalized')
+     where t.session_state = 'failed'
         or t.expires_at <= $1
-        or o.terminated_at <= $2
+        or (t.session_state = 'open' and o.terminated_at <= $2)
      order by t.opened_at, t.resumption_token
      limit $3";
 
@@ -159,10 +161,11 @@ fn modified(metadata: &std::fs::Metadata) -> jiff::Timestamp {
 
 /// Run one bounded sweep.
 ///
-/// A transfer is reaped when its session `failed` or `finalized`, when it expired, or when its
-/// operation has been terminal for longer than `limits.terminal_grace`; its directory is removed
+/// A transfer is reaped when its session `failed`, when it expired, or when it is `open` and its
+/// operation has been terminal for longer than `limits.terminal_grace`, and never while its archive
+/// is one of the running `deliveries`; its directory is removed
 /// first and its row deleted second, so a removal that fails leaves the row for the next sweep. A
-/// directory named like a token with no row, and a stray `.readiness-*` file, go once older than
+/// directory named like a token with no row or with a `finalized` one, and a stray `.readiness-*` file, go once older than
 /// `limits.orphan_age`. Entries are read with `symlink_metadata` and a link is never followed.
 ///
 /// # Errors
@@ -174,9 +177,10 @@ pub async fn sweep_once(
     root: &Path,
     now: jiff::Timestamp,
     limits: &SweepLimits,
+    deliveries: &Deliveries,
 ) -> Result<SweepReport, sqlx::Error> {
     let mut report = SweepReport::default();
-    reap_sessions(pool, root, now, limits, &mut report).await?;
+    reap_sessions(pool, root, now, limits, deliveries, &mut report).await?;
     reap_orphans(pool, root, now, limits, &mut report).await?;
     let root = root.to_owned();
     let (directories, oldest) = tokio::task::spawn_blocking(move || survey(&root, now))
@@ -192,6 +196,7 @@ async fn reap_sessions(
     root: &Path,
     now: jiff::Timestamp,
     limits: &SweepLimits,
+    deliveries: &Deliveries,
     report: &mut SweepReport,
 ) -> Result<(), sqlx::Error> {
     let terminal_before = now
@@ -213,6 +218,10 @@ async fn reap_sessions(
         let Some(reason) = Reason::parse(&reason) else {
             continue;
         };
+        // A delivery that starts after this check finds its session at its end and reads nothing.
+        if deliveries.is_running(&token) {
+            continue;
+        }
         let path = root.join(&token);
         let removal = tokio::task::spawn_blocking(move || remove_entry(&path)).await;
         match removal {
@@ -300,7 +309,7 @@ async fn reap_orphans(
         .collect();
     let owned: Vec<String> = sqlx::query_scalar(
         "select resumption_token from operations.ai_archive_transfers
-          where resumption_token = any($1)",
+          where resumption_token = any($1) and session_state <> 'finalized'",
     )
     .bind(&names)
     .fetch_all(pool)

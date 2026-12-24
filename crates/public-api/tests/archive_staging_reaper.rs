@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 
 use jiff::{SignedDuration, Timestamp};
 use platform_persistence::test_support::TestDatabase;
+use platform_public_api::archives::deliveries::Deliveries;
 use platform_public_api::archives::reaper::{SweepLimits, sweep_once};
 use uuid::Uuid;
 
@@ -35,6 +36,11 @@ fn later(seconds: i64) -> Timestamp {
 
 fn offset(value: Timestamp) -> time::OffsetDateTime {
     time::OffsetDateTime::from_unix_timestamp_nanos(value.as_nanosecond()).expect("an offset")
+}
+
+/// A process that delivers nothing.
+fn idle() -> Deliveries {
+    Deliveries::new(std::time::Duration::ZERO)
 }
 
 fn stamp_directory(path: &Path, at: Timestamp) {
@@ -174,6 +180,8 @@ async fn each_reason_removes_exactly_its_directory_and_row() {
         &root,
         &Seed {
             session_state: "finalized",
+            expires_at: ago(10),
+            opened_at: ago(86_410),
             ..Seed::live()
         },
     )
@@ -200,7 +208,7 @@ async fn each_reason_removes_exactly_its_directory_and_row() {
     )
     .await;
 
-    let report = sweep_once(pool, &root, base(), &SweepLimits::default())
+    let report = sweep_once(pool, &root, base(), &SweepLimits::default(), &idle())
         .await
         .expect("a sweep");
 
@@ -235,9 +243,15 @@ async fn an_open_unexpired_session_of_a_live_operation_is_never_touched() {
     let root = root(parent.path());
     let live = seed(harness.pool(), &root, &Seed::live()).await;
 
-    let report = sweep_once(harness.pool(), &root, base(), &SweepLimits::default())
-        .await
-        .expect("a sweep");
+    let report = sweep_once(
+        harness.pool(),
+        &root,
+        base(),
+        &SweepLimits::default(),
+        &idle(),
+    )
+    .await
+    .expect("a sweep");
 
     assert_eq!(
         (
@@ -277,9 +291,15 @@ async fn an_orphan_is_removed_only_after_its_grace() {
     stamp_directory(&stray_young, ago(3599));
     stamp_directory(&stray_old, ago(3601));
 
-    let report = sweep_once(harness.pool(), &root, base(), &SweepLimits::default())
-        .await
-        .expect("a sweep");
+    let report = sweep_once(
+        harness.pool(),
+        &root,
+        base(),
+        &SweepLimits::default(),
+        &idle(),
+    )
+    .await
+    .expect("a sweep");
 
     assert_eq!(report.orphan, 2, "{report:?}");
     assert!(young.is_dir(), "an orphan younger than the grace survives");
@@ -321,6 +341,7 @@ async fn a_symbolic_link_named_like_a_token_is_not_followed() {
         &root,
         later(100_000),
         &SweepLimits::default(),
+        &idle(),
     )
     .await
     .expect("a sweep");
@@ -368,9 +389,15 @@ async fn four_hundred_and_fifty_candidates_take_three_sweeps() {
 
     let mut removed = Vec::new();
     for _ in 0..3 {
-        let report = sweep_once(harness.pool(), &root, base(), &SweepLimits::default())
-            .await
-            .expect("a sweep");
+        let report = sweep_once(
+            harness.pool(),
+            &root,
+            base(),
+            &SweepLimits::default(),
+            &idle(),
+        )
+        .await
+        .expect("a sweep");
         removed.push(report.failed);
     }
 
@@ -411,9 +438,15 @@ async fn the_oldest_two_hundred_go_first() {
         );
     }
 
-    sweep_once(harness.pool(), &root, base(), &SweepLimits::default())
-        .await
-        .expect("a sweep");
+    sweep_once(
+        harness.pool(),
+        &root,
+        base(),
+        &SweepLimits::default(),
+        &idle(),
+    )
+    .await
+    .expect("a sweep");
 
     assert!(
         !has_row(harness.pool(), &oldest).await,
@@ -444,9 +477,15 @@ async fn a_reaped_row_whose_directory_is_missing_is_deleted_without_error() {
     )
     .await;
 
-    let report = sweep_once(harness.pool(), &root, base(), &SweepLimits::default())
-        .await
-        .expect("a missing directory is not an error");
+    let report = sweep_once(
+        harness.pool(),
+        &root,
+        base(),
+        &SweepLimits::default(),
+        &idle(),
+    )
+    .await
+    .expect("a missing directory is not an error");
 
     assert_eq!(report.failed, 1);
     assert!(!has_row(harness.pool(), &token).await);
@@ -470,7 +509,14 @@ async fn the_directory_is_removed_before_the_row() {
     // A read-only root cannot lose an entry, which is a real failing remove and not a mock.
     std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o555)).expect("read-only");
 
-    let blocked = sweep_once(harness.pool(), &root, base(), &SweepLimits::default()).await;
+    let blocked = sweep_once(
+        harness.pool(),
+        &root,
+        base(),
+        &SweepLimits::default(),
+        &idle(),
+    )
+    .await;
 
     std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o755)).expect("writable");
     let blocked = blocked.expect("a sweep reports a removal failure instead of failing");
@@ -481,11 +527,56 @@ async fn the_directory_is_removed_before_the_row() {
         "the row stays until its directory is gone"
     );
 
-    let recovered = sweep_once(harness.pool(), &root, base(), &SweepLimits::default())
-        .await
-        .expect("a sweep");
+    let recovered = sweep_once(
+        harness.pool(),
+        &root,
+        base(),
+        &SweepLimits::default(),
+        &idle(),
+    )
+    .await
+    .expect("a sweep");
     assert_eq!(recovered.failed, 1);
     assert!(!root.join(&token).exists());
     assert!(!has_row(harness.pool(), &token).await);
+    harness.cleanup().await.expect("cleanup");
+}
+
+/// The device of a delivered archive may still ask for the result, so its row stays for as long as
+/// the session lives, also when the import has ended. Chunks that were left behind go like an orphan.
+#[tokio::test]
+async fn a_finalized_session_keeps_its_row_and_not_its_chunks() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let parent = tempfile::tempdir().expect("a temporary directory");
+    let root = root(parent.path());
+    let finalized = seed(
+        harness.pool(),
+        &root,
+        &Seed {
+            session_state: "finalized",
+            operation_status: "succeeded",
+            terminated_at: Some(ago(7000)),
+            ..Seed::live()
+        },
+    )
+    .await;
+    stamp_directory(&root.join(&finalized), ago(3601));
+
+    let report = sweep_once(
+        harness.pool(),
+        &root,
+        base(),
+        &SweepLimits::default(),
+        &idle(),
+    )
+    .await
+    .expect("a sweep");
+
+    assert_eq!(
+        (report.finalized, report.terminal, report.orphan),
+        (0, 0, 1)
+    );
+    assert!(!root.join(&finalized).exists());
+    assert!(has_row(harness.pool(), &finalized).await);
     harness.cleanup().await.expect("cleanup");
 }

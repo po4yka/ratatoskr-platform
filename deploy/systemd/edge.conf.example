@@ -28,8 +28,7 @@ RATATOSKR__ARCHIVE_STAGING__ROOT=/mnt/nvme/ratatoskr/archive-staging
 # The largest archive a device may prepare (rule V21: 1048576..=10737418240). Larger declarations
 # are refused with 413. It is not the request-body ceiling above: an archive arrives as many chunk
 # requests of at most 16 MiB each. Edge refuses an archive with 503 when the mount above does not
-# hold twice its declared size (the chunks and the assembled copy) and 1 GiB of reserve, so an
-# archive of 10 GiB needs 21 GiB free.
+# hold its declared size and 1 GiB of reserve, so an archive of 10 GiB needs 11 GiB free.
 RATATOSKR__ARCHIVE_STAGING__MAX_ARCHIVE_BYTES=10737418240
 # How often the staging reaper sweeps (rule V23: 30..=3600 seconds). Each sweep removes the staging
 # of transfers that expired, failed, finalized or whose operation ended ten minutes ago, and

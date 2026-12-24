@@ -26,8 +26,7 @@ use support::{app, device_credential, open_session, put_chunk, seed_device, send
 const DIGEST: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const CHUNK: usize = 65_536;
 const ARCHIVE: usize = CHUNK + 1;
-/// The chunks and the assembled copy.
-const ROOM: u64 = 2 * (ARCHIVE as u64);
+const ROOM: u64 = ARCHIVE as u64;
 
 /// An Edge whose staging volume has as many free bytes as the test says.
 struct Edge {

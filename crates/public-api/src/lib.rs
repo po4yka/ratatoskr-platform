@@ -123,6 +123,8 @@ pub struct ApiState {
     pub archive_max_bytes: u64,
     /// How the free space of the staging volume is measured.
     pub archive_free_bytes: Arc<archives::staging::FreeBytes>,
+    /// The archives that are on their way to an importer.
+    pub archive_deliveries: Arc<archives::deliveries::Deliveries>,
     /// The typed client for the channel-digests read API, absent when the deployment has none.
     pub channel_digests: Option<Arc<channel_digests::ChannelDigestsClient>>,
     /// The client and site buckets of the `public` route class (ADR-0017).
@@ -181,6 +183,9 @@ impl ApiState {
             )),
             archive_max_bytes: platform_core::config::DEFAULT_MAX_ARCHIVE_BYTES,
             archive_free_bytes: Arc::new(archives::staging::volume_free_bytes),
+            archive_deliveries: Arc::new(archives::deliveries::Deliveries::new(
+                archives::deliveries::request_wait(std::time::Duration::from_secs(300)),
+            )),
             channel_digests: None,
             site_limits: Arc::new(sites::PublicLimits::default()),
             sites_gateway_peer: platform_core::config::DEFAULT_SITES_GATEWAY_PEER,

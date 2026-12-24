@@ -5367,7 +5367,7 @@
     },
     "/v1/ai-archives/{provider}/{operation_id}/uploads/{token}/finalize": {
       "post": {
-        "description": "Verifies ordered staged bytes and delivers them only to the operation-bound provider receipt.",
+        "description": "Verifies ordered staged bytes and delivers them only to the operation-bound provider receipt. The delivery does not end with the request: a repeat joins it or returns its result.",
         "operationId": "finalizeAiArchiveTransfer",
         "parameters": [
           {
@@ -5459,6 +5459,16 @@
               }
             },
             "description": "The receiver answered something Edge cannot relay, including an authentication challenge. Nothing has ended: finalize may be retried."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The delivery goes on after this request, with the code `platform.ai_archive.finalize_running`, or the receiver is not available. Finalize may be repeated."
           }
         },
         "security": [

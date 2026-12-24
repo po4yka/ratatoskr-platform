@@ -46,7 +46,9 @@ All paths start with `/v1/ai-archives/{provider}`, and the provider is `chatgpt`
 
 - The declaration must repeat the prepared size and digest, with the media type `application/zip`. Another media
   type is `400` (`platform.request.invalid`), and no transfer exists afterwards.
-- A session lasts 24 hours, and one operation has at most one session.
+- One operation has at most one session. It lasts 24 hours from the open, and each newly stored chunk gives it 24
+  hours again, up to 7 days after the open. An archive of 10 GiB then needs about 142 kbit/s without a pause. A
+  session without a new chunk for 24 hours ends, because it holds the disk of the host.
 - An identical open returns the stored token while the session is open and not expired, or `finalized`. A
   different declaration for that session is a conflict.
 - A new session needs [room](#room-on-the-host). Without it the answer is the same `503`, and the operation stays,
@@ -65,21 +67,45 @@ All paths start with `/v1/ai-archives/{provider}`, and the provider is `chatgpt`
 
 ## Finalize
 
-- Edge assembles the declared chunks in order and checks every chunk digest, the total size and the SHA-256.
+- Edge reads the stored chunks twice and writes no second copy. The first pass checks every chunk digest, the total
+  size and the SHA-256 of the whole archive. The second pass sends the same files to the importer.
 - A mismatch answers with the declared and the computed digest, sets the session to `failed`, and makes no
   request to the importer.
 - A verified archive goes only to the fixed receipt route of the bound provider: `POST` with
-  `Content-Type: application/zip` and a `Content-Length` equal to the declared size, streamed from the verified
-  file.
+  `Content-Type: application/zip` and a `Content-Length` equal to the declared size.
+- When a chunk no longer has its recorded size in the second pass, Edge breaks the request off before that chunk, so
+  the importer never sees a complete body. A change that keeps the size is found by the importer, which checks the
+  SHA-256 claim.
 - Edge mints six claim headers: `x-ratatoskr-user-id`, `x-ratatoskr-device-id`, `x-ratatoskr-operation-id`,
   `x-ratatoskr-archive-sha256`, `x-ratatoskr-archive-byte-size` and `x-correlation-id`. No header of the caller
   is forwarded, so a caller can neither choose nor replace the operation id.
 - After a success the session is `finalized`, its staging directory is removed, and the answer carries a
-  `BlobRef` that names the importer as owner. A repeat returns the same completion.
+  `BlobRef` that names the importer as owner. A repeat returns the same completion for 24 hours, also after the
+  import has ended.
+
+### The delivery and the request
+
+- The check and the delivery run in one task for each session. The task does not end when the device disconnects, and
+  another finalize of the same session joins it. The importer gets the archive once.
+- A request waits at most 30 seconds, and at most four fifths of `public.request_timeout_seconds`. The export agent
+  gives a request up after 60 seconds without data. Then the answer is `503`
+  (`platform.ai_archive.finalize_running`), retryable, and the task goes on.
+- At most 4 deliveries run at a time, because each one reads its whole archive twice from the one disk. One more
+  finalize is `503` (`platform.limit.overloaded`), retryable.
+- The check has a time limit, and the delivery has the same one again: 300 seconds and one second for each 10 MiB of
+  the declared size. That is 1324 seconds for 10 GiB. The importer writes and hashes the archive on the same disk
+  while Edge reads it, and a solid-state disk that is slower than 10 MiB/s is broken or full of other work.
+- A delivery gives its session time for both limits and two hours more, up to 8 days after the open.
+- A stop of Edge ends the tasks within 5 seconds. The sessions stay `open`, and the next finalize starts again from
+  the first chunk. The same is true after a crash.
+- Edge remembers the last 64 mismatches and final refusals in memory, so a device that was away gets the answer. After
+  a restart of Edge that answer is gone, and finalize is `404`.
+
+Tests: `crates/public-api/tests/archive_deliveries.rs`.
 
 | Answer of the importer | Result |
 |---|---|
-| `4xx` other than `401`, `407`, `408` and `429` | The client gets the refusal unchanged. The session and the operation are `failed`, with `platform.ai_archive.delivery_failed` at stage `delivery`. The staging directory is removed, and another finalize is `404`. |
+| `4xx` other than `401`, `407`, `408` and `429` | The client gets the refusal unchanged. The session and the operation are `failed`, with `platform.ai_archive.delivery_failed` at stage `delivery`. The staging directory is removed, and another finalize gets the same refusal. |
 | `401` or `407` | Edge answers `502` and the transfer stays open, because a gateway never relays these two. |
 | `408`, `429`, `5xx`, unreachable or timeout | The session stays `open`, the operation stays `accepted`, and the staged bytes stay. A later finalize can succeed. |
 
@@ -87,15 +113,15 @@ The stored error of a refused delivery is generic and holds nothing from the imp
 
 ## Room on the host
 
-Edge keeps the chunks of an archive and its assembled copy until the importer has the bytes. The free space of the
-staging volume must hold, in bytes:
+Edge keeps the chunks of an archive until the importer has the bytes. The free space of the staging volume must hold,
+in bytes:
 
-- two times the declared size of the archive;
-- for each other live transfer, two times its declared size without the chunks that are stored already;
+- the declared size of the archive;
+- for each other live transfer, its declared size without the chunks that are stored already;
 - a reserve of `1073741824`, because the database, the bus and the other services write to the same volume.
 
-A volume that cannot be measured has no room. The host therefore needs about 21 GiB free for one archive of 10 GiB, and
-about 31 GiB when the importer keeps its copy on the same volume, plus what the importer extracts. A smaller disk still
+A volume that cannot be measured has no room. The host therefore needs about 11 GiB free for one archive of 10 GiB, and
+about 21 GiB when the importer keeps its copy on the same volume, plus what the importer extracts. A smaller disk still
 takes smaller archives.
 
 Tests: `crates/public-api/tests/archive_staging_room.rs`.
@@ -106,10 +132,10 @@ Tests: `crates/public-api/tests/archive_staging_room.rs`.
 - Edge runs the reaper only when an archive receiver is configured, every
   `archive_staging.sweep_interval_seconds`: default 300, allowed range 30 to 3600 (rule V23).
 - One sweep handles at most 200 sessions and 200 orphans, oldest first.
-- It reaps a transfer that is expired, `failed`, `finalized` with a leftover directory, or owned by an operation
-  that has been terminal for more than 600 seconds. It removes the token directory first and the row second, so a
+- It reaps a transfer that is expired, `failed`, or `open` for an operation that has been terminal for more than 600
+  seconds, and never one whose delivery runs. A `finalized` one keeps its row until it expires. It removes the token directory first and the row second, so a
   failed removal leaves the row for the next sweep. Each reason is counted on its own.
-- It removes a directory named `rst_*` without a row, and a `.readiness-*` file, when older than 3600 seconds.
+- It removes a directory named `rst_*` without a row or with a `finalized` one, and a `.readiness-*` file, when older than 3600 seconds.
 - It never follows a symbolic link, never leaves the root, and never touches an unexpired `open` transfer of an
   operation that is not terminal.
 - Every sweep checks readiness again. Staging is ready only while the root is writable and the volume has the

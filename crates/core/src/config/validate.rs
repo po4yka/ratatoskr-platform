@@ -161,8 +161,8 @@ pub(crate) fn validate(role: RuntimeRole, config: &PlatformConfig) -> Vec<Violat
 /// The smallest archive ceiling worth configuring: one mebibyte.
 const ARCHIVE_CEILING_MIN: u64 = 1_048_576;
 
-/// The largest: ten gibibytes, the size that both importers take. An archive needs about twice its
-/// size in free space while it is staged, so a ceiling beyond this is a decision about the disk.
+/// The largest: ten gibibytes, the size that both importers take. An archive needs its size in free
+/// space while it is staged, so a ceiling beyond this is a decision about the disk.
 const ARCHIVE_CEILING_MAX: u64 = 10_737_418_240;
 
 /// V21 — the archive ceiling is its own setting, bounded on both sides.
@@ -175,8 +175,8 @@ fn archive_ceiling_violations(config: &PlatformConfig) -> Vec<Violation> {
     vec![Violation {
         key: "archive_staging.max_archive_bytes".into(),
         env_var: "RATATOSKR__ARCHIVE_STAGING__MAX_ARCHIVE_BYTES".into(),
-        rule: "must be 1048576..=10737418240 bytes (V21); an archive needs about twice its size \
-               in free space while it is staged",
+        rule: "must be 1048576..=10737418240 bytes (V21); an archive needs its size in free space \
+               while it is staged",
     }]
 }
 

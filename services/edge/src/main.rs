@@ -192,6 +192,7 @@ impl platform_http::PublicRoutes for EdgeRoutes {
                 Arc::clone(health),
                 staging,
                 archives::staging::volume_free_bytes,
+                Arc::clone(&state.archive_deliveries),
             )));
         }
 
@@ -240,6 +241,9 @@ fn configure_state(
     if let Some(public) = config.public.as_ref() {
         state.actor_limit = Arc::new(platform_http::ActorLimiter::new(
             public.actor_requests_per_minute,
+        ));
+        state.archive_deliveries = Arc::new(archives::deliveries::Deliveries::new(
+            archives::deliveries::request_wait(Duration::from_secs(public.request_timeout_seconds)),
         ));
     }
     state.gateway = platform_public_api::gateway::Gateway::from_config(&config.gateway);
