@@ -40,6 +40,7 @@ pub mod cancel;
 pub mod list;
 pub mod notes;
 pub mod notes_conflicts;
+mod notify;
 pub mod projection;
 pub mod reconcile;
 pub mod transition;

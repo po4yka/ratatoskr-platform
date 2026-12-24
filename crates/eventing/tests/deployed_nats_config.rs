@@ -452,15 +452,18 @@ async fn the_deployed_config_is_reachable_through_a_published_port() {
 }
 
 #[tokio::test]
-async fn edge_identity_provisions_and_publishes_commands_but_never_events() {
+async fn edge_identity_provisions_and_publishes_commands_and_only_its_own_events() {
     let broker = Deployed::start();
     broker.provision().await;
     let edge = broker.client("EDGE").await;
     publish_acked(&edge, "cmd.content.capture.requested.v1")
         .await
         .expect("EDGE publishes a command with an acknowledgement");
+    publish_acked(&edge, NOTIFICATION)
+        .await
+        .expect("EDGE raises a notification of Platform");
     for refused in [
-        "evt.platform.notification.raised.v1",
+        "evt.platform.operation.reported.v1",
         "evt.content.document.extracted.v1",
     ] {
         assert!(

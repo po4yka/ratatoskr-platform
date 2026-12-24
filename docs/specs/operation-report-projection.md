@@ -90,6 +90,23 @@ that the kind does not list, and then records no operation.
   provider. This adds no public capability name. When one of them is down, preparation is refused for the
   affected provider; the staging root is common to both.
 
+## Telling the owner
+
+- When a report ends an operation as `failed`, and when the reaper ends a silent one, Platform raises
+  `platform.notification.raised.v1` of the class `operation_failed`. The recipient is the owner, and
+  `operation_ref` names the operation.
+- The title names the work, for example `The capture of a link failed`, or `The capture of a link did not finish`
+  when the operation keeps a result. The message is the user-safe message of the error or the warning.
+- The outbox row commits with the end of the operation, so one failure raises one notification. A repeated or
+  stale report raises none.
+- `succeeded`, `cancelled` and a reported `partially_succeeded` raise none. Neither does a failure that Edge finds
+  while it answers the request, such as an archive or a vault write that the service refuses: the caller has the
+  answer. The service that does the work raises no `operation_failed` for an operation of Platform.
+- Whether and where the text is shown is up to `ratatoskr-telegram`: `docs/specs/telegram-notification-integration.md`
+  of `ratatoskr-workspace`.
+
+Tests: `crates/operations/tests/failure_notification.rs`.
+
 ## Concurrent writers
 
 One function applies every transition. It locks the operation row before it reads the status. When two writers

@@ -158,7 +158,7 @@ async fn reconcile_one(
     // The one transition applier (ADR-0002). It appends the SSE-visible progress entry, counts the
     // transition metric, and sets `terminated_at`; the trigger behind the UPDATE enforces the same
     // rule a third time for any writer that bypasses all of this.
-    crate::record_status(
+    let (_, operation) = crate::record_status(
         &mut transaction,
         operation_id,
         status,
@@ -178,16 +178,17 @@ async fn reconcile_one(
     if has_result {
         let warning = WarningEnvelope {
             code,
-            message,
+            message: message.clone(),
             field_path: None,
             extensions: Extensions::default(),
         };
         crate::record_warning(&mut transaction, operation_id, &warning, now).await?;
     } else {
         // An operation that the PLATFORM terminated for silence may honestly be resubmitted.
-        let error = ErrorEnvelope::new(code, message, true);
+        let error = ErrorEnvelope::new(code, message.clone(), true);
         crate::record_error(&mut transaction, operation_id, &error, now).await?;
     }
+    crate::notify::operation_ended_badly(&mut transaction, &operation, Some(message), now).await?;
 
     transaction
         .commit()

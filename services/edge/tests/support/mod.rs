@@ -67,10 +67,11 @@ fn expected_platform_and_social() -> Vec<(&'static str, Vec<String>)> {
     vec![
         (
             "EDGE",
-            // SITE-025: the site approval is the one event of Platform's own.
+            // The site approval (SITE-025) and the notification are the events of Platform's own.
             join(vec![subjects(&[
                 "cmd.>",
                 "evt.platform.site_approval.changed.v1",
+                "evt.platform.notification.raised.v1",
                 "$JS.API.>",
                 "$JS.ACK.>",
             ])]),
