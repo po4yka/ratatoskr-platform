@@ -108,6 +108,14 @@ pub struct ReadStateResource {
     pub read_state: ReadState,
 }
 
+/// Whether the caller marked an analysis as a favorite: the body of the `PUT` and its answer.
+#[derive(Debug, serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LibraryFavorite {
+    /// The stored flag.
+    pub favorite: bool,
+}
+
 #[derive(Debug, serde::Deserialize)]
 struct KnowledgePage {
     results: Vec<KnowledgeItem>,
@@ -186,6 +194,25 @@ pub async fn replace_read_state(
     };
     match KnowledgeClient::new(&state)
         .replace_read_state(principal.user_id, analysis_id, body.read_state)
+        .await
+    {
+        Ok(resource) => no_store(Json(resource).into_response()),
+        Err(kind) => platform_http::reject(kind),
+    }
+}
+
+/// `PUT /v1/library/items/{analysis_id}/favorite`.
+pub async fn replace_favorite(
+    State(state): State<Arc<ApiState>>,
+    principal: Principal,
+    Path(analysis_id): Path<uuid::Uuid>,
+    body: Result<Json<LibraryFavorite>, JsonRejection>,
+) -> Response {
+    let Ok(Json(body)) = body else {
+        return platform_http::reject(FailureKind::InvalidRequest);
+    };
+    match KnowledgeClient::new(&state)
+        .replace_favorite(principal.user_id, analysis_id, body.favorite)
         .await
     {
         Ok(resource) => no_store(Json(resource).into_response()),
@@ -276,6 +303,17 @@ impl<'a> KnowledgeClient<'a> {
     ) -> Result<ReadStateResource, FailureKind> {
         let fields = serde_json::json!({"output_id": analysis_id, "read_state": read_state});
         let request = self.command_request(user_id, "set_read_state", fields)?;
+        self.execute(request, SCOPED).await
+    }
+
+    async fn replace_favorite(
+        &self,
+        user_id: uuid::Uuid,
+        analysis_id: uuid::Uuid,
+        favorite: bool,
+    ) -> Result<LibraryFavorite, FailureKind> {
+        let fields = serde_json::json!({"output_id": analysis_id, "favorite": favorite});
+        let request = self.command_request(user_id, "set_favorite", fields)?;
         self.execute(request, SCOPED).await
     }
 
@@ -495,6 +533,62 @@ pub const READ_STATE_DOC: RouteDoc = RouteDoc {
             status: 200,
             description: "The authoritative effective state.",
             payload: Some(Payload::Json("ReadStateResource")),
+        },
+        ResponseDoc {
+            status: 400,
+            description: "The identifier or exact body is invalid.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 401,
+            description: "The session does not authenticate here.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 404,
+            description: "The item is absent or belongs to another principal.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 502,
+            description: "Knowledge returned an invalid response.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 503,
+            description: "Knowledge is unavailable.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 504,
+            description: "Knowledge exceeded its response budget.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+    ],
+};
+
+/// Public favorite route documentation.
+pub const FAVORITE_DOC: RouteDoc = RouteDoc {
+    method: DocMethod::Put,
+    path: "/v1/library/items/{analysis_id}/favorite",
+    operation_id: "replaceLibraryFavorite",
+    summary: "Mark one library item as a favorite, or remove the mark",
+    description: "Idempotently replaces the favorite flag of a caller-owned accepted analysis. The read state, the tags and the collections stay as they are.",
+    tag: "library",
+    security: Security::Session,
+    parameters: &[Parameter {
+        name: "analysis_id",
+        location: In::Path,
+        required: true,
+        format: Some("uuid"),
+        description: "Opaque accepted analysis identity.",
+    }],
+    request: Some(Payload::Json("LibraryFavorite")),
+    responses: &[
+        ResponseDoc {
+            status: 200,
+            description: "The stored flag.",
+            payload: Some(Payload::Json("LibraryFavorite")),
         },
         ResponseDoc {
             status: 400,

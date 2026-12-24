@@ -142,6 +142,10 @@ pub struct LibraryCollectionPage {
 /// A bounded page of one collection, by position.
 #[derive(Debug, serde::Serialize, schemars::JsonSchema)]
 pub struct LibraryCollectionItemPage {
+    /// The name of the collection as the user wrote it.
+    pub name: String,
+    /// The number of all items of the collection.
+    pub item_count: u64,
     /// The items of this page.
     pub items: Vec<LibraryCollectionItem>,
     /// Applied page size.
@@ -155,6 +159,14 @@ pub struct LibraryCollectionItemPage {
 #[derive(serde::Deserialize)]
 struct Stored<T> {
     items: Vec<T>,
+    has_more: bool,
+}
+
+#[derive(serde::Deserialize)]
+struct StoredCollection {
+    name: String,
+    item_count: u64,
+    items: Vec<LibraryCollectionItem>,
     has_more: bool,
 }
 
@@ -331,8 +343,8 @@ pub async fn read_collection(
     let page = async {
         let Path(collection_id) = path.map_err(|_| FailureKind::InvalidRequest)?;
         let (limit, offset) = bounds(params)?;
-        let Stored { items, has_more } = KnowledgeClient::new(&state)
-            .read_page::<Stored<LibraryCollectionItem>>(
+        let stored = KnowledgeClient::new(&state)
+            .read_page::<StoredCollection>(
                 principal.user_id,
                 "collection",
                 Some(collection_id),
@@ -341,7 +353,10 @@ pub async fn read_collection(
             )
             .await?;
         Ok(LibraryCollectionItemPage {
-            items: items
+            name: stored.name,
+            item_count: stored.item_count,
+            items: stored
+                .items
                 .into_iter()
                 .map(|item| LibraryCollectionItem {
                     title: item.title.map(|title| truncate(title, MAX_TITLE_CHARS)),
@@ -350,7 +365,7 @@ pub async fn read_collection(
                 .collect(),
             limit,
             offset,
-            has_more,
+            has_more: stored.has_more,
         })
     };
     answer(StatusCode::OK, page.await)

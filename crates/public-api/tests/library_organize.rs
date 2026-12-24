@@ -321,6 +321,14 @@ async fn a_list_is_a_minimized_page_of_the_caller() {
         "item_count": 2,
         "updated_at": "2026-12-24T10:00:00.123456Z",
     });
+    // The canonical form of a time has no zero at the end of its fraction.
+    let at = |time: &str| {
+        let mut other = collection.clone();
+        other["updated_at"] = json!(time);
+        other
+    };
+    let whole = at("2026-12-24T10:00:00Z");
+    let short = at("2026-12-24T10:00:00.12Z");
     let item = json!({
         "position": 0,
         "analysis_id": ANALYSIS,
@@ -341,10 +349,13 @@ async fn a_list_is_a_minimized_page_of_the_caller() {
         item
     };
     let page = |items: Value| (200, json!({"items": items, "has_more": true}));
+    let (_, mut collection_page) = page(json!([stored(item.clone()), stored(source.clone())]));
+    collection_page["name"] = json!("Later");
+    collection_page["item_count"] = json!(12);
     let harness = Harness::start(vec![
         page(json!([tag])),
-        page(json!([collection])),
-        page(json!([stored(item.clone()), stored(source.clone())])),
+        page(json!([collection, whole, short])),
+        (200, collection_page),
     ])
     .await;
 
@@ -353,7 +364,7 @@ async fn a_list_is_a_minimized_page_of_the_caller() {
         (
             "collections".to_owned(),
             "collections?",
-            json!([collection]),
+            json!([collection, whole, short]),
         ),
         (
             format!("collections/{COLLECTION}"),
@@ -369,11 +380,13 @@ async fn a_list_is_a_minimized_page_of_the_caller() {
             .await;
         assert_eq!(status, StatusCode::OK, "{path}: {body}");
         assert_eq!(headers["cache-control"], "no-store");
-        assert_eq!(
-            body,
-            json!({"items": items, "limit": 2, "offset": 4, "has_more": true}),
-            "{path}"
-        );
+        let mut expected = json!({"items": items, "limit": 2, "offset": 4, "has_more": true});
+        // The page of one collection names it, so a client that opens a link needs no second call.
+        if path.starts_with("collections/") {
+            expected["name"] = json!("Later");
+            expected["item_count"] = json!(12);
+        }
+        assert_eq!(body, expected, "{path}");
         assert_eq!(
             harness.calls(),
             [json!(format!(

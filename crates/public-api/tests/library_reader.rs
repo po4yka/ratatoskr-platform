@@ -242,6 +242,26 @@ async fn an_analysis_is_read_for_the_session_user_and_minimized() {
     task.abort();
 }
 
+/// The canonical form of a time has no zero at the end of its fraction, and no fraction on a whole
+/// second.
+#[tokio::test]
+async fn a_time_with_a_short_fraction_is_read() {
+    let (harness, user) = harness().await;
+    for time in ["2026-12-24T10:00:00Z", "2026-12-24T10:00:00.12Z"] {
+        let mut stored = stored_analysis();
+        stored["analyzed_at"] = json!(time);
+        let (router, _) = knowledge(user, stored, stored_page());
+        let (address, task) = stub(router).await;
+        let app = app(&harness, &gateway(address));
+
+        let (status, _, body) = send(&app, read(&format!("/v1/library/items/{ANALYSIS}"))).await;
+
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["analyzed_at"], time);
+        task.abort();
+    }
+}
+
 /// Every block reaches the reader unchanged, also a kind that this build does not know.
 #[tokio::test]
 async fn a_document_page_is_passed_without_loss() {
