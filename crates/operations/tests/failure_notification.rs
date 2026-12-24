@@ -213,3 +213,213 @@ async fn a_stale_operation_raises_one_notification() {
 
     harness.cleanup().await.expect("cleanup");
 }
+
+const GITHUB: &str = "ratatoskr-github";
+
+/// A schedule of the owner with this name.
+async fn schedule(pool: &sqlx::PgPool, name: &str) -> Uuid {
+    let schedule_id = Uuid::now_v7();
+    sqlx::query(
+        "insert into operations.schedules
+             (schedule_id, service_name, name, owner_user_id, command_type, operation_kind, payload,
+              cron_expression, next_due_at, enabled, created_at, updated_at)
+         values ($1, $2, $3, $4, 'github.sync.requested.v1', 'github.sync',
+                 '{\"mode\": \"incremental\"}'::jsonb, '0 * * * *', now(), true, now(), now())",
+    )
+    .bind(schedule_id)
+    .bind(GITHUB)
+    .bind(name)
+    .bind(OWNER)
+    .execute(pool)
+    .await
+    .expect("the schedule");
+    schedule_id
+}
+
+/// A synchronization that the schedule started, as the scheduler records it.
+async fn occurrence(pool: &sqlx::PgPool, schedule_id: Uuid) -> Uuid {
+    let operation = accept(pool, "github.sync", Some(GITHUB)).await;
+    sqlx::query(
+        "insert into operations.schedule_occurrences
+             (occurrence_id, schedule_id, due_at, published_at, drift_seconds, operation_id)
+         values ($1, $2, clock_timestamp(), clock_timestamp(), 0, $3)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(schedule_id)
+    .bind(operation)
+    .execute(pool)
+    .await
+    .expect("the occurrence");
+    operation
+}
+
+fn failed_with(code: &str) -> Value {
+    let mut body = failed();
+    body["error"]["code"] = json!(code);
+    body
+}
+
+/// The operations that the notifications name, oldest first.
+async fn named(pool: &sqlx::PgPool) -> Vec<String> {
+    raised(pool)
+        .await
+        .into_iter()
+        .map(|(_, notification)| {
+            notification
+                .operation_ref
+                .expect("the operation")
+                .to_string()
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_schedule_that_keeps_failing_raises_one_until_it_succeeds() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let pool = harness.pool();
+    let hourly = schedule(pool, "stars-incremental").await;
+    let daily = schedule(pool, "stars-full").await;
+    let mut expected = Vec::new();
+
+    for good_end in [
+        json!({"status": "succeeded"}),
+        // GitHub reports a synchronization of the stars alone this way, without a result.
+        json!({
+            "status": "partially_succeeded",
+            "warnings": [{"code": "github.sync.star_lists_failed", "message": "No star lists."}],
+        }),
+    ] {
+        let first = occurrence(pool, hourly).await;
+        report(pool, GITHUB, first, failed()).await;
+        expected.push(format!("operation:{first}"));
+        for _ in 0..3 {
+            let next = occurrence(pool, hourly).await;
+            report(pool, GITHUB, next, failed()).await;
+        }
+        // A cancelled synchronization says nothing about the provider.
+        let cancelled = occurrence(pool, hourly).await;
+        report(pool, GITHUB, cancelled, json!({"status": "cancelled"})).await;
+        let next = occurrence(pool, hourly).await;
+        report(pool, GITHUB, next, failed()).await;
+        assert_eq!(named(pool).await, expected, "one for each series");
+
+        let good = occurrence(pool, hourly).await;
+        report(pool, GITHUB, good, good_end).await;
+    }
+
+    // Another schedule of the same service and owner has its own series.
+    let other = occurrence(pool, daily).await;
+    report(pool, GITHUB, other, failed()).await;
+    expected.push(format!("operation:{other}"));
+    assert_eq!(named(pool).await, expected);
+
+    harness.cleanup().await.expect("cleanup");
+}
+
+#[tokio::test]
+async fn work_that_the_user_asked_for_raises_one_for_each_failure() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let pool = harness.pool();
+    let hourly = schedule(pool, "stars-incremental").await;
+    let scheduled = occurrence(pool, hourly).await;
+    report(pool, GITHUB, scheduled, failed()).await;
+    let mut expected = vec![format!("operation:{scheduled}")];
+
+    for _ in 0..2 {
+        let asked = accept(pool, "github.sync", Some(GITHUB)).await;
+        report(pool, GITHUB, asked, failed()).await;
+        expected.push(format!("operation:{asked}"));
+    }
+    // Its success is no success of the schedule.
+    let asked = accept(pool, "github.sync", Some(GITHUB)).await;
+    report(pool, GITHUB, asked, json!({"status": "succeeded"})).await;
+    let next = occurrence(pool, hourly).await;
+    report(pool, GITHUB, next, failed()).await;
+
+    assert_eq!(named(pool).await, expected);
+
+    harness.cleanup().await.expect("cleanup");
+}
+
+#[tokio::test]
+async fn a_failure_that_its_service_explains_raises_nothing() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let pool = harness.pool();
+    let explained = failed_with("github.sync.reauthorization_required");
+    let asked = accept(pool, "github.sync", Some(GITHUB)).await;
+    report(pool, GITHUB, asked, explained.clone()).await;
+    let hourly = schedule(pool, "stars-incremental").await;
+    let scheduled = occurrence(pool, hourly).await;
+    report(pool, GITHUB, scheduled, explained).await;
+    assert_eq!(raised(pool).await, []);
+
+    // Platform has said nothing about this schedule, so it still names another failure.
+    let other = occurrence(pool, hourly).await;
+    report(pool, GITHUB, other, failed()).await;
+    assert_eq!(named(pool).await, [format!("operation:{other}")]);
+
+    harness.cleanup().await.expect("cleanup");
+}
+
+#[tokio::test]
+async fn silent_scheduled_work_belongs_to_the_same_series() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let pool = harness.pool();
+    let hourly = schedule(pool, "stars-incremental").await;
+    for _ in 0..3 {
+        occurrence(pool, hourly).await;
+    }
+    // This one keeps a result, and it did not finish either.
+    let started = occurrence(pool, hourly).await;
+    report(
+        pool,
+        GITHUB,
+        started,
+        json!({
+            "status": "running",
+            "results": [{
+                "result_kind": "content.document",
+                "target": "document:018f0000-0000-7000-8000-000000000d10",
+            }],
+        }),
+    )
+    .await;
+
+    platform_operations::reconcile::run_once(
+        pool,
+        jiff::SignedDuration::from_hours(24),
+        10,
+        now() + jiff::SignedDuration::from_hours(48),
+    )
+    .await
+    .expect("a pass");
+    let next = occurrence(pool, hourly).await;
+    report(pool, GITHUB, next, failed()).await;
+
+    assert_eq!(raised(pool).await.len(), 1);
+
+    harness.cleanup().await.expect("cleanup");
+}
+
+/// Two instances of Edge can apply two failures of one schedule at the same moment.
+#[tokio::test]
+async fn simultaneous_failures_of_one_schedule_raise_one() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let pool = harness.pool();
+    let hourly = schedule(pool, "stars-incremental").await;
+    let mut operations = Vec::new();
+    for _ in 0..6 {
+        operations.push(occurrence(pool, hourly).await);
+    }
+
+    let mut reports = tokio::task::JoinSet::new();
+    for operation in operations {
+        let pool = pool.clone();
+        reports.spawn(async move { report(&pool, GITHUB, operation, failed()).await });
+    }
+    reports.join_all().await;
+
+    assert_eq!(raised(pool).await.len(), 1);
+
+    harness.cleanup().await.expect("cleanup");
+}

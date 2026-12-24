@@ -90,11 +90,22 @@ impl Handler for ProgressProjection {
                 .map_err(map_operation_error)?;
         }
 
-        if transition == Transition::Advance(OperationStatus::Failed) {
-            let message = report.error.as_ref().map(|error| error.message.clone());
-            crate::notify::operation_ended_badly(transaction, &operation, message, now)
-                .await
-                .map_err(map_operation_error)?;
+        match transition {
+            Transition::Advance(OperationStatus::Failed) => {
+                let code = report.error.as_ref().map(|error| &error.code);
+                let message = report.error.as_ref().map(|error| error.message.clone());
+                crate::notify::operation_ended_badly(transaction, &operation, code, message, now)
+                    .await
+                    .map_err(map_operation_error)?;
+            }
+            Transition::Advance(
+                OperationStatus::Succeeded | OperationStatus::PartiallySucceeded,
+            ) => {
+                crate::notify::operation_ended_well(transaction, report.operation_id)
+                    .await
+                    .map_err(map_operation_error)?;
+            }
+            _ => {}
         }
 
         Ok(match transition {

@@ -229,6 +229,10 @@ async fn update_and_disable_keep_the_schedule_identity() {
         .fetch_one(database.pool())
         .await
         .expect("stored schedule");
+    sqlx::query("update operations.schedules set failure_raised_at = now()")
+        .execute(database.pool())
+        .await
+        .expect("a failure that the owner knows");
 
     message.message_id = Uuid::now_v7();
     message.payload["payload"]["cron_expression"] = serde_json::json!("0 * * * *");
@@ -242,7 +246,8 @@ async fn update_and_disable_keep_the_schedule_identity() {
         ScheduleRegistration::Applied
     );
     let row = sqlx::query(
-        "select schedule_id, cron_expression, payload, enabled from operations.schedules",
+        "select schedule_id, cron_expression, payload, enabled, failure_raised_at is not null as told
+           from operations.schedules",
     )
     .fetch_one(database.pool())
     .await
@@ -251,6 +256,10 @@ async fn update_and_disable_keep_the_schedule_identity() {
     assert_eq!(row.get::<String, _>("cron_expression"), "0 * * * *");
     assert_eq!(row.get::<serde_json::Value, _>("payload")["mode"], "full");
     assert!(!row.get::<bool, _>("enabled"));
+    assert!(
+        row.get::<bool, _>("told"),
+        "an edit starts no new series of failures"
+    );
     let report = run_once(
         database.pool(),
         32,
