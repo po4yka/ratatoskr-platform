@@ -306,9 +306,9 @@ async fn ensure_domain_topology_creates_every_fixed_consumer_and_the_kv_bucket()
     );
     assert_eq!(
         table().len(),
-        33,
+        35,
         "R5-11 rule 3 takes the table from 18 to 23, OBS-023 to 25, OBS-024 to 26, SITE-025 to 30 and \
-         the GitHub sync and the cancellations to 33"
+         the GitHub sync and the cancellations to 35"
     );
 
     for row in table() {

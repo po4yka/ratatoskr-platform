@@ -151,7 +151,7 @@ async fn no_public_path_reaches_the_archive_receipt() {
         for path in [
             RECEIPT.to_owned(),
             format!("{RECEIPT}/"),
-            format!("/v1/{name}/..{}", &RECEIPT[3..]),
+            format!("/v1/{name}/../ai-archives/receipt"),
             format!("/v1/{name}/../../v1/ai-archives/receipt"),
             format!("/v1/{name}/%2e%2e/ai-archives/receipt"),
             format!("/v1/{name}/%2E%2E%2Fai-archives/receipt"),
