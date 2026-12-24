@@ -1,0 +1,266 @@
+//! One accepted analysis of the caller, and the exact document that it was made from.
+//!
+//! Knowledge owns both and pages the document. Edge derives the tenant from the principal and leaves
+//! out the members that only the fleet needs. A block is passed as Knowledge sent it, so a new kind
+//! of block needs no change here.
+
+use std::sync::Arc;
+
+use axum::Json;
+use axum::extract::rejection::{PathRejection, QueryRejection};
+use axum::extract::{Path, Query, State};
+use axum::response::{IntoResponse as _, Response};
+use platform_api_doc::{
+    In, Method as DocMethod, Parameter, Payload, ResponseDoc, RouteDoc, Security,
+};
+use platform_core::FailureKind;
+use serde_json::{Map, Value};
+
+use crate::library::{KnowledgeClient, no_store};
+use crate::{ApiState, Principal};
+
+/// The analysis route takes no parameter, and a tenant selector is refused like any other.
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AnalysisParams {}
+
+/// The page of a document.
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DocumentParams {
+    offset: Option<u64>,
+}
+
+/// One accepted analysis.
+#[derive(Debug, serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
+pub struct LibraryAnalysis {
+    /// Accepted Knowledge analysis identity.
+    pub analysis_id: uuid::Uuid,
+    /// The family, which selects the shape of `result`: `article`, `repository`, `social`,
+    /// `ai_archive_conversation`, `ai_archive_project` or `note`. A later family can appear.
+    pub family: String,
+    /// The contract of `result`, for example `article_v1`.
+    pub contract_version: String,
+    /// The provider of the accepted answer.
+    pub provider: String,
+    /// The model of the accepted answer.
+    pub model: String,
+    /// Opaque identity of the analyzed document.
+    pub document_id: String,
+    /// The title of the document at the time of the analysis.
+    pub title: Option<String>,
+    /// When the analysis was accepted.
+    pub analyzed_at: ratatoskr_identifiers::WireTimestamp,
+    /// The result, in the shape of `contract_version`.
+    pub result: Map<String, Value>,
+    /// Every citation of the result, in result order. One path can have several.
+    pub citations: Vec<LibraryCitation>,
+}
+
+/// One statement of a result and one block that supports it.
+#[derive(Debug, serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
+pub struct LibraryCitation {
+    /// JSON Pointer (RFC 6901) into `result`.
+    pub path: String,
+    /// A `block_id` of the document of this analysis.
+    pub block_id: String,
+}
+
+/// One bounded page of the document of an analysis.
+#[derive(Debug, serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
+pub struct LibraryDocumentPage {
+    /// The analysis that this document belongs to.
+    pub analysis_id: uuid::Uuid,
+    /// Opaque identity of the document.
+    pub document_id: String,
+    /// The title of the document at the time of the analysis.
+    pub title: Option<String>,
+    /// The language that the source declared.
+    pub language: Option<String>,
+    /// The entries of this page in document order.
+    pub blocks: Vec<LibraryBlock>,
+    /// The `offset` of the next page, or null on the last page.
+    pub next_offset: Option<u64>,
+}
+
+/// One block, or one part of a block that is too long for one entry.
+///
+/// Every text is plain text or, for the kind `markdown`, Markdown of the source. A client must
+/// escape all of it.
+#[derive(Debug, serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
+pub struct LibraryBlock {
+    /// The identity that a citation names. The parts of one block share it.
+    pub block_id: String,
+    /// `heading` (`level`, `text`), `paragraph`, `quote`, `markdown` (`text`), `message` (`role`,
+    /// `text`), `list` (`ordered`, `items` of `depth` and `text`), `code` (optional `language`,
+    /// `text`) or `table` (`header`, `rows`). A later kind can appear.
+    pub kind: String,
+    /// Whether the model received the block.
+    pub in_context: bool,
+    /// Whether the next entry holds more of the same block.
+    pub continues: bool,
+    /// The fields of the kind.
+    #[serde(flatten)]
+    pub content: Map<String, Value>,
+}
+
+/// `GET /v1/library/items/{analysis_id}`.
+pub async fn analysis(
+    State(state): State<Arc<ApiState>>,
+    principal: Principal,
+    path: Result<Path<uuid::Uuid>, PathRejection>,
+    params: Result<Query<AnalysisParams>, QueryRejection>,
+) -> Response {
+    let (Ok(Path(analysis_id)), Ok(_)) = (path, params) else {
+        return platform_http::reject(FailureKind::InvalidRequest);
+    };
+    let path = format!("/internal/analyses/{analysis_id}");
+    answer::<LibraryAnalysis>(
+        KnowledgeClient::new(&state)
+            .read(principal.user_id, &path, None)
+            .await,
+    )
+}
+
+/// `GET /v1/library/items/{analysis_id}/document`.
+pub async fn document(
+    State(state): State<Arc<ApiState>>,
+    principal: Principal,
+    path: Result<Path<uuid::Uuid>, PathRejection>,
+    params: Result<Query<DocumentParams>, QueryRejection>,
+) -> Response {
+    let (Ok(Path(analysis_id)), Ok(Query(params))) = (path, params) else {
+        return platform_http::reject(FailureKind::InvalidRequest);
+    };
+    let path = format!("/internal/analyses/{analysis_id}/document");
+    let offset = Some(params.offset.unwrap_or(0));
+    answer::<LibraryDocumentPage>(
+        KnowledgeClient::new(&state)
+            .read(principal.user_id, &path, offset)
+            .await,
+    )
+}
+
+fn answer<T: serde::Serialize>(read: Result<T, FailureKind>) -> Response {
+    match read {
+        Ok(resource) => no_store(Json(resource).into_response()),
+        Err(kind) => platform_http::reject(kind),
+    }
+}
+
+const ANALYSIS_ID: Parameter = Parameter {
+    name: "analysis_id",
+    location: In::Path,
+    required: true,
+    format: Some("uuid"),
+    description: "The `analysis_id` of a library item.",
+};
+
+/// Public analysis route documentation.
+pub const ANALYSIS_DOC: RouteDoc = RouteDoc {
+    method: DocMethod::Get,
+    path: "/v1/library/items/{analysis_id}",
+    operation_id: "readLibraryAnalysis",
+    summary: "Read one analysis",
+    description: "Returns one accepted analysis of the authenticated principal with its citations. The cited blocks are in the document of the same analysis.",
+    tag: "library",
+    security: Security::Session,
+    parameters: &[ANALYSIS_ID],
+    request: None,
+    responses: &[
+        ResponseDoc {
+            status: 200,
+            description: "The analysis.",
+            payload: Some(Payload::Json("LibraryAnalysis")),
+        },
+        ResponseDoc {
+            status: 400,
+            description: "The identifier is not a UUID, or a parameter is unknown.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 401,
+            description: "The session does not authenticate here.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 404,
+            description: "The analysis is absent or belongs to another principal.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 502,
+            description: "Knowledge returned an invalid response.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 503,
+            description: "Knowledge is unavailable.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 504,
+            description: "Knowledge exceeded its response budget.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+    ],
+};
+
+/// Public document route documentation.
+pub const DOCUMENT_DOC: RouteDoc = RouteDoc {
+    method: DocMethod::Get,
+    path: "/v1/library/items/{analysis_id}/document",
+    operation_id: "readLibraryDocument",
+    summary: "Read the document of one analysis",
+    description: "Returns one page of the exact text that the analysis was made from. A later capture of the same source makes another analysis and does not change this text. Follow `next_offset` until it is null.",
+    tag: "library",
+    security: Security::Session,
+    parameters: &[
+        ANALYSIS_ID,
+        Parameter {
+            name: "offset",
+            location: In::Query,
+            required: false,
+            format: Some("uint64"),
+            description: "The `next_offset` of the previous page; defaults to 0. An offset after the end gives no blocks.",
+        },
+    ],
+    request: None,
+    responses: &[
+        ResponseDoc {
+            status: 200,
+            description: "One page of at most 262144 bytes.",
+            payload: Some(Payload::Json("LibraryDocumentPage")),
+        },
+        ResponseDoc {
+            status: 400,
+            description: "The identifier is not a UUID, the offset is not valid, or a parameter is unknown.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 401,
+            description: "The session does not authenticate here.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 404,
+            description: "The analysis is absent or belongs to another principal.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 502,
+            description: "Knowledge returned an invalid response.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 503,
+            description: "Knowledge is unavailable.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 504,
+            description: "Knowledge exceeded its response budget.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+    ],
+};
