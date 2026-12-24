@@ -177,7 +177,7 @@ async fn reconcile_one(
         .map_err(|error| OperationError::ContractViolation(error.to_string()))?;
     if has_result {
         let warning = WarningEnvelope {
-            code,
+            code: code.clone(),
             message: message.clone(),
             field_path: None,
             extensions: Extensions::default(),
@@ -185,10 +185,17 @@ async fn reconcile_one(
         crate::record_warning(&mut transaction, operation_id, &warning, now).await?;
     } else {
         // An operation that the PLATFORM terminated for silence may honestly be resubmitted.
-        let error = ErrorEnvelope::new(code, message.clone(), true);
+        let error = ErrorEnvelope::new(code.clone(), message.clone(), true);
         crate::record_error(&mut transaction, operation_id, &error, now).await?;
     }
-    crate::notify::operation_ended_badly(&mut transaction, &operation, Some(message), now).await?;
+    crate::notify::operation_ended_badly(
+        &mut transaction,
+        &operation,
+        Some(&code),
+        Some(message),
+        now,
+    )
+    .await?;
 
     transaction
         .commit()

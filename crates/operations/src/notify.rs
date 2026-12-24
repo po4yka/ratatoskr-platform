@@ -10,6 +10,7 @@
 use jiff::Timestamp;
 use platform_eventing::{EventingError, MessageClass, PLATFORM_PRODUCER, Subject};
 use platform_persistence::PersistenceError;
+use ratatoskr_error_contracts::ErrorCode;
 use ratatoskr_event_envelope::{
     EnvelopeSchemaVersion, EventEnvelope, EventPayload as _, ProducerName,
 };
@@ -23,6 +24,11 @@ use ratatoskr_notification_contracts::{
 use uuid::Uuid;
 
 use crate::{Operation, OperationError};
+
+/// The failures that raise no notification here, whoever started the work. The service that reports
+/// one of them raises its own notification, which says what the owner has to do, and a second one
+/// would only repeat that something failed.
+const EXPLAINED_BY_THE_SERVICE: [&str; 1] = ["github.sync.reauthorization_required"];
 
 /// How the work of an operation kind is called in a sentence.
 fn work(kind: &str) -> &'static str {
@@ -59,11 +65,64 @@ pub async fn follow_by_bot(
     Ok(())
 }
 
-/// Enqueue the notification that `operation` failed, or that it ended with an incomplete result.
-/// It enqueues nothing for an operation that the bot follows.
+/// Record that work of a schedule ended well, so that its next failure raises a notification again.
+/// It changes nothing for an operation that no schedule started.
 ///
-/// `operation` is the operation after its last transition, and `message` is the text that its error
-/// or warning shows to the user.
+/// # Errors
+///
+/// [`OperationError::Persistence`] if the row cannot be written.
+pub(crate) async fn operation_ended_well(
+    transaction: &mut sqlx::PgTransaction<'_>,
+    operation_id: Uuid,
+) -> Result<(), OperationError> {
+    sqlx::query(
+        "update operations.schedules set failure_raised_at = null
+          where failure_raised_at is not null
+            and schedule_id in (select schedule_id from operations.schedule_occurrences
+                                 where operation_id = $1)",
+    )
+    .bind(operation_id)
+    .execute(&mut **transaction)
+    .await
+    .map_err(PersistenceError::Query)?;
+    Ok(())
+}
+
+/// Whether the owner knows already that the schedule of this operation fails. The first failure
+/// takes the mark of the schedule, and the row lock makes a simultaneous one wait and find it taken.
+async fn schedule_is_known_to_fail(
+    transaction: &mut sqlx::PgTransaction<'_>,
+    operation_id: Uuid,
+    now: Timestamp,
+) -> Result<bool, OperationError> {
+    let schedule: Option<Uuid> = sqlx::query_scalar(
+        "select schedule_id from operations.schedule_occurrences where operation_id = $1",
+    )
+    .bind(operation_id)
+    .fetch_optional(&mut **transaction)
+    .await
+    .map_err(PersistenceError::Query)?;
+    let Some(schedule) = schedule else {
+        return Ok(false);
+    };
+    let marked = sqlx::query(
+        "update operations.schedules set failure_raised_at = $2
+          where schedule_id = $1 and failure_raised_at is null",
+    )
+    .bind(schedule)
+    .bind(crate::to_offset(now))
+    .execute(&mut **transaction)
+    .await
+    .map_err(PersistenceError::Query)?;
+    Ok(marked.rows_affected() == 0)
+}
+
+/// Enqueue the notification that `operation` failed, or that it ended with an incomplete result.
+/// It enqueues nothing for an operation that the bot follows, for a failure that its service explains
+/// itself, and for a schedule whose failure the owner knows already.
+///
+/// `operation` is the operation after its last transition, `code` is the code of its error or
+/// warning, and `message` is the text that the user sees.
 ///
 /// # Errors
 ///
@@ -72,6 +131,7 @@ pub async fn follow_by_bot(
 pub(crate) async fn operation_ended_badly(
     transaction: &mut sqlx::PgTransaction<'_>,
     operation: &Operation,
+    code: Option<&ErrorCode>,
     message: Option<SafeMessage>,
     now: Timestamp,
 ) -> Result<(), OperationError> {
@@ -85,7 +145,11 @@ pub(crate) async fn operation_ended_badly(
     .fetch_one(&mut **transaction)
     .await
     .map_err(PersistenceError::Query)?;
-    if followed {
+    let explained = code.is_some_and(|code| EXPLAINED_BY_THE_SERVICE.contains(&code.as_str()));
+    if followed
+        || explained
+        || schedule_is_known_to_fail(transaction, operation.operation_id, now).await?
+    {
         return Ok(());
     }
     let end = if operation.status == ratatoskr_operation_contracts::OperationStatus::Failed {
