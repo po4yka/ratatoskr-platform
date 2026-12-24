@@ -57,6 +57,9 @@ request that writes it.
 - [ADR-0018](0018-browser-session.md): The browser session and its sign-in code — a one-time code
   from the bot, a credential that lives only in a `__Host-` cookie, and the check against forged
   requests. **Accepted.**
+- [ADR-0019](0019-passkeys.md): Passkeys, and the crate that checks them — the everyday sign-in of
+  the web client, with `webauthn-rs`, its MPL-2.0 licence exception, and why no OpenSSL enters.
+  **Accepted.**
 
 Still unwritten, and deliberately unnumbered until somebody writes one: idempotency retention, which
 should be written in the same pull request as the retention loop rather than left here.

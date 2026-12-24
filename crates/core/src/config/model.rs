@@ -632,6 +632,14 @@ pub struct IdentityConfig {
     /// origin it cannot tell a request of its own page from a forged one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub web_origin: Option<Url>,
+
+    /// `RATATOSKR__IDENTITY__PASSKEY_RP_ID`. The WebAuthn relying party id: the host of
+    /// `web_origin`, or a parent domain of it (rule V26, ADR-0019).
+    ///
+    /// Absent means that Edge has no passkeys. An authenticator binds each passkey to this id, so a
+    /// change makes the stored ones useless.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passkey_rp_id: Option<String>,
 }
 
 /// The two phases of a graceful stop. They are separate knobs because they answer different

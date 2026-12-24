@@ -262,6 +262,14 @@ fn configure_state(
         .web_origin
         .as_ref()
         .map(|origin| origin.origin().ascii_serialization());
+    if let (Some(rp_id), Some(origin)) =
+        (&config.identity.passkey_rp_id, &config.identity.web_origin)
+    {
+        state.passkeys = Some(Arc::new(
+            platform_identity::passkey::RelyingParty::new(rp_id, origin)
+                .map_err(|error| format!("the passkey relying party is not usable: {error}"))?,
+        ));
+    }
     // The constructor's default exists so a test can build a state without a configuration; a
     // deployment states its own allowance, and rule V18 has already refused a zero.
     if let Some(public) = config.public.as_ref() {

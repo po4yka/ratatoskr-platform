@@ -173,6 +173,11 @@ aws-lc-rs = "1.20"
 # by default: the tokens are short, and the scalar engine keeps the unsafe surface where it was.
 base64 = { version = "0.23.1", default-features = false, features = ["std"] }
 
+# The check of passkeys (ADR-0019). `conditional-ui` is the sign-in without a user name. The default
+# feature `attestation` is off, because no rule here depends on the model of an authenticator. Its
+# cryptography is RustCrypto, so no OpenSSL enters the graph.
+webauthn-rs = { version = "0.6.3", default-features = false, features = ["conditional-ui"] }
+
 # ---- serialization and errors ----
 serde      = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"

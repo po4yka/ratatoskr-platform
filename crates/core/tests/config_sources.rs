@@ -29,7 +29,7 @@ use platform_core::config::{self, ConfigError, LogFormat, PlatformConfig};
 /// configuration variable, and milestones 5 to 8 added the database, the bus and the identity keys
 /// without touching it — so the claim had been false for four milestones, and this list is what
 /// makes it checkable again.
-const DOCUMENTED: [(&str, &str); 33] = [
+const DOCUMENTED: [(&str, &str); 34] = [
     ("RATATOSKR__ADMIN__BIND", "127.0.0.1:19464"),
     ("RATATOSKR__PUBLIC__BIND", "127.0.0.1:18080"),
     ("RATATOSKR__PUBLIC__REQUEST_TIMEOUT_SECONDS", "17"),
@@ -61,6 +61,7 @@ const DOCUMENTED: [(&str, &str); 33] = [
         "RATATOSKR__IDENTITY__WEB_ORIGIN",
         "https://ratatoskr.example",
     ),
+    ("RATATOSKR__IDENTITY__PASSKEY_RP_ID", "ratatoskr.example"),
     ("RATATOSKR__RETENTION__INBOX_DAYS", "31"),
     ("RATATOSKR__RETENTION__OUTBOX_DAYS", "32"),
     ("RATATOSKR__RETENTION__AUDIT_DAYS", "33"),
@@ -311,6 +312,10 @@ fn every_variable_in_env_example_overrides_its_field() {
         assert_eq!(
             config.identity.web_origin.map(String::from).as_deref(),
             Some("https://ratatoskr.example/"),
+        );
+        assert_eq!(
+            config.identity.passkey_rp_id.as_deref(),
+            Some("ratatoskr.example"),
         );
         assert_eq!(config.retention.inbox_days, 31);
         assert_eq!(config.retention.outbox_days, 32);

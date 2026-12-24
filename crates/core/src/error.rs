@@ -180,6 +180,9 @@ pub enum FailureKind {
     /// The credential is valid and grants a capability, but not this one: a `site_deployer`
     /// device on a deploy route of another site (workspace spec `site-route-classes`).
     CapabilityNotGranted,
+    /// The session is valid, but it signed in too long ago for this step (ADR-0019). The person signs
+    /// in again and repeats it, so it must not read as [`Self::Forbidden`].
+    RecentSignInRequired,
     /// The resource does not exist, or exists and is not this principal's. Also deliberately one
     /// variant: S15 requires authorization before existence is disclosed, so "not yours" and "not
     /// there" must read the same from outside.
@@ -198,6 +201,8 @@ pub enum FailureKind {
     ManifestDigestStale,
     /// Another approved site has the hostname of the manifest (workspace spec `site-manifest`).
     SiteHostnameTaken,
+    /// The user has the largest number of passkeys already (ADR-0019).
+    PasskeyLimitReached,
     /// This actor has spent its allowance. `ARCHITECTURE.md` S14: "Edge applies request, body,
     /// concurrency, and per-actor limits."
     ///
@@ -221,7 +226,7 @@ pub enum FailureKind {
 impl FailureKind {
     /// Every kind, in status order. The array length is the documented count, so adding a variant
     /// without updating it does not compile.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 20] = [
         Self::RouteNotFound,
         Self::MethodNotAllowed,
         Self::PayloadTooLarge,
@@ -229,12 +234,14 @@ impl FailureKind {
         Self::Unauthenticated,
         Self::Forbidden,
         Self::CapabilityNotGranted,
+        Self::RecentSignInRequired,
         Self::NotFound,
         Self::InvalidRequest,
         Self::MissingIdempotencyKey,
         Self::IdempotencyConflict,
         Self::ManifestDigestStale,
         Self::SiteHostnameTaken,
+        Self::PasskeyLimitReached,
         Self::RateLimited,
         Self::Overloaded,
         Self::UpstreamUnavailable,
@@ -271,12 +278,14 @@ impl FailureKind {
             Self::Unauthenticated => &UNAUTHENTICATED,
             Self::Forbidden => &FORBIDDEN,
             Self::CapabilityNotGranted => &CAPABILITY_NOT_GRANTED,
+            Self::RecentSignInRequired => &RECENT_SIGN_IN_REQUIRED,
             Self::NotFound => &NOT_FOUND,
             Self::InvalidRequest => &INVALID_REQUEST,
             Self::MissingIdempotencyKey => &MISSING_IDEMPOTENCY_KEY,
             Self::IdempotencyConflict => &IDEMPOTENCY_CONFLICT,
             Self::ManifestDigestStale => &MANIFEST_DIGEST_STALE,
             Self::SiteHostnameTaken => &SITE_HOSTNAME_TAKEN,
+            Self::PasskeyLimitReached => &PASSKEY_LIMIT_REACHED,
             Self::RateLimited => &RATE_LIMITED,
             Self::Overloaded => &OVERLOADED,
             Self::UpstreamUnavailable => &UPSTREAM_UNAVAILABLE,
@@ -410,6 +419,16 @@ static CAPABILITY_NOT_GRANTED: LazyLock<PublicFault> = LazyLock::new(|| {
     )
 });
 
+/// `platform.auth.recent_sign_in_required` — 403. Not retryable as it is: a new sign-in is the fix.
+static RECENT_SIGN_IN_REQUIRED: LazyLock<PublicFault> = LazyLock::new(|| {
+    entry(
+        StatusCode::FORBIDDEN,
+        "platform.auth.recent_sign_in_required",
+        "Sign in again to do this.",
+        false,
+    )
+});
+
 /// `platform.resource.not_found` — 404. Distinct from `platform.route.not_found`, which means no
 /// route matched at all; this one means the route matched and the resource is not available to you.
 static NOT_FOUND: LazyLock<PublicFault> = LazyLock::new(|| {
@@ -472,6 +491,16 @@ static SITE_HOSTNAME_TAKEN: LazyLock<PublicFault> = LazyLock::new(|| {
         StatusCode::CONFLICT,
         "platform.site.hostname_taken",
         "Another approved site has this hostname.",
+        false,
+    )
+});
+
+/// `platform.passkey.limit_reached` — 409. Not retryable: the owner removes a passkey first.
+static PASSKEY_LIMIT_REACHED: LazyLock<PublicFault> = LazyLock::new(|| {
+    entry(
+        StatusCode::CONFLICT,
+        "platform.passkey.limit_reached",
+        "You have the largest number of passkeys. Remove one first.",
         false,
     )
 });

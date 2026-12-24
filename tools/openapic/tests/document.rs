@@ -198,9 +198,11 @@ fn the_document_discloses_no_internal_detail() {
 fn every_route_names_its_credential() {
     // The routes that are public, named rather than derived: a route becoming public by accident
     // must fail here, and a list is the only thing a diff shows.
-    const PUBLIC: [&str; 8] = [
+    const PUBLIC: [&str; 10] = [
         "/v1/sessions/telegram",
         "/v1/sessions/browser/codes",
+        "/v1/sessions/passkey",
+        "/v1/sessions/passkey/challenges",
         "/v1/oauth/{provider}/callback",
         "/v1/devices/pair",
         "/v1/sessions/device",
@@ -265,7 +267,9 @@ fn every_route_names_its_credential() {
                 &["sourceBearer"]
             } else if SITE_SESSION.contains(&path.as_str()) {
                 &["siteSessionCookie"]
-            } else if path.starts_with("/v1/sessions/browser") {
+            } else if path.starts_with("/v1/sessions/browser")
+                || (path.starts_with("/v1/passkeys") && method == "post")
+            {
                 &["browserSessionCookie"]
             } else {
                 &["sessionBearer", "browserSessionCookie"]
