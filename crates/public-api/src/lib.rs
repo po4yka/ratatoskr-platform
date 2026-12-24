@@ -623,6 +623,7 @@ fn register_schemas(generator: &mut schemars::SchemaGenerator) {
     generator.subschema_for::<ratatoskr_operation_contracts::OperationSnapshot>();
     generator.subschema_for::<ratatoskr_error_contracts::ErrorEnvelope>();
     generator.subschema_for::<operations::OperationList>();
+    generator.subschema_for::<operations::OperationView>();
     generator.subschema_for::<notes::ConnectRequest>();
     generator.subschema_for::<notes::ConnectAccepted>();
     generator.subschema_for::<notes_writes::WriteRequest>();

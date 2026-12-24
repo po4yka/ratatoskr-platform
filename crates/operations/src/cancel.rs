@@ -19,9 +19,29 @@ use uuid::Uuid;
 
 use crate::{Operation, OperationError};
 
+/// The work that a request can stop, as `(kind, reporter)` of an operation.
+///
+/// A row needs a service that consumes `platform.operation.cancel_requested.v1`, stops and reports
+/// `cancelled`. The extractor and Knowledge do both halves of a capture; a capture of a social
+/// provider, like every other kind, has no service that would answer.
+const STOPPABLE: &[(&str, &str)] = &[("content.capture.submit", "ratatoskr-extractor")];
+
+impl Operation {
+    /// Whether a request to stop this operation can have an effect: it still runs, and a service that
+    /// obeys a cancel does its work.
+    #[must_use]
+    pub fn is_cancellable(&self) -> bool {
+        !crate::transition::is_terminal(self.status)
+            && self
+                .reporter
+                .as_deref()
+                .is_some_and(|reporter| STOPPABLE.contains(&(self.kind.as_str(), reporter)))
+    }
+}
+
 /// What one cancellation attempt found.
 ///
-/// The three outcomes are real answers, not errors. A live state records a request, a repeat finds
+/// The outcomes are real answers, not errors. A live state records a request, a repeat finds
 /// its own earlier request, and a terminal state answers with what already happened — cancelling a
 /// finished operation is never a fault, because truth needs no repair.
 #[derive(Debug, Clone)]
@@ -33,6 +53,8 @@ pub enum Cancellation {
     AlreadyRequested(Operation),
     /// The operation had already finished; truth is returned untouched.
     Terminal(Operation),
+    /// The operation is live, and nothing can stop it; nothing was written.
+    NotCancellable(Operation),
 }
 
 /// Record that cancellation of one operation was requested by its owner.
@@ -76,6 +98,9 @@ pub async fn request_cancellation(
 
     if crate::transition::is_terminal(operation.status) {
         return Ok(Cancellation::Terminal(operation));
+    }
+    if !operation.is_cancellable() {
+        return Ok(Cancellation::NotCancellable(operation));
     }
     if operation.cancellation_requested_at.is_some() {
         return Ok(Cancellation::AlreadyRequested(operation));
@@ -141,4 +166,24 @@ pub(crate) fn operation_from_row(row: &sqlx::postgres::PgRow) -> Result<Operatio
         ),
         terminated_at: terminated_at.map(crate::from_offset),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A row without the durable that carries the request to its service would promise a stop that
+    /// never arrives.
+    #[test]
+    fn every_stoppable_reporter_has_a_cancel_durable() {
+        for (kind, reporter) in STOPPABLE {
+            let durable = format!("{}_operation_cancels", reporter.replace('-', "_"));
+            assert!(
+                platform_eventing::stream::DOMAIN_CONSUMERS
+                    .iter()
+                    .any(|consumer| consumer.durable_name == durable),
+                "{kind} of {reporter} has no {durable}"
+            );
+        }
+    }
 }
