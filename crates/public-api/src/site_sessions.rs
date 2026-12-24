@@ -310,15 +310,7 @@ fn no_store(headers: &mut HeaderMap) {
 
 /// The value of the site cookie of a request, when it carries one.
 fn cookie(headers: &HeaderMap) -> Option<&str> {
-    headers
-        .get_all(http::header::COOKIE)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .flat_map(|value| value.split(';'))
-        .find_map(|pair| {
-            let (name, value) = pair.trim().split_once('=')?;
-            (name == COOKIE).then_some(value)
-        })
+    crate::browser_sessions::cookie(headers, COOKIE)
 }
 
 /// The `site_owner` session of `site` in the cookie of a request, or `None` when the request

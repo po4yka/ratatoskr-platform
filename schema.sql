@@ -672,6 +672,35 @@ comment on table identity.site_sign_in_codes is
 create unique index site_sign_in_codes_code_hash_key
     on identity.site_sign_in_codes (code_hash);
 
+-- ---------------------------------------------------------------------------------------------
+-- browser_sign_in_codes: the one-time code from the bot that opens a browser session (ADR-0018)
+-- ---------------------------------------------------------------------------------------------
+
+create table identity.browser_sign_in_codes (
+    -- One row for each user: a new code replaces the one before it, so at most one code of a user
+    -- is live and the table needs no sweep.
+    user_id      uuid        primary key references identity.users (user_id),
+    code_hash    bytea       not null,
+    created_at   timestamptz not null,
+    expires_at   timestamptz not null,
+    consumed_at  timestamptz,
+
+    constraint browser_sign_in_codes_code_hash_is_a_digest
+        check (length(code_hash) = 32),
+    constraint browser_sign_in_codes_expires_after_it_is_created
+        check (expires_at > created_at),
+    constraint browser_sign_in_codes_consumed_at_is_not_before_created_at
+        check (consumed_at is null or consumed_at >= created_at)
+);
+
+comment on table identity.browser_sign_in_codes is
+    'The single-use, five-minute code that the Telegram bot shows to a linked user and that a '
+    'browser exchanges for a browser session. Only its digest is stored.';
+
+-- The lookup when a code is presented.
+create unique index browser_sign_in_codes_code_hash_key
+    on identity.browser_sign_in_codes (code_hash);
+
 -- =================================================================================================
 -- operations
 -- =================================================================================================

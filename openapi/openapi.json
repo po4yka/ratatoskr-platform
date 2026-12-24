@@ -403,6 +403,54 @@
         ],
         "type": "object"
       },
+      "BrowserCodeIssued": {
+        "description": "The answer of `POST /v1/sessions/browser/codes`.",
+        "properties": {
+          "code": {
+            "description": "The one-time code, `XXXX-XXXX-XXXX`. It is shown once.",
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "When the code expires: five minutes after issue.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "BrowserSession": {
+        "description": "A browser session. Its credential is only in the cookie.",
+        "properties": {
+          "expires_at": {
+            "description": "When the session ends without a refresh.",
+            "type": "string"
+          },
+          "issued_at": {
+            "description": "When the person signed in. A refresh does not change it.",
+            "type": "string"
+          },
+          "session_id": {
+            "description": "The session, as `GET /v1/sessions` lists it.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "user_id": {
+            "description": "The internal user.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "user_id",
+          "issued_at",
+          "expires_at"
+        ],
+        "type": "object"
+      },
       "CapabilityDocument": {
         "description": "What a client is told it may do.",
         "properties": {
@@ -1332,6 +1380,20 @@
         },
         "required": [
           "operation"
+        ],
+        "type": "object"
+      },
+      "OpenBrowserSession": {
+        "additionalProperties": false,
+        "description": "What the browser sends to `POST /v1/sessions/browser`.",
+        "properties": {
+          "code": {
+            "description": "The code from the bot. Case, spaces and dashes do not matter.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
         ],
         "type": "object"
       },
@@ -3747,6 +3809,12 @@
       }
     },
     "securitySchemes": {
+      "browserSessionCookie": {
+        "description": "A browser session, presented only in the host-only cookie `__Host-ratatoskr-session` that the browser sign-in sets. A request with an `Authorization` header is judged by that header alone. Every method except `GET` and `HEAD` also needs `X-Ratatoskr-Web-Request: 1` and the `Origin` of the web client, or it is refused with 403.",
+        "in": "cookie",
+        "name": "__Host-ratatoskr-session",
+        "type": "apiKey"
+      },
       "sessionBearer": {
         "description": "A session credential, presented as `Authorization: Bearer <credential>`. It must have been issued for this listener's audience; one issued for another surface does not authenticate here.",
         "scheme": "bearer",
@@ -3866,6 +3934,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Inspect the audit trail",
@@ -3991,6 +4062,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Inspect recent operations",
@@ -4080,6 +4154,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Inspect one operation",
@@ -4177,6 +4254,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Inspect schedule status",
@@ -4284,6 +4364,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Prepare an AI archive import",
@@ -4372,6 +4455,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Open an AI archive transfer",
@@ -4479,6 +4565,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Store one AI archive chunk",
@@ -4586,6 +4675,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Finalize an AI archive transfer",
@@ -4653,6 +4745,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Read AI archive transfer status",
@@ -4700,6 +4795,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "What this deployment can do for you",
@@ -4798,6 +4896,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Submit an address for capture",
@@ -4906,6 +5007,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Submit stored bytes for capture",
@@ -4995,6 +5099,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "List the caller's digest results",
@@ -5094,6 +5201,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Read one digest result",
@@ -5192,6 +5302,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Request a digest of the last 24 hours",
@@ -5281,6 +5394,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "List the caller's channel subscriptions",
@@ -5388,6 +5504,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Subscribe to or unsubscribe from a public channel",
@@ -5455,6 +5574,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "List your active devices",
@@ -5595,6 +5717,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Mint a single-use pairing code for a new device",
@@ -5657,6 +5782,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Delete one of your devices",
@@ -5874,6 +6002,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Replace one library item's read state",
@@ -5991,6 +6122,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Search or browse the caller's library",
@@ -6119,6 +6253,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Resolve a conflict of a connected vault",
@@ -6236,6 +6373,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Connect an Obsidian vault",
@@ -6394,6 +6534,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Turn write-back on or off for a connected vault",
@@ -6522,6 +6665,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Change one file of a connected vault",
@@ -6601,6 +6747,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Claim a relayed callback",
@@ -6780,6 +6929,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "List your operations",
@@ -6859,6 +7011,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "The current state of one operation",
@@ -6948,6 +7103,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Ask for an operation to stop",
@@ -7027,6 +7185,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Follow one operation's progress",
@@ -7094,9 +7255,373 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "List your active sessions",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/v1/sessions/browser": {
+      "delete": {
+        "description": "Revokes the session in the cookie and clears the cookie. A repeat, and a cookie that names no live session, get the same answer.",
+        "operationId": "closeBrowserSession",
+        "parameters": [
+          {
+            "description": "Always `1`. Another origin cannot send it without a CORS preflight, which Edge never answers.",
+            "in": "header",
+            "name": "X-Ratatoskr-Web-Request",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The configured web origin, exactly. The browser sets it.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Signed out. `Set-Cookie` clears the cookie."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request header is missing, or the origin is not the web origin. Nothing was changed."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This deployment has no web origin."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A dependency did not answer in time. Nothing was changed."
+          }
+        },
+        "security": [
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Sign this browser out",
+        "tags": [
+          "sessions"
+        ]
+      },
+      "post": {
+        "description": "Sets the session cookie `__Host-ratatoskr-session` (`HttpOnly`, `Secure`, `SameSite=Strict`, host-only). The credential is in the cookie and never in a body. The session ends after seven days without a refresh, and 30 days after the sign-in at the latest.\n\nA session that the cookie of the request still names is revoked. A wrong, used, replaced or expired code gets one refusal.",
+        "operationId": "openBrowserSession",
+        "parameters": [
+          {
+            "description": "Always `1`. Another origin cannot send it without a CORS preflight, which Edge never answers.",
+            "in": "header",
+            "name": "X-Ratatoskr-Web-Request",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The configured web origin, exactly. The browser sets it.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenBrowserSession"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserSession"
+                }
+              }
+            },
+            "description": "Signed in. `Set-Cookie` carries the credential."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The body is not readable."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The code opens no session."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request header is missing, or the origin is not the web origin. Nothing was changed."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This deployment has no web origin."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too many sign-in attempts at this server. Retry later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A dependency did not answer in time. Nothing was changed."
+          }
+        },
+        "security": [],
+        "summary": "Exchange a sign-in code for a browser session",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/v1/sessions/browser/codes": {
+      "post": {
+        "description": "For `ratatoskr-telegram` alone: it takes the signed assertion of `POST /v1/sessions/telegram`, and answers with a code that the bot shows to the person. The code opens one browser session, expires after five minutes, and replaces the code before it.\n\nThis route links no account and creates no user. A Telegram account that is not linked to an active user gets 404; it is linked by its first `POST /v1/sessions/telegram`.",
+        "operationId": "issueBrowserSignInCode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExchangeAssertion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserCodeIssued"
+                }
+              }
+            },
+            "description": "The code. It appears in this response and nowhere else."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The body is not readable."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The assertion was not believed, for a reason this API does not disclose."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`platform.resource.not_found`: the account is not linked to an active user. `platform.route.not_found`: this deployment has no web origin."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "More than five codes in a minute for this user."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A dependency did not answer in time. Nothing was changed."
+          }
+        },
+        "security": [],
+        "summary": "Get a one-time browser sign-in code for a linked Telegram user",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/v1/sessions/browser/refresh": {
+      "post": {
+        "description": "Replaces the credential of the session in the cookie; the old one stops working at once. `issued_at` stays the time of the sign-in, and `expires_at` never passes 30 days after it.\n\nA 401 does not clear the cookie: when two tabs refresh at the same moment, the second one gets the 401 while the browser already holds the new cookie. Repeat the original request once before you show the sign-in page.",
+        "operationId": "refreshBrowserSession",
+        "parameters": [
+          {
+            "description": "Always `1`. Another origin cannot send it without a CORS preflight, which Edge never answers.",
+            "in": "header",
+            "name": "X-Ratatoskr-Web-Request",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The configured web origin, exactly. The browser sets it.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserSession"
+                }
+              }
+            },
+            "description": "The same session. `Set-Cookie` carries its new credential."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The cookie is absent or authenticates nothing."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request header is missing, or the origin is not the web origin. Nothing was changed."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This deployment has no web origin."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The allowance of this user is spent."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A dependency did not answer in time. Nothing was changed."
+          }
+        },
+        "security": [
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Extend the browser session and replace its cookie",
         "tags": [
           "sessions"
         ]
@@ -7267,6 +7792,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Revoke every one of your sessions",
@@ -7334,6 +7862,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Revoke your sessions on one site",
@@ -7459,6 +7990,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Revoke one of your sessions",
@@ -7526,6 +8060,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "List the owner's sites",
@@ -8316,6 +8853,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Read the active manifest of a site",
@@ -8384,6 +8924,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Withdraw the approval of a site",
@@ -8510,6 +9053,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Approve the active manifest of a site",
@@ -8617,6 +9163,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Request a release build of a site",
@@ -8769,6 +9318,9 @@
         "security": [
           {
             "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
           }
         ],
         "summary": "Approve a sign-in of the owner on one site",

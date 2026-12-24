@@ -242,7 +242,7 @@ impl platform_http::PublicRoutes for EdgeRoutes {
 }
 
 /// Copy the configuration into the API state: the assertion key, the OAuth completion URL, the
-/// per-actor allowance, the gateway, the staging root and ceiling, and the channel-digests client.
+/// web origin, the per-actor allowance, the gateway, the staging root and ceiling, and the channel-digests client.
 fn configure_state(
     state: &mut platform_public_api::ApiState,
     config: &PlatformConfig,
@@ -259,6 +259,11 @@ fn configure_state(
     state
         .oauth_completion_url
         .clone_from(&config.identity.oauth_completion_url);
+    state.web_origin = config
+        .identity
+        .web_origin
+        .as_ref()
+        .map(|origin| origin.origin().ascii_serialization());
     // The constructor's default exists so a test can build a state without a configuration; a
     // deployment states its own allowance, and rule V18 has already refused a zero.
     if let Some(public) = config.public.as_ref() {

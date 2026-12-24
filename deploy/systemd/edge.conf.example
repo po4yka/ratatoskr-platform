@@ -129,6 +129,10 @@ RATATOSKR__IDENTITY__ASSERTION_KEY=CHANGE-ME
 # Where a browser is sent after a provider callback has been relayed. Configured, never taken from
 # the callback: every parameter of that request is attacker-supplied (ADR-0012).
 #RATATOSKR__IDENTITY__OAUTH_COMPLETION_URL=https://ratatoskr.example/oauth/done
+# The origin of the web client, which nginx serves together with this API: scheme, host and port,
+# no path (rule V25, ADR-0018). It turns on the browser sign-in and its cookie. Absent means that
+# /v1/sessions/browser* answers 404 and no cookie authenticates.
+#RATATOSKR__IDENTITY__WEB_ORIGIN=https://ratatoskr.example
 
 # The stale-operation reaper (ADR-0014). The compiled default of one day is what this deployment
 # runs; state it only to move the window.

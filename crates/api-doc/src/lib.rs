@@ -85,6 +85,9 @@ pub enum Security {
     /// A site owner session, presented only in the host-only cookie of its site's origin
     /// (workspace change `add-site-owner-editing-and-live`).
     SiteSession,
+    /// The session of the web client, presented only in the host-only cookie of its origin
+    /// (ADR-0018). A route of [`Security::Session`] takes it as well.
+    BrowserSession,
     /// None: the route is how a caller becomes authenticated, or is reached by a party that has no
     /// credential of ours to present. Spelled rather than omitted, because a route with no
     /// `security` key reads as an oversight and this must read as a decision.
@@ -99,6 +102,7 @@ impl Security {
             Self::Session => Some("sessionBearer"),
             Self::SourceToken => Some("sourceBearer"),
             Self::SiteSession => Some("siteSessionCookie"),
+            Self::BrowserSession => Some("browserSessionCookie"),
             Self::None => None,
         }
     }
@@ -120,7 +124,34 @@ impl Security {
                  `__Host-ratatoskr-site` that the sign-in of one site sets. It authenticates only \
                  on the owner routes of that site; a bearer header is never read as one."
             }
+            Self::BrowserSession => {
+                "A browser session, presented only in the host-only cookie \
+                 `__Host-ratatoskr-session` that the browser sign-in sets. A request with an \
+                 `Authorization` header is judged by that header alone. Every method except `GET` \
+                 and `HEAD` also needs `X-Ratatoskr-Web-Request: 1` and the `Origin` of the web \
+                 client, or it is refused with 403."
+            }
             Self::None => "",
+        }
+    }
+
+    /// Every credential that a route of this kind accepts: one of them is enough.
+    const fn accepted(self) -> &'static [Self] {
+        match self {
+            Self::Session => &[Self::Session, Self::BrowserSession],
+            Self::SourceToken => &[Self::SourceToken],
+            Self::SiteSession => &[Self::SiteSession],
+            Self::BrowserSession => &[Self::BrowserSession],
+            Self::None => &[],
+        }
+    }
+
+    /// The cookie that carries the credential, for a scheme that uses one.
+    const fn cookie(self) -> Option<&'static str> {
+        match self {
+            Self::SiteSession => Some("__Host-ratatoskr-site"),
+            Self::BrowserSession => Some("__Host-ratatoskr-session"),
+            Self::Session | Self::SourceToken | Self::None => None,
         }
     }
 }
@@ -283,13 +314,13 @@ pub fn document(api_version: &str, surfaces: &[ApiSurface]) -> Result<Value, Doc
     }
 
     let mut security_schemes = serde_json::Map::new();
-    for security in routes.iter().map(|route| route.security) {
+    for security in routes.iter().flat_map(|route| route.security.accepted()) {
         if let Some(scheme) = security.scheme() {
-            let object = if security == Security::SiteSession {
+            let object = if let Some(cookie) = security.cookie() {
                 json!({
                     "type": "apiKey",
                     "in": "cookie",
-                    "name": "__Host-ratatoskr-site",
+                    "name": cookie,
                     "description": security.description(),
                 })
             } else {
@@ -384,8 +415,11 @@ fn operation(route: &RouteDoc) -> Value {
         "security".to_owned(),
         route
             .security
-            .scheme()
-            .map_or_else(|| json!([]), |scheme| json!([{ scheme: [] }])),
+            .accepted()
+            .iter()
+            .filter_map(|security| security.scheme())
+            .map(|scheme| json!({ scheme: [] }))
+            .collect(),
     );
 
     if !route.parameters.is_empty() {

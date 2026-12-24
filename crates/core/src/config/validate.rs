@@ -1,4 +1,4 @@
-//! The startup validation rules V1–V23 and the operator-facing failure report.
+//! The startup validation rules V1–V25 and the operator-facing failure report.
 //!
 //! Order at startup is strictly: extract, validate, initialise telemetry, bind listeners. Telemetry
 //! is initialised *after* validation so that an invalid `log_filter` fails as a configuration
@@ -19,6 +19,7 @@ use secrecy::ExposeSecret;
 use crate::role::RuntimeRole;
 
 mod sites;
+mod web_origin;
 
 /// One startup-rule violation.
 ///
@@ -52,7 +53,7 @@ pub const SHUTDOWN_CEILING_SECONDS: u64 = 120;
 /// The key and variable of the public listener address, named by V1 and V2.
 const PUBLIC_BIND: (&str, &str) = ("public.bind", "RATATOSKR__PUBLIC__BIND");
 
-/// Applies V1–V19 and returns every violation found, in rule order.
+/// Applies V1–V25 and returns every violation found, in rule order.
 pub(crate) fn validate(role: RuntimeRole, config: &PlatformConfig) -> Vec<Violation> {
     let mut found = Vec::new();
 
@@ -517,7 +518,7 @@ fn retention_violations(config: &PlatformConfig) -> Vec<Violation> {
     found
 }
 
-/// V14 and V15 — the identity rules.
+/// V14, V15 and V25 — the identity rules.
 ///
 /// Both refuse at startup what would otherwise be discovered at the first request, by a person
 /// trying to sign in, as an authentication failure that names nothing.
@@ -550,6 +551,7 @@ fn identity_violations(config: &PlatformConfig) -> Vec<Violation> {
         });
     }
 
+    found.extend(web_origin::violations(config));
     found
 }
 

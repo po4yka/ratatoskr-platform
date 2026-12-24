@@ -445,6 +445,9 @@ async fn every_documented_path_is_served() {
         ]),
         ..GatewayConfig::default()
     });
+    // The routes of the web client answer only where its origin is configured, and only to it.
+    let origin = "https://app.example.org";
+    state.web_origin = Some(origin.to_owned());
     let app = app(state);
 
     for route in platform_public_api::surface().routes {
@@ -465,6 +468,8 @@ async fn every_documented_path_is_served() {
         let request = Request::builder()
             .method(method)
             .uri(&path)
+            .header("origin", origin)
+            .header("x-ratatoskr-web-request", "1")
             .body(Body::empty())
             .expect("a request");
         let (status, body) = send(&app, request).await;
@@ -492,6 +497,8 @@ async fn every_documented_path_is_served() {
                 StatusCode::BAD_REQUEST,
                 "{method} {path} is public, so an empty request is a CLIENT error: {body}"
             );
+        } else if route.operation_id == "closeBrowserSession" {
+            assert_eq!(status, StatusCode::NO_CONTENT, "a sign-out is idempotent");
         } else {
             assert_eq!(status, StatusCode::UNAUTHORIZED, "{method} {path}: {body}");
             assert_eq!(
