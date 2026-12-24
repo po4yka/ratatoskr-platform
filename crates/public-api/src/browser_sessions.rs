@@ -339,11 +339,10 @@ pub async fn issue_code(
                 FailureKind::NotFound,
             )));
         };
-        if !state.sign_in_code_limit.admit(user_id, now) {
-            return Err(Stopped::Refused(platform_http::reject(
-                FailureKind::RateLimited,
-            )));
-        }
+        state
+            .sign_in_code_limit
+            .check(user_id, now)
+            .map_err(Stopped::Refused)?;
         if assertion::redeem(&mut *transaction, &claims, user_id, now)
             .await?
             .is_none()
@@ -399,8 +398,8 @@ pub async fn open(
         return refusal;
     }
     let now = jiff::Timestamp::now();
-    if !state.sign_in_limit.admit(Uuid::nil(), now) {
-        return platform_http::reject(FailureKind::RateLimited);
+    if let Err(refusal) = state.sign_in_limit.check(Uuid::nil(), now) {
+        return refusal;
     }
     let correlation = correlation_of(context);
     if body.len() > MAX_BODY {
@@ -477,11 +476,10 @@ pub async fn refresh(
                 FailureKind::Unauthenticated,
             )));
         };
-        if !state.actor_limit.admit(rotated.user_id, now) {
-            return Err(Stopped::Refused(platform_http::reject(
-                FailureKind::RateLimited,
-            )));
-        }
+        state
+            .actor_limit
+            .check(rotated.user_id, now)
+            .map_err(Stopped::Refused)?;
         let event = event(
             "session.refresh",
             AuditOutcome::Allowed,

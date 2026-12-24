@@ -172,12 +172,14 @@ async fn both_code_routes_are_rate_limited() {
     }
     let limited = edge.redeem("0000-0000-0000").await;
     assert_eq!(limited.status, StatusCode::TOO_MANY_REQUESTS, "{limited:?}");
+    assert_eq!(limited.headers["retry-after"], "3", "20 a minute");
 
     for _ in 0..5 {
         edge.code().await;
     }
     let limited = edge.ask(&edge.assertion(SUBJECT)).await;
     assert_eq!(limited.status, StatusCode::TOO_MANY_REQUESTS, "{limited:?}");
+    assert_eq!(limited.headers["retry-after"], "12", "5 a minute");
 }
 
 /// Every unsafe method that the cookie authenticates needs the request header and the exact origin,

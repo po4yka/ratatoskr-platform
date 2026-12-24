@@ -45,6 +45,10 @@ const ADMITTED: &str = "admitted";
 /// The other outcome of an admission decision.
 const REFUSED: &str = "refused";
 
+/// A token less than this short of whole counts as whole. The refill adds fractions, and a caller that
+/// waited as long as it was told must not lose to the last bit of a sum.
+const ROUNDING: f64 = 1e-6;
+
 /// One actor's allowance, as a token bucket.
 #[derive(Debug, Clone, Copy)]
 struct Bucket {
@@ -78,40 +82,60 @@ impl ActorLimiter {
         }
     }
 
-    /// Spend one token for `actor`, or report that it has none.
+    /// Spend one token for `actor`, or refuse with `429` and the `Retry-After` of that actor.
+    ///
+    /// # Errors
+    ///
+    /// The refusal response, when the allowance is spent.
+    pub fn check(&self, actor: Uuid, now: jiff::Timestamp) -> Result<(), Response> {
+        match self.wait(actor, now) {
+            None => Ok(()),
+            Some(seconds) => Err(crate::fault::reject_rate(seconds)),
+        }
+    }
+
+    /// Whether `actor` had a token to spend, as [`Self::wait`].
+    #[must_use]
+    pub fn admit(&self, actor: Uuid, now: jiff::Timestamp) -> bool {
+        self.wait(actor, now).is_none()
+    }
+
+    /// Spend one token for `actor`, or answer the whole seconds until it has one again.
     ///
     /// `now` is passed rather than read, so the refill is testable without sleeping.
     ///
     /// Every path that returns counts its own decision, here and not at the call sites: the
-    /// callers already branch on this `bool`, and a third call site cannot forget a counter it
+    /// callers already branch on this answer, and a third call site cannot forget a counter it
     /// never sees. The poisoned-mutex path counts as `admitted`, because that is the decision the
     /// request received.
     #[must_use]
-    pub fn admit(&self, actor: Uuid, now: jiff::Timestamp) -> bool {
-        let outcome = self.decide(actor, now);
+    pub fn wait(&self, actor: Uuid, now: jiff::Timestamp) -> Option<u32> {
+        let wait = self.decide(actor, now);
+        let outcome = if wait.is_none() { ADMITTED } else { REFUSED };
         metrics::counter!(
             platform_telemetry::metrics::PLATFORM_RATE_LIMIT_DECISIONS_TOTAL,
             "outcome" => outcome,
         )
         .increment(1);
-        outcome == ADMITTED
+        wait
     }
 
     /// The decision itself, separated from its counting so every return has exactly one exit.
-    fn decide(&self, actor: Uuid, now: jiff::Timestamp) -> &'static str {
+    fn decide(&self, actor: Uuid, now: jiff::Timestamp) -> Option<u32> {
         let Ok(mut buckets) = self.buckets.lock() else {
             // A poisoned mutex means another thread panicked while holding it. Admitting is the
             // safe side here: the alternative is a limiter that refuses every request for the life
             // of the process because of an unrelated panic.
             tracing::error!("the rate limiter is poisoned; admitting");
-            return ADMITTED;
+            return None;
         };
 
         if !buckets.contains_key(&actor) && buckets.len() >= MAX_TRACKED_ACTORS {
             buckets
                 .retain(|_, bucket| Self::refill(bucket, self.per_minute, now) < self.per_minute);
             if buckets.len() >= MAX_TRACKED_ACTORS {
-                return REFUSED;
+                // Every bucket is full again after a minute.
+                return Some(60);
             }
         }
 
@@ -120,14 +144,25 @@ impl ActorLimiter {
             at: now,
         });
         let tokens = Self::refill(bucket, self.per_minute, now);
-        if tokens < 1.0 {
+        if tokens < 1.0 - ROUNDING {
             bucket.tokens = tokens;
             bucket.at = now;
-            return REFUSED;
+            return Some(self.until_whole(tokens));
         }
-        bucket.tokens = tokens - 1.0;
+        bucket.tokens = (tokens - 1.0).max(0.0);
         bucket.at = now;
-        ADMITTED
+        None
+    }
+
+    /// The whole seconds until a bucket of `tokens` holds one token: between 1 and 60.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped to 1..=60 before the cast"
+    )]
+    fn until_whole(&self, tokens: f64) -> u32 {
+        let seconds = (1.0 - tokens - ROUNDING) * 60.0 / self.per_minute;
+        seconds.ceil().clamp(1.0, 60.0) as u32
     }
 
     /// The bucket's contents at `now`, capped at the burst.
@@ -370,6 +405,27 @@ mod tests {
         // Sixty a minute is one a second.
         assert!(limiter.admit(actor, start + SignedDuration::from_secs(1)));
         assert!(!limiter.admit(actor, start + SignedDuration::from_secs(1)));
+    }
+
+    /// The wait is the shortest one after which the same request passes, for every rate in use.
+    #[test]
+    fn a_refused_actor_passes_after_the_wait_and_not_before() {
+        for per_minute in [1, 5, 7, 10, 20, 120, 1200] {
+            let limiter = ActorLimiter::new(per_minute);
+            let actor = Uuid::now_v7();
+            let start = at(1_700_000_000);
+            for _ in 0..per_minute {
+                assert_eq!(limiter.wait(actor, start), None);
+            }
+            let wait = i64::from(limiter.wait(actor, start).expect("a refusal"));
+            assert_eq!(wait, i64::from(60_u32.div_ceil(per_minute)));
+            if wait > 1 {
+                let early = start + SignedDuration::from_secs(wait - 1);
+                assert_eq!(limiter.wait(actor, early), Some(1), "{per_minute} a minute");
+            }
+            let due = start + SignedDuration::from_secs(wait);
+            assert_eq!(limiter.wait(actor, due), None, "{per_minute} a minute");
+        }
     }
 
     /// L-3. One actor's spending does not touch another's. A shared bucket would let any caller

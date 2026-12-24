@@ -4331,7 +4331,16 @@
                 }
               }
             },
-            "description": "The caller has spent its request allowance."
+            "description": "The caller has spent its request allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -4459,7 +4468,16 @@
                 }
               }
             },
-            "description": "The caller has spent its request allowance."
+            "description": "The caller has spent its request allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -4551,7 +4569,16 @@
                 }
               }
             },
-            "description": "The caller has spent its request allowance."
+            "description": "The caller has spent its request allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -4651,7 +4678,16 @@
                 }
               }
             },
-            "description": "The caller has spent its request allowance."
+            "description": "The caller has spent its request allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -5202,7 +5238,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix."
+            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -5293,7 +5338,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix."
+            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -5404,7 +5458,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix."
+            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -5699,7 +5762,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance."
+            "description": "This caller has spent its request allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -5901,7 +5973,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance."
+            "description": "This caller has spent its request allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -6114,7 +6195,16 @@
                 }
               }
             },
-            "description": "This account has spent its request allowance."
+            "description": "This account has spent its request allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -6290,7 +6380,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix."
+            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -6864,7 +6963,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance."
+            "description": "This caller has spent its request allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -6964,7 +7072,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance."
+            "description": "This caller has spent its request allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "502": {
             "content": {
@@ -7125,7 +7242,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance."
+            "description": "This caller has spent its request allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "502": {
             "content": {
@@ -7276,7 +7402,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance."
+            "description": "This caller has spent its request allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -7358,7 +7493,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix."
+            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -7540,7 +7684,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix."
+            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -7622,7 +7775,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix."
+            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -7724,7 +7886,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix."
+            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -7816,7 +7987,16 @@
                 }
               }
             },
-            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix."
+            "description": "This caller has spent its request allowance. Retryable: the allowance refills continuously, so waiting is the fix.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -7876,7 +8056,16 @@
                 }
               }
             },
-            "description": "The allowance of this user is spent."
+            "description": "The allowance of this user is spent.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -8004,7 +8193,16 @@
                 }
               }
             },
-            "description": "The allowance of this user is spent."
+            "description": "The allowance of this user is spent.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -8111,7 +8309,16 @@
                 }
               }
             },
-            "description": "The allowance of this user is spent."
+            "description": "The allowance of this user is spent.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -8183,7 +8390,16 @@
                 }
               }
             },
-            "description": "The allowance of this user is spent."
+            "description": "The allowance of this user is spent.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -8441,7 +8657,16 @@
                 }
               }
             },
-            "description": "Too many sign-in attempts at this server. Retry later."
+            "description": "Too many sign-in attempts at this server. Retry later.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -8524,7 +8749,16 @@
                 }
               }
             },
-            "description": "More than five codes in a minute for this user."
+            "description": "More than five codes in a minute for this user.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -8617,7 +8851,16 @@
                 }
               }
             },
-            "description": "The allowance of this user is spent."
+            "description": "The allowance of this user is spent.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -8797,7 +9040,16 @@
                 }
               }
             },
-            "description": "Too many sign-in attempts at this server. Retry later."
+            "description": "Too many sign-in attempts at this server. Retry later.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -8880,7 +9132,16 @@
                 }
               }
             },
-            "description": "Too many challenges at this server. Retry later."
+            "description": "Too many challenges at this server. Retry later.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "504": {
             "content": {

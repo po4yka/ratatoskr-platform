@@ -14,7 +14,7 @@ use std::sync::Arc;
 use axum::body::HttpBody as _;
 use axum::extract::{ConnectInfo, Extension, FromRequestParts as _, Request, State};
 use axum::response::Response;
-use http::{HeaderValue, Method};
+use http::Method;
 use platform_core::FailureKind;
 use platform_http::{ActorLimiter, RequestContext};
 use platform_identity::SessionKind;
@@ -711,12 +711,9 @@ pub(crate) fn public_limit(
     {
         return None;
     }
-    let mut refused = platform_http::reject(FailureKind::RateLimited);
-    refused.headers_mut().insert(
-        http::header::RETRY_AFTER,
-        HeaderValue::from(state.site_limits.retry_after_seconds),
-    );
-    Some(refused)
+    Some(platform_http::reject_rate(
+        state.site_limits.retry_after_seconds,
+    ))
 }
 
 /// `GET` and `HEAD /v1/sites/{site}/content/*`: the `public` class.

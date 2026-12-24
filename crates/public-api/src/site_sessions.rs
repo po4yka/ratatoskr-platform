@@ -346,9 +346,7 @@ pub(crate) async fn site_owner(
     let Some(found) = found.filter(|found| found.kind == SessionKind::SiteOwner) else {
         return Ok(None);
     };
-    if !state.actor_limit.admit(found.user_id, now) {
-        return Err(platform_http::reject(FailureKind::RateLimited));
-    }
+    state.actor_limit.check(found.user_id, now)?;
     if !matches!(parts.method, Method::GET | Method::HEAD | Method::OPTIONS) {
         let hostname = approved_hostname(state, site)
             .await

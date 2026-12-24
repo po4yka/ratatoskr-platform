@@ -124,15 +124,15 @@ pub async fn receive(
         return platform_http::reject(FailureKind::Unauthenticated);
     }
 
-    if !state
+    if let Err(refusal) = state
         .actor_limit
-        .admit(source.source_id, jiff::Timestamp::now())
+        .check(source.source_id, jiff::Timestamp::now())
     {
         // Charged to the source, not to its owner: two sources of one user are two independent
         // senders, and a provider that starts retrying in a loop must not silence the other one.
         // No audit row — a rate-limited request is a volume fact, and
         // `http_server_request_duration_seconds{status="429"}` is where a volume fact belongs.
-        return platform_http::reject(FailureKind::RateLimited);
+        return refusal;
     }
 
     let (key, signal) = match parse(&headers, &body) {

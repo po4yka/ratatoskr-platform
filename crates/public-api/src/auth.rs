@@ -97,12 +97,9 @@ impl FromRequestParts<Arc<ApiState>> for Principal {
         //
         // Here rather than in each handler: this extractor runs on every authenticated route, so one
         // check covers the surface and the next route added is covered by construction.
-        if !state
+        state
             .actor_limit
-            .admit(session.user_id, jiff::Timestamp::now())
-        {
-            return Err(platform_http::reject(FailureKind::RateLimited));
-        }
+            .check(session.user_id, jiff::Timestamp::now())?;
 
         // Liveness, best-effort and throttled to one write per interval per session (ADR-0016).
         // It runs AFTER admission because it exists to make admitted traffic visible; a failure

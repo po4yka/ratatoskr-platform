@@ -164,7 +164,7 @@ pub(crate) async fn observe(
                 // The completion event, at the level the taxonomy chose, with the full source chain.
                 error.log();
                 // The envelope replaces the body and the headers of the refusal, except the time a
-                // client waits before it tries again (`429` of the `public` class, ADR-0017).
+                // client waits before it tries again (`Retry-After` of a `429`).
                 let retry_after = response.headers().get(http::header::RETRY_AFTER).cloned();
                 let mut rendered = fault::render(&error, &context);
                 if let Some(value) = retry_after {

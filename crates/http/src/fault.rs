@@ -111,6 +111,17 @@ pub fn reject(kind: FailureKind) -> Response {
     response
 }
 
+/// Refuse with [`FailureKind::RateLimited`], and tell the caller after how many `seconds` the same
+/// request passes. [`observe`](crate::observe) keeps the header when it renders the envelope.
+#[must_use]
+pub fn reject_rate(seconds: u32) -> Response {
+    let mut response = reject(FailureKind::RateLimited);
+    response
+        .headers_mut()
+        .insert(http::header::RETRY_AFTER, http::HeaderValue::from(seconds));
+    response
+}
+
 /// Preserve a response only after the caller has validated its body as an `ErrorEnvelope`.
 ///
 /// This is intentionally not a general "skip fault rendering" switch: callers can retain a
