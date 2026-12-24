@@ -243,7 +243,7 @@ async fn a_silent_operation_with_a_result_partially_succeeds() {
         .expect("a valid snapshot");
     assert_eq!(snapshot.status, OperationStatus::PartiallySucceeded);
     assert_eq!(snapshot.results, [result]);
-    assert!(snapshot.errors.is_empty());
+    assert_eq!(snapshot.errors, []);
     assert_eq!(snapshot.warnings.len(), 1);
     assert_eq!(
         snapshot.warnings[0].code.to_string(),
