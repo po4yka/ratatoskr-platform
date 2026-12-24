@@ -102,10 +102,14 @@ that the kind does not list, and then records no operation.
 - `succeeded`, `cancelled` and a reported `partially_succeeded` raise none. Neither does a failure that Edge finds
   while it answers the request, such as an archive or a vault write that the service refuses: the caller has the
   answer. The service that does the work raises no `operation_failed` for an operation of Platform.
+- A capture that a session of the Telegram bot sent raises none, because the bot shows its end in the message of
+  that capture. `operations.operations.followed_by_bot` records this when the operation is accepted. The bot's
+  session is the kind `telegram_mini_app`. A Mini App with the same kind of session would need its own mark.
+- Work that a schedule started, and work of every other client, raises one.
 - Whether and where the text is shown is up to `ratatoskr-telegram`: `docs/specs/telegram-notification-integration.md`
   of `ratatoskr-workspace`.
 
-Tests: `crates/operations/tests/failure_notification.rs`.
+Tests: `crates/operations/tests/failure_notification.rs`, `crates/public-api/tests/capture.rs`.
 
 ## Concurrent writers
 

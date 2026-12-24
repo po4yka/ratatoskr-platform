@@ -9,6 +9,7 @@
 
 use jiff::Timestamp;
 use platform_eventing::{EventingError, MessageClass, Outbox, PLATFORM_PRODUCER, Subject};
+use platform_persistence::PersistenceError;
 use ratatoskr_event_envelope::{
     EnvelopeSchemaVersion, EventEnvelope, EventPayload as _, ProducerName,
 };
@@ -39,7 +40,27 @@ fn work(kind: &str) -> &'static str {
     }
 }
 
+/// Record that the Telegram bot shows how the operation ends, so that Platform does not say it again.
+///
+/// Call it in the transaction that accepts the operation.
+///
+/// # Errors
+///
+/// [`OperationError::Persistence`] if the row cannot be written.
+pub async fn follow_by_bot(
+    executor: impl sqlx::PgExecutor<'_>,
+    operation_id: Uuid,
+) -> Result<(), OperationError> {
+    sqlx::query("update operations.operations set followed_by_bot = true where operation_id = $1")
+        .bind(operation_id)
+        .execute(executor)
+        .await
+        .map_err(PersistenceError::Query)?;
+    Ok(())
+}
+
 /// Enqueue the notification that `operation` failed, or that it ended with an incomplete result.
+/// It enqueues nothing for an operation that the bot follows.
 ///
 /// `operation` is the operation after its last transition, and `message` is the text that its error
 /// or warning shows to the user.
@@ -47,7 +68,7 @@ fn work(kind: &str) -> &'static str {
 /// # Errors
 ///
 /// [`OperationError::ContractViolation`] if the notification cannot be built,
-/// [`OperationError::Persistence`] if the outbox row cannot be written.
+/// [`OperationError::Persistence`] if the operation cannot be read or the outbox row not written.
 pub(crate) async fn operation_ended_badly(
     transaction: &mut sqlx::PgTransaction<'_>,
     operation: &Operation,
@@ -56,6 +77,16 @@ pub(crate) async fn operation_ended_badly(
 ) -> Result<(), OperationError> {
     fn violation<E: std::fmt::Display>(error: E) -> OperationError {
         OperationError::ContractViolation(error.to_string())
+    }
+    let followed: bool = sqlx::query_scalar(
+        "select followed_by_bot from operations.operations where operation_id = $1",
+    )
+    .bind(operation.operation_id)
+    .fetch_one(&mut **transaction)
+    .await
+    .map_err(PersistenceError::Query)?;
+    if followed {
+        return Ok(());
     }
     let end = if operation.status == ratatoskr_operation_contracts::OperationStatus::Failed {
         "failed"

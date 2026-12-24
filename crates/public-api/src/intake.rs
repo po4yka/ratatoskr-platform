@@ -13,6 +13,7 @@ use axum::response::Response;
 use platform_core::FailureKind;
 use platform_eventing::{Outbox, Subject};
 use platform_idempotency::{Digest, Outcome};
+use platform_identity::SessionKind;
 use platform_identity::audit::{self, AuditEvent, AuditOutcome};
 use uuid::Uuid;
 
@@ -167,6 +168,14 @@ where
         }
     };
 
+    mark_bot_capture(
+        &mut transaction,
+        &principal,
+        intake.kind,
+        operation.operation_id,
+    )
+    .await?;
+
     let prepared = prepare(&operation, now)?;
 
     if let Some(prepared) = prepared
@@ -223,6 +232,27 @@ where
     }
 
     Ok(Minted::Fresh(operation.operation_id))
+}
+
+/// Mark a capture that the Telegram bot sent, because the bot shows how it ends (`follow_by_bot`).
+///
+/// The bot is the only client with this kind of session, and a capture is the only work that it
+/// follows to the end in the chat.
+async fn mark_bot_capture(
+    transaction: &mut sqlx::PgTransaction<'_>,
+    principal: &Principal,
+    kind: &str,
+    operation_id: Uuid,
+) -> Result<(), FailureKind> {
+    if principal.kind != SessionKind::TelegramMiniApp || kind != crate::captures::OPERATION_KIND {
+        return Ok(());
+    }
+    platform_operations::follow_by_bot(&mut **transaction, operation_id)
+        .await
+        .map_err(|error| {
+            tracing::error!(%error, "the operation could not be marked");
+            FailureKind::RequestTimeout
+        })
 }
 
 /// Write the row of a site edit in the transaction of its operation.
