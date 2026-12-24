@@ -542,11 +542,11 @@ fn the_extractor_identity_has_no_broad_grants() {
         .iter()
         .find(|identity| identity.name == "EXTRACTOR")
         .expect("the extractor identity exists");
-    // The three subjects it publishes, the three of its capture durable and the two of its
-    // await durable, and nothing else.
+    // The three subjects it publishes, the three of its capture durable, the three of its
+    // cancellation durable and the two of its await durable, and nothing else.
     assert_eq!(
         extractor.publish_allow.len(),
-        8,
+        11,
         "{:?}",
         extractor.publish_allow
     );
@@ -581,6 +581,9 @@ fn every_fixed_consumer_has_exactly_one_owner_identity() {
         ("KNOWLEDGE", EVT, "ratatoskr_knowledge_repository_requests"),
         ("KNOWLEDGE", EVT, "ratatoskr_knowledge_notes_files"),
         ("KNOWLEDGE", EVT, "ratatoskr_knowledge_notes_vaults"),
+        ("GITHUB", CMD, "ratatoskr_github_sync_requests"),
+        ("EXTRACTOR", CMD, "ratatoskr_extractor_operation_cancels"),
+        ("KNOWLEDGE", CMD, "ratatoskr_knowledge_operation_cancels"),
         ("GITHUB", EVT, "ratatoskr_github_analysis_completed"),
         ("GITHUB", EVT, "ratatoskr_github_analysis_failed"),
         ("GITHUB", EVT, "ratatoskr_github_policy_acknowledged"),
@@ -652,9 +655,9 @@ fn every_fixed_consumer_has_exactly_one_owner_identity() {
     }
     assert_eq!(
         platform_eventing::DOMAIN_CONSUMERS.len(),
-        30,
-        "S04 has nine command durables (seven, the notes write durable of OBS-024 and the sites \
-         build durable of SITE-025) and twenty-one event durables (eleven, the five \
+        33,
+        "S04 has twelve command durables (seven, the notes write durable of OBS-024, the sites \
+         build durable of SITE-025, the GitHub sync durable and the two cancellation durables) and twenty-one event durables (eleven, the five \
          deletion-acknowledgement durables of R5-11, the two note durables of OBS-023 and the \
          three sites event durables of SITE-025)"
     );

@@ -121,8 +121,9 @@ fn sites_durables_are_provisioned() {
     }
     assert_eq!(
         DOMAIN_CONSUMERS.len(),
-        30,
-        "26 rows after OBS-024, plus the four sites durables"
+        33,
+        "26 rows after OBS-024, plus the four sites durables, the GitHub sync durable and the two \
+         cancellation durables"
     );
 }
 

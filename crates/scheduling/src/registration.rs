@@ -7,7 +7,7 @@ use jiff::Timestamp;
 use jiff_cron::Schedule;
 use jiff02::tz::TimeZone;
 use platform_eventing::inbox::Outcome;
-use platform_eventing::{Handler, Incoming, MessageClass, Subject};
+use platform_eventing::{Handler, Incoming};
 use platform_identity::{AuditEvent, AuditOutcome};
 use platform_persistence::PersistenceError;
 use ratatoskr_event_envelope::CommandEnvelope;
@@ -16,6 +16,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::SchedulingError;
+use crate::command::Template;
 
 /// The command type domains use to register recurring work.
 pub const REGISTRATION_COMMAND_TYPE: &str = "platform.schedule.registration_requested.v1";
@@ -80,8 +81,7 @@ impl RegistrationHandler {
             || !is_label(&input.name)
             || !is_operation_kind(&input.operation_kind)
             || next_after(&input.cron_expression, now).is_none()
-            || Subject::new(MessageClass::Command, &input.command_type).is_err()
-            || !input.payload.is_object()
+            || Template::read(&input.command_type, &input.payload).is_none()
         {
             audit(transaction, None, None, AuditOutcome::Denied, message, now).await?;
             return Ok(ScheduleRegistration::Rejected);

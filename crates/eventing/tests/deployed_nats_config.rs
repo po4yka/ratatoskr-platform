@@ -38,7 +38,7 @@ const EVT: &str = "ratatoskr_events";
 
 /// Every durable, the identity that owns it and the stream it lives on. EDGE owns the three that
 /// Platform consumes itself, listed separately because no other identity may even describe them.
-const OWNERS: [(&str, &str, &str); 36] = [
+const OWNERS: [(&str, &str, &str); 39] = [
     ("TELEGRAM", EVT, "ratatoskr_telegram_notifications"),
     ("X", CMD, "ratatoskr_x_browser_capture"),
     ("X", EVT, "ratatoskr_x_extractor_reports"),
@@ -54,6 +54,9 @@ const OWNERS: [(&str, &str, &str); 36] = [
     ("KNOWLEDGE", EVT, "ratatoskr_knowledge_repository_requests"),
     ("KNOWLEDGE", EVT, "ratatoskr_knowledge_notes_files"),
     ("KNOWLEDGE", EVT, "ratatoskr_knowledge_notes_vaults"),
+    ("GITHUB", CMD, "ratatoskr_github_sync_requests"),
+    ("EXTRACTOR", CMD, "ratatoskr_extractor_operation_cancels"),
+    ("KNOWLEDGE", CMD, "ratatoskr_knowledge_operation_cancels"),
     ("GITHUB", EVT, "ratatoskr_github_analysis_completed"),
     ("GITHUB", EVT, "ratatoskr_github_analysis_failed"),
     ("GITHUB", EVT, "ratatoskr_github_policy_acknowledged"),
@@ -112,6 +115,10 @@ fn source_of(durable: &str) -> (&'static str, &'static str) {
         "ratatoskr_browser_worker" => ("EDGE", "cmd.content.render.requested.v1"),
         "ratatoskr_knowledge_channel_recap" => {
             ("EDGE", "cmd.knowledge.channel_digest_recap.requested.v1")
+        }
+        "ratatoskr_github_sync_requests" => ("EDGE", "cmd.github.sync.requested.v1"),
+        "ratatoskr_extractor_operation_cancels" | "ratatoskr_knowledge_operation_cancels" => {
+            ("EDGE", "cmd.platform.operation.cancel_requested.v1")
         }
         "ratatoskr_vault_backup_policy" => ("EDGE", "cmd.vault.backup_policy.apply_requested.v1"),
         "ratatoskr_notes_write_requests" => ("EDGE", "cmd.notes.file.write_requested.v1"),

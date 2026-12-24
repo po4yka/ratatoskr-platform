@@ -17,6 +17,20 @@ command to send and the commands that they receive.
 - `enabled` false stops the schedule. The scheduler publishes nothing more for it, an occurrence that was already
   due included.
 
+## Command types
+
+The scheduler publishes only commands that it has a contract for. The table `operations.schedules` refuses any other
+type too, also for a row that an operator writes by hand.
+
+| Command type | Payload template | Payload of an occurrence | Aggregate |
+|---|---|---|---|
+| `channel_digest.schedule.occurrence_requested.v1` | any object, not read | the schedule, the occurrence, the due time and the previous grid point (`previous_due_at`), which is never more than seven days before the due time | `schedule-occurrence:<id>` |
+| `github.sync.requested.v1` | `{"mode": "incremental"}` or `{"mode": "full"}`, and no other field | the template | `operation:<id>` |
+
+- The operation kind of a GitHub schedule is `github.sync`. Only `ratatoskr-github` may report for it.
+- A row whose payload is not the payload of its type publishes nothing: the scheduler counts a failure and tries again
+  at the next pass.
+
 ## Rejections
 
 A rejected command changes no schedule. It is recorded as rejected, audited as denied and not retried. Platform
@@ -25,7 +39,8 @@ rejects a registration when:
 - the producer is not in `scheduling.allowed_registrars`, or differs from the service name in the payload. The
   shipped configuration allows `ratatoskr-github` and `ratatoskr-channel-digests`;
 - the cron expression cannot be evaluated or never occurs;
-- the command type or the operation kind breaks its grammar, or the payload is not an object;
+- the operation kind breaks its grammar;
+- the command type is not in the table below, or the payload is not the payload of that type;
 - the owner does not exist in `identity.users` or is not active. The check runs inside the registration
   transaction, and the log class is `schedule_owner_unknown`.
 
@@ -37,11 +52,8 @@ The audit trail records every allowed and denied decision, and never the command
   once, also across an edit.
 - When an edit arrives after a due time passed and before that occurrence was published, the old occurrence is
   still published once with its id. The new cron expression governs only the later ones.
-- The command type `channel_digest.schedule.occurrence_requested.v1` is published as a contract
-  `CommandEnvelope`. Its command id is the occurrence id, and its payload names the schedule, the occurrence, the
-  due time and the previous grid point (`previous_due_at`), which is never more than seven days before the due
-  time.
-- Every other command type uses the older Platform envelope.
+- Every occurrence is published as a contract `CommandEnvelope`. Its command id is the occurrence id, its
+  correlation is `operation:<id>` of the operation that the occurrence created, and its tenant is `user:<owner>`.
 
 ## Status
 

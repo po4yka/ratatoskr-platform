@@ -63,6 +63,9 @@ or a filter here stops matching them.
 | `ratatoskr_channel_digest_schedule_occurrences` | `ratatoskr_commands` | `cmd.channel_digest.schedule.occurrence_requested.v1` | 30 s | -1 | `CHANNEL_DIGESTS` |
 | `ratatoskr_vault_backup_policy` | `ratatoskr_commands` | `cmd.vault.backup_policy.apply_requested.v1` | 30 s | -1 | `VAULT` |
 | `ratatoskr_notes_write_requests` | `ratatoskr_commands` | `cmd.notes.file.write_requested.v1` | 30 s | -1 | `NOTES` |
+| `ratatoskr_github_sync_requests` | `ratatoskr_commands` | `cmd.github.sync.requested.v1` | 300 s | -1 | `GITHUB` |
+| `ratatoskr_extractor_operation_cancels` | `ratatoskr_commands` | `cmd.platform.operation.cancel_requested.v1` | 30 s | -1 | `EXTRACTOR` |
+| `ratatoskr_knowledge_operation_cancels` | `ratatoskr_commands` | `cmd.platform.operation.cancel_requested.v1` | 30 s | -1 | `KNOWLEDGE` |
 | `ratatoskr_knowledge_documents` | `ratatoskr_events` | `evt.content.document.extracted.v1` | 120 s | -1 | `KNOWLEDGE` |
 | `ratatoskr_knowledge_social_sources` | `ratatoskr_events` | `evt.social.source.>` | 120 s | -1 | `KNOWLEDGE` |
 | `ratatoskr_knowledge_ai_archive` | `ratatoskr_events` | `evt.ai_archive.>` | 120 s | -1 | `KNOWLEDGE` |

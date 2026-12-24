@@ -373,10 +373,7 @@ Examples:
 
 ```text
 github.sync.requested.v1
-x.bookmarks.snapshot_requested.v1
-vault.sync.requested.v1
-knowledge.reconcile.requested.v1
-archive.backup_freshness_check.requested.v1
+channel_digest.schedule.occurrence_requested.v1
 ```
 
 Scheduler does not import domain repositories or decide domain behavior. Retry and catch-up policy are explicit per schedule.

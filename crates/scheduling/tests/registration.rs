@@ -52,7 +52,7 @@ fn registration(cron: &str, producer: &str) -> Incoming {
             "cron_expression": cron,
             "command_type": "github.sync.requested.v1",
             "operation_kind": "github.sync",
-            "payload": { "account": "po4yka" },
+            "payload": { "mode": "incremental" },
             "enabled": true
         }),
     )
@@ -118,6 +118,49 @@ async fn malformed_registration_fields_are_rejected_before_persistence() {
             .expect("the count must run"),
         0
     );
+    database.cleanup().await.expect("cleanup");
+}
+
+/// The scheduler publishes contract commands only, so a type that it has no contract for, or a
+/// payload outside the contract, is refused here and not at each due time.
+#[tokio::test]
+async fn a_command_without_a_contract_is_rejected() {
+    let database = TestDatabase::create().await.expect("a test database");
+    let now = Timestamp::from_second(1_700_000_000).expect("a timestamp");
+    let owner = create_user(database.pool(), now).await.expect("an owner");
+    let handler = RegistrationHandler::new(vec!["ratatoskr-github".to_owned()]);
+    let command = |command_type: &str, payload: serde_json::Value| {
+        let mut message = registration("0 3 * * *", "ratatoskr-github");
+        message.payload["payload"]["owner_user_id"] = serde_json::json!(owner.user_id);
+        message.payload["payload"]["command_type"] = serde_json::json!(command_type);
+        message.payload["payload"]["payload"] = payload;
+        message
+    };
+    let github = "github.sync.requested.v1";
+    for refused in [
+        command("github.star.requested.v1", serde_json::json!({})),
+        command(github, serde_json::json!({})),
+        command(github, serde_json::json!({"mode": "partial"})),
+        command(
+            github,
+            serde_json::json!({"mode": "full", "account": "octocat"}),
+        ),
+    ] {
+        let outcome = handler
+            .register(database.pool(), &refused, now)
+            .await
+            .expect("a refusal is an outcome");
+        assert_eq!(outcome, ScheduleRegistration::Rejected, "{refused:?}");
+    }
+    let (stored, denied): (i64, i64) = sqlx::query_as(
+        "select (select count(*) from operations.schedules),
+                (select count(*) from identity.audit_events
+                  where action = 'schedule.registration' and outcome = 'denied')",
+    )
+    .fetch_one(database.pool())
+    .await
+    .expect("the counts must run");
+    assert_eq!((stored, denied), (0, 4));
     database.cleanup().await.expect("cleanup");
 }
 
@@ -187,7 +230,7 @@ async fn update_and_disable_keep_the_schedule_identity() {
 
     message.message_id = Uuid::now_v7();
     message.payload["payload"]["cron_expression"] = serde_json::json!("0 * * * *");
-    message.payload["payload"]["payload"] = serde_json::json!({"account": "updated"});
+    message.payload["payload"]["payload"] = serde_json::json!({"mode": "full"});
     message.payload["payload"]["enabled"] = serde_json::json!(false);
     assert_eq!(
         handler
@@ -204,10 +247,7 @@ async fn update_and_disable_keep_the_schedule_identity() {
     .expect("updated schedule");
     assert_eq!(row.get::<Uuid, _>("schedule_id"), schedule_id);
     assert_eq!(row.get::<String, _>("cron_expression"), "0 * * * *");
-    assert_eq!(
-        row.get::<serde_json::Value, _>("payload")["account"],
-        "updated"
-    );
+    assert_eq!(row.get::<serde_json::Value, _>("payload")["mode"], "full");
     assert!(!row.get::<bool, _>("enabled"));
     let report = run_once(
         database.pool(),

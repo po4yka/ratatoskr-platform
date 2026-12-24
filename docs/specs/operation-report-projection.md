@@ -40,6 +40,7 @@ and the ingress subject with the stored operation.
 | `channel_digest.subscription.set`, `channel_digest.run`, `channel_digest.schedule.occurrence` | `ratatoskr-channel-digests` |
 | `notes.connection.connect`, `notes.file.write`, `notes.connection.write_mode` | `ratatoskr-notes` |
 | `sites.release.build` | `ratatoskr-sites` |
+| `github.sync` | `ratatoskr-github` |
 | `ai_archive.import` | the producer of the bound provider |
 
 - This is one table in `platform_operations`. A kind that is not in it allows no producer.

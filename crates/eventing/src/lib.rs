@@ -20,7 +20,6 @@
 
 use platform_persistence::PersistenceError;
 
-pub mod command;
 pub mod consumer;
 pub mod content_capture;
 pub mod inbox;
@@ -31,7 +30,6 @@ pub mod pump;
 pub mod stream;
 pub mod stream_erasure;
 
-pub use crate::command::Command;
 pub use crate::consumer::{ConsumerReport, Handler, Incoming, deliver};
 pub use crate::content_capture::{
     CaptureSource, ContentCaptureCommand, ContentCaptureError, PLATFORM_PRODUCER, is_capture_url,

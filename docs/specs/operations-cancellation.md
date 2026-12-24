@@ -18,10 +18,15 @@ the service that does the work. It never claims an outcome that the service did 
 
 ## The command
 
-- The first request queues one `cmd.platform.operation.cancel_requested.v1`. It names the operation, the owner
-  as tenant, and the correlation id of the original acceptance. Its idempotency key is the operation id.
+- The first request queues one `cmd.platform.operation.cancel_requested.v1`, a contract `CommandEnvelope` with the
+  payload `PlatformOperationCancelRequested`, which names the operation.
+- The aggregate and the correlation of the envelope are `operation:<id>`, and the tenant is `user:<owner>`. The
+  outbox row has the id of the command.
+- Edge provisions one durable for each service that can stop work: `ratatoskr_extractor_operation_cancels` and
+  `ratatoskr_knowledge_operation_cancels`. Each durable gets every cancellation, so a service acknowledges and
+  ignores a command for an operation that it does not run.
 - The recorded request, the audit record (`platform.operation.cancel_requested`) and the outbox row commit
-  together. A rollback leaves none of them.
+  together. A rollback leaves none of them. The audit record keeps the correlation id of the original acceptance.
 - A service that runs the operation stops on its own terms and reports the result as usual.
 
 ## Races
