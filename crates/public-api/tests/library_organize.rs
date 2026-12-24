@@ -344,10 +344,13 @@ async fn a_list_is_a_minimized_page_of_the_caller() {
         item
     };
     let page = |items: Value| (200, json!({"items": items, "has_more": true}));
+    let (_, mut collection_page) = page(json!([stored(item.clone()), stored(source.clone())]));
+    collection_page["name"] = json!("Later");
+    collection_page["item_count"] = json!(12);
     let harness = Harness::start(vec![
         page(json!([tag])),
         page(json!([collection, unchanged])),
-        page(json!([stored(item.clone()), stored(source.clone())])),
+        (200, collection_page),
     ])
     .await;
 
@@ -372,11 +375,13 @@ async fn a_list_is_a_minimized_page_of_the_caller() {
             .await;
         assert_eq!(status, StatusCode::OK, "{path}: {body}");
         assert_eq!(headers["cache-control"], "no-store");
-        assert_eq!(
-            body,
-            json!({"items": items, "limit": 2, "offset": 4, "has_more": true}),
-            "{path}"
-        );
+        let mut expected = json!({"items": items, "limit": 2, "offset": 4, "has_more": true});
+        // The page of one collection names it, so a client that opens a link needs no second call.
+        if path.starts_with("collections/") {
+            expected["name"] = json!("Later");
+            expected["item_count"] = json!(12);
+        }
+        assert_eq!(body, expected, "{path}");
         assert_eq!(
             harness.calls(),
             [json!(format!(

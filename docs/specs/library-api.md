@@ -91,7 +91,7 @@ Every route needs a session, and every answer has `Cache-Control: no-store`.
 | `PUT`, `DELETE /v1/library/items/{analysis_id}/tags/{tag_id}` | gives the tag to an analysis, or takes it | `204` |
 | `GET /v1/library/collections` | the collections, the last changed first, with `item_count` and `updated_at` | `200` |
 | `POST /v1/library/collections` | a new collection from `{name}` | `201` `{collection_id, name}` |
-| `GET /v1/library/collections/{collection_id}` | the items by position | `200` |
+| `GET /v1/library/collections/{collection_id}` | the `name` and the `item_count` of the collection, and its items by position | `200` |
 | `PATCH /v1/library/collections/{collection_id}` | the new `{name}` of the collection | `204` |
 | `DELETE /v1/library/collections/{collection_id}` | deletes the collection and its list of items | `204` |
 | `PUT`, `DELETE /v1/library/collections/{collection_id}/items/{analysis_id}` | places an analysis in the collection, or takes it out | `204` |

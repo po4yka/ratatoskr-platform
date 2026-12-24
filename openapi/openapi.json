@@ -1375,6 +1375,12 @@
             "description": "Whether at least one later item exists.",
             "type": "boolean"
           },
+          "item_count": {
+            "description": "The number of all items of the collection.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "items": {
             "description": "The items of this page.",
             "items": {
@@ -1388,6 +1394,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "name": {
+            "description": "The name of the collection as the user wrote it.",
+            "type": "string"
+          },
           "offset": {
             "description": "Applied zero-based offset.",
             "format": "uint64",
@@ -1396,6 +1406,8 @@
           }
         },
         "required": [
+          "name",
+          "item_count",
           "items",
           "limit",
           "offset",
@@ -7016,7 +7028,7 @@
         ]
       },
       "get": {
-        "description": "Returns a bounded page of the collection, by position. An item with a null `analysis_id` names a source without an analysis.",
+        "description": "Returns the name of the collection, the number of all its items and a bounded page of them, by position. An item with a null `analysis_id` names a source without an analysis.",
         "operationId": "readLibraryCollection",
         "parameters": [
           {

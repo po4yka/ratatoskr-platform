@@ -439,7 +439,7 @@ pub(crate) const READ_COLLECTION_DOC: RouteDoc = RouteDoc {
     path: "/v1/library/collections/{collection_id}",
     operation_id: "readLibraryCollection",
     summary: "List the items of a collection",
-    description: "Returns a bounded page of the collection, by position. An item with a null `analysis_id` names a source without an analysis.",
+    description: "Returns the name of the collection, the number of all its items and a bounded page of them, by position. An item with a null `analysis_id` names a source without an analysis.",
     tag: "library",
     security: Security::Session,
     parameters: &[COLLECTION_ID, LIMIT, OFFSET],
