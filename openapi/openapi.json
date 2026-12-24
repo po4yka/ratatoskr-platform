@@ -86,6 +86,24 @@
         ],
         "type": "object"
       },
+      "AddPasskey": {
+        "additionalProperties": false,
+        "description": "What the web client sends to `POST /v1/passkeys`.",
+        "properties": {
+          "credential": {
+            "description": "The result of `navigator.credentials.create()`, as its `toJSON()` gives it."
+          },
+          "name": {
+            "description": "The owner's name for the passkey: 1 to 120 characters, no control character.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "credential"
+        ],
+        "type": "object"
+      },
       "AiArchiveCompleteness": {
         "description": "Whether one import obtained the whole export, stated per `docs/ARCHITECTURE.md` S8.3.\n\n**Closed on purpose**: indexing depth, retention and re-import scheduling hang off this\nstate, so an unrecognized value must stop processing rather than be read as \"whole enough\".\nCompleteness is evidence-based: a parser may not mark an import `complete` merely because it\nparsed every file it knows about.",
         "oneOf": [
@@ -1585,6 +1603,25 @@
         ],
         "type": "object"
       },
+      "OpenPasskeySession": {
+        "additionalProperties": false,
+        "description": "What the browser sends to `POST /v1/sessions/passkey`.",
+        "properties": {
+          "challenge_id": {
+            "description": "The challenge that the authenticator answered.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "credential": {
+            "description": "The result of `navigator.credentials.get()`, as its `toJSON()` gives it."
+          }
+        },
+        "required": [
+          "challenge_id",
+          "credential"
+        ],
+        "type": "object"
+      },
       "OperationId": {
         "description": "Identity of one long-running operation, stable for its whole lifecycle. Bare canonical lowercase hyphenated UUID; not namespaced.",
         "examples": [
@@ -2093,6 +2130,93 @@
         "required": [
           "code",
           "expires_at"
+        ],
+        "type": "object"
+      },
+      "PasskeyChallenge": {
+        "description": "The answer of `POST /v1/sessions/passkey/challenges`.",
+        "properties": {
+          "challenge_id": {
+            "description": "Send it back with the answer of the authenticator.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "When the challenge expires: five minutes after issue.",
+            "type": "string"
+          },
+          "public_key": {
+            "description": "The argument of `PublicKeyCredential.parseRequestOptionsFromJSON`."
+          }
+        },
+        "required": [
+          "challenge_id",
+          "public_key",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "PasskeyList": {
+        "description": "Every passkey of the caller, oldest first. A user has at most ten, so there are no pages.",
+        "properties": {
+          "passkeys": {
+            "description": "The passkeys.",
+            "items": {
+              "$ref": "#/components/schemas/PasskeySummary"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "passkeys"
+        ],
+        "type": "object"
+      },
+      "PasskeyRegistrationStarted": {
+        "description": "The answer of `POST /v1/passkeys/registrations`.",
+        "properties": {
+          "expires_at": {
+            "description": "When the challenge in the options expires: five minutes after issue.",
+            "type": "string"
+          },
+          "public_key": {
+            "description": "The argument of `PublicKeyCredential.parseCreationOptionsFromJSON`."
+          }
+        },
+        "required": [
+          "public_key",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "PasskeySummary": {
+        "description": "One passkey of the caller.",
+        "properties": {
+          "created_at": {
+            "description": "When it was added.",
+            "type": "string"
+          },
+          "last_used_at": {
+            "description": "When it last signed the owner in; `null` when it never did.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The owner's name for it.",
+            "type": "string"
+          },
+          "passkey_id": {
+            "description": "The passkey, for its removal.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "passkey_id",
+          "name",
+          "created_at"
         ],
         "type": "object"
       },
@@ -7579,6 +7703,383 @@
         ]
       }
     },
+    "/v1/passkeys": {
+      "get": {
+        "description": "Every passkey of the caller, oldest first. There are at most ten, so there are no pages.",
+        "operationId": "listPasskeys",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyList"
+                }
+              }
+            },
+            "description": "The passkeys."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`platform.route.not_found`: this deployment has no relying party id."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The allowance of this user is spent."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A dependency did not answer in time. Nothing was changed."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "List your passkeys",
+        "tags": [
+          "passkeys"
+        ]
+      },
+      "post": {
+        "description": "Send `credential.toJSON()` and a name that the owner recognises. The challenge is used up by this call, accepted or not, except when the body itself or the name is not valid.",
+        "operationId": "addPasskey",
+        "parameters": [
+          {
+            "description": "Always `1`. Another origin cannot send it without a CORS preflight, which Edge never answers.",
+            "in": "header",
+            "name": "X-Ratatoskr-Web-Request",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The configured web origin, exactly. The browser sets it.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddPasskey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeySummary"
+                }
+              }
+            },
+            "description": "The passkey signs its owner in from now on."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The body or the name is not valid, no challenge of this session waits, or the credential does not answer it. Start again."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request header is missing, or the origin is not the web origin. Nothing was changed."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`platform.route.not_found`: this deployment has no relying party id."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`platform.passkey.limit_reached`: ten passkeys exist already."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The allowance of this user is spent."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A dependency did not answer in time. Nothing was changed."
+          }
+        },
+        "security": [
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Store the passkey that the authenticator created",
+        "tags": [
+          "passkeys"
+        ]
+      }
+    },
+    "/v1/passkeys/registrations": {
+      "post": {
+        "description": "Pass `public_key` to `PublicKeyCredential.parseCreationOptionsFromJSON` and the result to `navigator.credentials.create()`, then send the new credential to `POST /v1/passkeys` from the same session within five minutes. A second call replaces the challenge of the first one.\n\nOnly a browser session that signed in at most ten minutes ago may call it. A refresh is no sign-in. On `platform.auth.recent_sign_in_required` ask the person to sign in again.",
+        "operationId": "startPasskeyRegistration",
+        "parameters": [
+          {
+            "description": "Always `1`. Another origin cannot send it without a CORS preflight, which Edge never answers.",
+            "in": "header",
+            "name": "X-Ratatoskr-Web-Request",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The configured web origin, exactly. The browser sets it.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyRegistrationStarted"
+                }
+              }
+            },
+            "description": "The options, with a challenge that works once."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`platform.auth.recent_sign_in_required`: the sign-in is older than ten minutes. `platform.auth.forbidden`: not a browser session, or a forged request."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`platform.route.not_found`: this deployment has no relying party id."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`platform.passkey.limit_reached`: ten passkeys exist already."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The allowance of this user is spent."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A dependency did not answer in time. Nothing was changed."
+          }
+        },
+        "security": [
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Get the options to create a passkey with",
+        "tags": [
+          "passkeys"
+        ]
+      }
+    },
+    "/v1/passkeys/{passkey_id}": {
+      "delete": {
+        "description": "The passkey signs nobody in from now on. Sessions that it opened stay: end them with `DELETE /v1/sessions/{session_id}`. The last passkey can go as well, because the code from the bot always works.",
+        "operationId": "removePasskey",
+        "parameters": [
+          {
+            "description": "The passkey to remove.",
+            "in": "path",
+            "name": "passkey_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`platform.resource.not_found`: no such passkey of yours. `platform.route.not_found`: this deployment has no relying party id."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The allowance of this user is spent."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A dependency did not answer in time. Nothing was changed."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Remove one of your passkeys",
+        "tags": [
+          "passkeys"
+        ]
+      }
+    },
     "/v1/sessions": {
       "get": {
         "description": "Where you are signed in: every live session of yours, whichever way it was established, newest first, each with its kind, its bound device when it has one, and when it last saw use. Follow `next_cursor` for the rest.",
@@ -8068,6 +8569,202 @@
         },
         "security": [],
         "summary": "Open a session from a device's root secret",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/v1/sessions/passkey": {
+      "post": {
+        "description": "Opens the same browser session, in the same cookie, as `POST /v1/sessions/browser`; refresh, sign-out and listing are the same as well. Send `credential.toJSON()` with the `challenge_id`. A session that the cookie of the request still names is revoked.",
+        "operationId": "openPasskeySession",
+        "parameters": [
+          {
+            "description": "Always `1`. Another origin cannot send it without a CORS preflight, which Edge never answers.",
+            "in": "header",
+            "name": "X-Ratatoskr-Web-Request",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The configured web origin, exactly. The browser sets it.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenPasskeySession"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserSession"
+                }
+              }
+            },
+            "description": "Signed in. `Set-Cookie` carries the credential."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The body is not readable."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The passkey signs nobody in, for a reason this API does not disclose. The challenge is used up."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request header is missing, or the origin is not the web origin. Nothing was changed."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`platform.route.not_found`: this deployment has no relying party id."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too many sign-in attempts at this server. Retry later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A dependency did not answer in time. Nothing was changed."
+          }
+        },
+        "security": [],
+        "summary": "Sign in with a passkey",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/v1/sessions/passkey/challenges": {
+      "post": {
+        "description": "Pass `public_key` to `PublicKeyCredential.parseRequestOptionsFromJSON` and the result to `navigator.credentials.get()`. It names no credential, so the browser offers the passkeys that it has for this site, also in the autofill of the sign-in page.",
+        "operationId": "startPasskeySignIn",
+        "parameters": [
+          {
+            "description": "Always `1`. Another origin cannot send it without a CORS preflight, which Edge never answers.",
+            "in": "header",
+            "name": "X-Ratatoskr-Web-Request",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The configured web origin, exactly. The browser sets it.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyChallenge"
+                }
+              }
+            },
+            "description": "The challenge. It works once and for five minutes."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request header is missing, or the origin is not the web origin. Nothing was changed."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`platform.route.not_found`: this deployment has no relying party id."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too many challenges at this server. Retry later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A dependency did not answer in time. Nothing was changed."
+          }
+        },
+        "security": [],
+        "summary": "Get a challenge to sign in with a passkey",
         "tags": [
           "sessions"
         ]

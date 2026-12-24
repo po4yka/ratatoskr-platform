@@ -173,7 +173,7 @@ Commands use at-least-once delivery through NATS JetStream. Platform uses transa
 The public boundary supports:
 
 - browser sessions in a secure, HTTP-only cookie, opened with a one-time code from the Telegram bot
-  ([ADR-0018](docs/adr/0018-browser-session.md));
+  ([ADR-0018](docs/adr/0018-browser-session.md)) or with a passkey ([ADR-0019](docs/adr/0019-passkeys.md));
 - device-bound mobile and extension tokens, enrolled with a primary-session pairing code and a
   device-root credential plus rotating session credentials ([ADR-0016](docs/adr/0016-device-credential-model.md));
 - scoped machine credentials for local agents enrolled by that same pairing flow;
@@ -224,6 +224,10 @@ name follows the route and not a sample of notes.
 `sites.manage` appears while the database is reachable and the deployment routes the sites service
 (`RATATOSKR__GATEWAY__ROUTES__SITES__*`), by the same rule. The routes behind it still need the owner
 (ADR-0017).
+
+`sessions.passkeys` appears while the database is reachable and `RATATOSKR__IDENTITY__PASSKEY_RP_ID` is
+set (ADR-0019). The sign-in page has no session and cannot read the capabilities, so it learns the same
+from the `404` of the challenge route.
 
 A site that the owner approved can open a site owner session for its own hostname (ADR-0017;
 workspace change `add-site-owner-editing-and-live`). The primary session issues a one-time code, and
