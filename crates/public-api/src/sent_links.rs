@@ -128,7 +128,7 @@ mod tests {
             "https://x.com.evil.example/user/status/20",
             "https://evil.example/x.com/user/status/20",
             "https://x.com@evil.example/user/status/20",
-            "https://user:pw@x.com/user/status/20",
+            "https://user@x.com/user/status/20",
             "https://x.com:8443/user/status/20",
             "https://pro.x.com/user/status/20",
             "https://t.co/abc",
