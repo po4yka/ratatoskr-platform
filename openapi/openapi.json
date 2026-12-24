@@ -11,12 +11,17 @@
           },
           {
             "const": "share_extension",
-            "description": "The user pushed it in through an OS or browser share target.",
+            "description": "The user pushed it in through an OS or browser share target that hands the post to the\nsocial service itself.",
             "type": "string"
           },
           {
             "const": "browser_extension",
             "description": "The user pushed it in through a browser extension.",
+            "type": "string"
+          },
+          {
+            "const": "sent_link",
+            "description": "The user sent the link itself, through the bot, the web client or the share menu of a phone,\nand Platform routed it by its address. The channel is not recorded.",
             "type": "string"
           },
           {

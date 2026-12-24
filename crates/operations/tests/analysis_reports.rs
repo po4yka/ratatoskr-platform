@@ -1,4 +1,5 @@
-//! The extractor hands a finished document to the analysis, and Knowledge ends the operation.
+//! The extractor hands a finished document to the analysis, and a social service a preserved post.
+//! Knowledge ends the operation.
 
 #![allow(
     clippy::expect_used,
@@ -13,7 +14,9 @@ use platform_eventing::{Incoming, Subject};
 use platform_operations::ProgressProjection;
 use platform_persistence::test_support::TestDatabase;
 use ratatoskr_identifiers::OperationId;
+use ratatoskr_identifiers::SocialSourceId;
 use ratatoskr_operation_contracts::{OperationReported, OperationSnapshot, OperationStatus};
+use ratatoskr_social_contracts::handed_over_report;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -25,6 +28,7 @@ const ANALYSIS: &str = "analysis:018f0000-0000-7000-8000-000000000d11";
 
 const EXTRACTOR: &str = "ratatoskr-extractor";
 const KNOWLEDGE: &str = "ratatoskr-knowledge";
+const SOCIAL: [&str; 3] = ["ratatoskr-x", "ratatoskr-instagram", "ratatoskr-threads"];
 const CAPTURE: &str = "content.capture.submit";
 
 fn now() -> jiff::Timestamp {
@@ -184,14 +188,11 @@ async fn an_end_that_overtakes_the_document_loses_nothing() {
 }
 
 #[tokio::test]
-async fn knowledge_may_report_only_for_a_capture_of_the_extractor_and_its_owner() {
+async fn knowledge_may_report_only_for_a_capture_and_its_owner() {
     let harness = TestDatabase::create().await.expect("a test database");
     let pool = harness.pool();
 
     for (kind, lane, tenant) in [
-        (CAPTURE, "ratatoskr-x", Some(OWNER)),
-        (CAPTURE, "ratatoskr-instagram", Some(OWNER)),
-        (CAPTURE, "ratatoskr-threads", Some(OWNER)),
         ("github.sync", "ratatoskr-github", Some(OWNER)),
         ("notes.file.write", "ratatoskr-notes", Some(OWNER)),
         (
@@ -202,6 +203,8 @@ async fn knowledge_may_report_only_for_a_capture_of_the_extractor_and_its_owner(
         ("sites.release.build", "ratatoskr-sites", Some(OWNER)),
         (CAPTURE, EXTRACTOR, Some(OTHER)),
         (CAPTURE, EXTRACTOR, None),
+        (CAPTURE, "ratatoskr-x", Some(OTHER)),
+        (CAPTURE, "ratatoskr-x", None),
     ] {
         let operation = accept(pool, kind, lane).await;
         let ended = message(KNOWLEDGE, tenant, &analysis_ended(operation, "succeeded"));
@@ -215,7 +218,7 @@ async fn knowledge_may_report_only_for_a_capture_of_the_extractor_and_its_owner(
         assert_eq!(untouched.results, []);
     }
 
-    // Knowledge ends the work of the extractor. No capture is dispatched to it.
+    // Knowledge ends the work of another service. No capture is dispatched to it.
     platform_operations::accept(
         pool,
         OWNER,
@@ -228,5 +231,87 @@ async fn knowledge_may_report_only_for_a_capture_of_the_extractor_and_its_owner(
     .await
     .expect_err("Knowledge is not a lane");
 
+    harness.cleanup().await.expect("cleanup");
+}
+
+/// Both orders for each social service. An analysis that gave nothing ends with a warning and
+/// without a result of its own, and the preserved post stays.
+#[tokio::test]
+async fn knowledge_ends_a_social_capture_and_the_post_stays() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let pool = harness.pool();
+    let post = Uuid::from_u128(0x018f_0000_0000_7000_8000_0000_0000_0d12);
+    let post_target = format!("social_source:{post}");
+
+    let services = SOCIAL
+        .iter()
+        .flat_map(|service| [(service, true), (service, false)]);
+    for (service, post_first) in services {
+        for (token, status, results) in [
+            (
+                "succeeded",
+                OperationStatus::Succeeded,
+                vec![ANALYSIS, &post_target],
+            ),
+            (
+                "partially_succeeded",
+                OperationStatus::PartiallySucceeded,
+                vec![&post_target],
+            ),
+            ("cancelled", OperationStatus::Cancelled, vec![&post_target]),
+        ] {
+            let case = format!("{service} {token}, post first: {post_first}");
+            let operation = accept(pool, CAPTURE, service).await;
+            let handed_over = handed_over_report(OperationId(operation), SocialSourceId(post))
+                .expect("the report of a hand-over");
+            let mut end = analysis_ended(operation, token);
+            end.results.retain(|_| token == "succeeded");
+
+            let mut deliveries = [
+                (
+                    message(service, Some(OWNER), &handed_over),
+                    Outcome::Skipped,
+                ),
+                (message(KNOWLEDGE, Some(OWNER), &end), Outcome::Applied),
+            ];
+            if post_first {
+                deliveries[0].1 = Outcome::Applied;
+            } else {
+                deliveries.reverse();
+            }
+            for (report, outcome) in &deliveries {
+                assert_eq!(
+                    delivered(pool, report).await.as_ref(),
+                    Some(outcome),
+                    "{case}"
+                );
+            }
+
+            let last = snapshot(pool, operation).await;
+            assert_eq!(last.status, status, "{case}");
+            assert_eq!(targets(&last), results, "{case}");
+        }
+    }
+
+    harness.cleanup().await.expect("cleanup");
+}
+
+/// The hand-over takes nothing from a social service: it still ends a capture on its own.
+#[tokio::test]
+async fn a_social_service_still_ends_a_capture_that_it_hands_to_nobody() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let pool = harness.pool();
+    for service in SOCIAL {
+        let operation = accept(pool, CAPTURE, service).await;
+        let post = SocialSourceId(Uuid::now_v7());
+        let preserved = ratatoskr_social_contracts::preserved_report(OperationId(operation), post)
+            .expect("the report of a preserved post");
+        let preserved = message(service, Some(OWNER), &preserved);
+        assert_eq!(delivered(pool, &preserved).await, Some(Outcome::Applied));
+        assert_eq!(
+            snapshot(pool, operation).await.status,
+            OperationStatus::Succeeded
+        );
+    }
     harness.cleanup().await.expect("cleanup");
 }

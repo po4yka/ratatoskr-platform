@@ -31,12 +31,16 @@ leave the status unchanged and write no progress entry.
 
 ## A capture with an analysis
 
-- The extractor reports `running` with the stage `analysis` and the document result. Knowledge then reports the
-  terminal status with the analysis result. The document result stays, so the last snapshot holds both.
+- The extractor reports `running` with the stage `analysis` and the document result (`content.document`). X, Instagram
+  and Threads do the same with the preserved post (`social.post`). Knowledge then reports the terminal status, with
+  the analysis result when it has one. The first result stays, so the last snapshot holds both.
+- The service of the capture may also end the operation itself, for example when the post did not change. The first
+  terminal report stands.
 - The two reports can arrive in either order. When the end comes first, the later `running` report is stale: the
-  status stays, and its document result is still added. The order of `results` therefore means nothing, and a
+  status stays, and its result is still added. The order of `results` therefore means nothing, and a
   client selects by `result_kind`.
-- A client can cancel until the terminal report, so also during the analysis.
+- A client can cancel a capture of the extractor until the terminal report, so also during the analysis. A capture of a
+  social provider cannot be cancelled: [operations-cancellation.md](operations-cancellation.md).
 
 ## Who may report
 
@@ -56,8 +60,8 @@ and the ingress subject with the stored operation.
 - `tenant_id` must be present and equal `user:<owner>` of the operation.
 - For every kind but `ai_archive.import`, the producer must also equal the `reporter` that the operation
   recorded. An operation without a reporter accepts no report.
-- One second producer is allowed: `ratatoskr-knowledge`, only for a `content.capture.submit` whose recorded
-  reporter is `ratatoskr-extractor`. It is never a recorded reporter itself.
+- One second producer is allowed: `ratatoskr-knowledge`, only for a `content.capture.submit`, whichever service it was
+  dispatched to. It is never a recorded reporter itself.
 
 ### The recorded reporter
 
