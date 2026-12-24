@@ -167,6 +167,8 @@ fn expected_domain_services() -> Vec<(&'static str, Vec<String>)> {
                     "evt.knowledge.channel_digest_recap.completed.v1",
                     "evt.knowledge.channel_digest_recap.failed.v1",
                     "evt.knowledge.deletion.acknowledged.v1",
+                    "evt.platform.operation.reported.v1",
+                    "evt.platform.notification.raised.v1",
                 ]),
                 trio(CMD, "ratatoskr_knowledge_channel_recap"),
                 trio(CMD, "ratatoskr_knowledge_operation_cancels"),
@@ -195,7 +197,10 @@ fn expected_domain_services() -> Vec<(&'static str, Vec<String>)> {
         (
             "VAULT",
             join(vec![
-                subjects(&["evt.vault.backup_policy.acknowledged.v1"]),
+                subjects(&[
+                    "evt.vault.backup_policy.acknowledged.v1",
+                    "evt.platform.notification.raised.v1",
+                ]),
                 trio(CMD, "ratatoskr_vault_backup_policy"),
             ]),
         ),
@@ -244,6 +249,7 @@ fn expected_sites() -> (&'static str, Vec<String>) {
             "evt.sites.release.published.v1",
             "evt.sites.draft.changed.v1",
             "evt.platform.operation.reported.v1",
+            "evt.platform.notification.raised.v1",
         ]),
         trio(CMD, "ratatoskr_sites_release_builds"),
         trio(EVT, "ratatoskr_sites_note_changes"),

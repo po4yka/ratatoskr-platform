@@ -40,7 +40,7 @@ rejects a registration when:
   shipped configuration allows `ratatoskr-github` and `ratatoskr-channel-digests`;
 - the cron expression cannot be evaluated or never occurs;
 - the operation kind breaks its grammar;
-- the command type is not in the table below, or the payload is not the payload of that type;
+- the command type is not in the table above, or the payload is not the payload of that type;
 - the owner does not exist in `identity.users` or is not active. The check runs inside the registration
   transaction, and the log class is `schedule_owner_unknown`.
 

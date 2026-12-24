@@ -2,8 +2,10 @@
 //!
 //! An operation whose worker died — a crashed extractor, a lost progress event, a command nobody
 //! consumed — otherwise stays `accepted` or `running` forever. This pass terminates such
-//! operations as `failed` through the ONE transition applier, so a client polling the operation or
-//! streaming its events sees a truthful end instead of an open one.
+//! operations through the ONE transition applier, so a client polling the operation or streaming
+//! its events sees a truthful end instead of an open one. The end is `failed`, or
+//! `partially_succeeded` when a result is already recorded: the document of a capture whose
+//! analysis never ended is saved and readable.
 //!
 //! Liveness is the newest observed fact about an operation — `greatest(status_changed_at,
 //! max(operation_progress.observed_at))` — and not the status-change time alone, because
@@ -16,6 +18,8 @@
 //! races a worker report, and the fresh fact must win.
 
 use jiff::{SignedDuration, Timestamp};
+use ratatoskr_error_contracts::{ErrorCode, ErrorEnvelope, WarningEnvelope};
+use ratatoskr_identifiers::{Extensions, SafeMessage};
 use ratatoskr_operation_contracts::OperationStatus;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -30,6 +34,10 @@ pub const STALE_ERROR_CODE: &str = "platform.operation.stale";
 
 /// What both the progress history and the error record say, in user-safe words.
 const STALE_MESSAGE: &str = "No updates were received for this operation, so it was marked failed. You can submit the request again.";
+
+/// The same for an operation that has a result.
+const STALE_WITH_RESULT_MESSAGE: &str =
+    "No more updates were received for this operation, so it ended with the result it already has.";
 
 /// What one pass did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,31 +138,56 @@ async fn reconcile_one(
         return Ok(false);
     }
 
+    // Every writer of a result locks the operation row first, so this cannot miss one.
+    let has_result = sqlx::query_scalar::<_, bool>(
+        "select exists (select 1 from operations.operation_results where operation_id = $1)",
+    )
+    .bind(operation_id)
+    .fetch_one(&mut *transaction)
+    .await
+    .map_err(PersistenceError::Query)?;
+    let (status, message) = if has_result {
+        (
+            OperationStatus::PartiallySucceeded,
+            STALE_WITH_RESULT_MESSAGE,
+        )
+    } else {
+        (OperationStatus::Failed, STALE_MESSAGE)
+    };
+
     // The one transition applier (ADR-0002). It appends the SSE-visible progress entry, counts the
     // transition metric, and sets `terminated_at`; the trigger behind the UPDATE enforces the same
     // rule a third time for any writer that bypasses all of this.
     crate::record_status(
         &mut transaction,
         operation_id,
-        OperationStatus::Failed,
+        status,
         None,
         None,
-        Some(STALE_MESSAGE),
+        Some(message),
         now,
     )
     .await?;
 
-    // An operation the PLATFORM terminated for silence may honestly be resubmitted, and invariant
-    // I2 refuses a `failed` snapshot with no error — so the flag, the record and the status land in
-    // one transaction or not at all.
-    let error = ratatoskr_error_contracts::ErrorEnvelope::new(
-        ratatoskr_error_contracts::ErrorCode::parse(STALE_ERROR_CODE)
-            .map_err(|error| crate::OperationError::ContractViolation(error.to_string()))?,
-        ratatoskr_identifiers::SafeMessage::parse(STALE_MESSAGE)
-            .map_err(|error| crate::OperationError::ContractViolation(error.to_string()))?,
-        true,
-    );
-    crate::record_error(&mut transaction, operation_id, &error, now).await?;
+    // The snapshot contract refuses a `failed` operation without an error and a partial success
+    // without a diagnostic, so the status and the record land in one transaction or not at all.
+    let code = ErrorCode::parse(STALE_ERROR_CODE)
+        .map_err(|error| OperationError::ContractViolation(error.to_string()))?;
+    let message = SafeMessage::parse(message)
+        .map_err(|error| OperationError::ContractViolation(error.to_string()))?;
+    if has_result {
+        let warning = WarningEnvelope {
+            code,
+            message,
+            field_path: None,
+            extensions: Extensions::default(),
+        };
+        crate::record_warning(&mut transaction, operation_id, &warning, now).await?;
+    } else {
+        // An operation that the PLATFORM terminated for silence may honestly be resubmitted.
+        let error = ErrorEnvelope::new(code, message, true);
+        crate::record_error(&mut transaction, operation_id, &error, now).await?;
+    }
 
     transaction
         .commit()

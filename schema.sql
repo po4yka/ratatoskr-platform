@@ -850,7 +850,8 @@ comment on column operations.operations.owner_user_id is
     'cross-schema foreign keys. The application enforces it.';
 comment on column operations.operations.reporter is
     'The one service this operation was dispatched to, as the `producer` of the reports it may '
-    'receive (XR-021 R3-02). Written once, when the operation is accepted. Null for a kind whose '
+    'receive (XR-021 R3-02). Written once, when the operation is accepted. Knowledge may report too '
+    'for a capture of the extractor, because it ends the analysis. Null for a kind whose '
     'reports are bound by another record (an AI archive import is bound by its acceptance record). '
     'For a kind with a listed set of producers, a null reporter accepts no producer.';
 comment on column operations.operations.retryable is

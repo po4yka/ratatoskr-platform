@@ -422,7 +422,9 @@ for a social capture of that provider, `ratatoskr-channel-digests` for the chann
 reporter that is not in the kind's row of the table in `crates/operations/src/authority.rs`. The
 projection loads the operation first, then requires the envelope `tenant_id` to equal `user:<owner>`
 and, for a kind with a listed row, the envelope `producer` to equal the recorded reporter; an
-operation of such a kind that recorded none accepts no producer. `ai_archive.import` keeps its
+operation of such a kind that recorded none accepts no producer. One second producer is allowed:
+`ratatoskr-knowledge` ends the analysis of a capture that was dispatched to the extractor, so its
+report is applied to that kind with that recorded reporter and to nothing else. `ai_archive.import` keeps its
 provider-bound subject and producer check and records no reporter. The ChatGPT and Claude services
 publish their reports with no envelope `tenant_id`, so for `ai_archive.import` the tenant may be
 absent when Platform's own acceptance record for the operation names the owner; a tenant that is
@@ -433,7 +435,8 @@ status unchanged and logs only the operation id and a class.
 
 What remains: `evt.platform.operation.reported.v1` is still one shared subject trusted by the
 envelope `producer` field, so a compromised producer can forge a report for another operation of its
-OWN lane, inside the tenant boundary above, and nothing more; it can no longer report for another
+OWN lane, inside the tenant boundary above, and nothing more (the lane of Knowledge is a capture of
+the extractor); it can no longer report for another
 lane's operation. `ratatoskr_x_extractor_reports` still lets the X identity read every tenant's
 operation-report metadata. Per-producer report subjects would close both and need a contract change.
 

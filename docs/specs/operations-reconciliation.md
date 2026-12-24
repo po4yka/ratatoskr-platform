@@ -1,7 +1,7 @@
 # Operations reconciliation
 
 How an operation whose worker died reaches a terminal status. Edge runs a reaper; a client sees an ordinary
-failure. The decision is in [ADR-0014](../adr/0014-stale-operation-reconciliation.md).
+failure or partial success. The decision is in [ADR-0014](../adr/0014-stale-operation-reconciliation.md).
 
 ## What is stale
 
@@ -9,19 +9,23 @@ failure. The decision is in [ADR-0014](../adr/0014-stale-operation-reconciliatio
   older than the window. A fact is a change of status or an entry in the progress history.
 - Only a report that advances the status writes a progress entry. A repeated report with the same status
   records nothing, so it does not keep an operation alive. Work that stays `running` for longer than the window
-  is failed.
+  is ended too.
 
 ## What the reaper does
 
-- It moves the operation to `failed` through the same transition rule as every other writer. It records one
-  error with the code `platform.operation.stale`, marks the operation retryable, sets the termination time and
+- It ends the operation through the same transition rule as every other writer, sets the termination time and
   adds a progress entry with a user-safe message.
+- Without a recorded result the operation becomes `failed`, with one error of the code
+  `platform.operation.stale`, and is marked retryable.
+- With at least one recorded result it becomes `partially_succeeded`, with one warning of the same code and no
+  error, and is not marked retryable. An example is a capture whose document is saved and whose analysis
+  never ended.
 - It selects at most 100 operations per pass, oldest first, and runs every minute. A larger backlog takes later
   passes.
 - Each operation has its own transaction, which checks again under a row lock that the operation is still
   stale. A fact that arrived in between wins.
 - A second pass over the same rows changes nothing.
-- A later report never moves the operation out of `failed`.
+- A later report never moves the operation out of the status that the reaper wrote.
 
 ## The window
 

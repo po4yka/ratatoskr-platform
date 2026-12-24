@@ -91,7 +91,7 @@ or a filter here stops matching them.
 
 The five `*_deletion_acks` durables (XR-021 R5-11) carry Knowledge's acknowledgement of a deletion fact. `ratatoskr_events` drops its oldest message at 7 days or 1 GiB, so a tombstone that Knowledge did not consume in time would be lost silently, and the producer marks it published at the PubAck. Knowledge therefore publishes `evt.knowledge.deletion.acknowledged.v1` (only `KNOWLEDGE` may), each of the five producers reads it on a cursor of its own and re-sends its deletion fact until the acknowledgement for it arrives. Every producer sees every acknowledgement: event ids, tenant references and a subject reference, no content. An acknowledgement that names no row of the reader is acknowledged and ignored.
 
-The durable `ratatoskr_telegram_notifications` is provisioned by Edge and consumed by the Telegram dispatcher, but no identity in `ratatoskr.conf` is allowed to publish `evt.platform.notification.raised.v1` today and nothing in the fleet raises a notification, so the dispatcher is expected to stay ready and idle with zero pending messages on that durable. Seeing it ready and idle is the healthy state, not a fault. Raising a notification is a future capability that needs a publisher stanza in `ratatoskr.conf`, a spec and a harness expectation.
+The durable `ratatoskr_telegram_notifications` is provisioned by Edge and consumed by the Telegram dispatcher, and only `KNOWLEDGE`, `SITES` and `VAULT` may publish `evt.platform.notification.raised.v1`. A dispatcher that is ready and idle with zero pending messages is healthy: it means that no service raised a notification. Another producer needs its own publish grant in `ratatoskr.conf`.
 
 `platform_schedule_registration` (filter `cmd.platform.schedule.registration_requested.v1`),
 `platform_stream_erasure` (filter `cmd.platform.stream_erasure.requested.v1`, explicit
@@ -180,7 +180,7 @@ delete a provisioned durable to roll back: its cursor is the delivery state.
 
 `evt.platform.operation.reported.v1` is one shared subject and the receiver trusts the envelope's
 `producer` field, so the identities allowed to publish it (`EXTRACTOR`, `X`, `INSTAGRAM`,
-`THREADS`, `CHANNEL_DIGESTS`, `NOTES` and `SITES`) can forge a report for each other, and `X` can read every
+`THREADS`, `CHANNEL_DIGESTS`, `GITHUB`, `NOTES`, `SITES` and `KNOWLEDGE`) can forge a report for each other, and `X` can read every
 tenant's operation-report metadata through `ratatoskr_x_extractor_reports`. Per-producer report
 subjects would need a contract change.
 
@@ -325,7 +325,7 @@ Provision in this order so the least-privilege Telegram process never needs topo
 
    Confirm `Filter Subject: evt.platform.notification.raised.v1`, explicit acknowledgements, and
    pull delivery. Then start `ratatoskr-telegram-dispatcher` and check its private readiness port.
-   The durable is expected to show zero pending and zero delivered messages and the dispatcher is expected to stay ready and idle, because no identity may publish that subject yet (see the paragraph below the durable table).
+   On a new broker the durable shows zero pending and zero delivered messages, and the dispatcher stays ready and idle until a service raises a notification.
 
    ```bash
    sudo systemctl start ratatoskr-telegram-dispatcher
