@@ -2,7 +2,7 @@
 
 use platform_api_doc::{In, Method, Parameter, Payload, ResponseDoc, RouteDoc, Security};
 
-const WEB_REQUEST: Parameter = Parameter {
+pub(crate) const WEB_REQUEST: Parameter = Parameter {
     name: "X-Ratatoskr-Web-Request",
     location: In::Header,
     required: true,
@@ -11,7 +11,7 @@ const WEB_REQUEST: Parameter = Parameter {
                   never answers.",
 };
 
-const ORIGIN: Parameter = Parameter {
+pub(crate) const ORIGIN: Parameter = Parameter {
     name: "Origin",
     location: In::Header,
     required: true,
@@ -19,7 +19,7 @@ const ORIGIN: Parameter = Parameter {
     description: "The configured web origin, exactly. The browser sets it.",
 };
 
-const fn failure(status: u16, description: &'static str) -> ResponseDoc {
+pub(crate) const fn failure(status: u16, description: &'static str) -> ResponseDoc {
     ResponseDoc {
         status,
         description,
@@ -27,13 +27,13 @@ const fn failure(status: u16, description: &'static str) -> ResponseDoc {
     }
 }
 
-const UNREADABLE: ResponseDoc = failure(400, "The body is not readable.");
-const FORGED: ResponseDoc = failure(
+pub(crate) const UNREADABLE: ResponseDoc = failure(400, "The body is not readable.");
+pub(crate) const FORGED: ResponseDoc = failure(
     403,
     "The request header is missing, or the origin is not the web origin. Nothing was changed.",
 );
 const ABSENT: ResponseDoc = failure(404, "This deployment has no web origin.");
-const TIMEOUT: ResponseDoc = failure(
+pub(crate) const TIMEOUT: ResponseDoc = failure(
     504,
     "A dependency did not answer in time. Nothing was changed.",
 );

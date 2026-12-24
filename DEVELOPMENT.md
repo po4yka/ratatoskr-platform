@@ -54,6 +54,11 @@ service a one-time code for a linked user, and `POST /v1/sessions/browser` excha
 that lives only in a cookie. `RATATOSKR__IDENTITY__WEB_ORIGIN` turns it on. The suites are
 `browser_sessions.rs` in `crates/public-api/tests/` and `config_web_origin.rs` in `crates/core/tests/`.
 
+Present since ADR-0019: passkeys, the everyday way to open that session. A signed-in owner adds, lists
+and removes them under `/v1/passkeys`, and `POST /v1/sessions/passkey` signs in with one.
+`RATATOSKR__IDENTITY__PASSKEY_RP_ID` turns them on. The suite `passkeys.rs` in
+`crates/public-api/tests/` uses a software authenticator and needs no browser.
+
 Present since the site owner session (workspace change `add-site-owner-editing-and-live`): a
 one-time PKCE sign-in code and a `site_owner` session per approved site, the site event stream with
 its bounds, the draft, upload, edit, conflict, library and knowledge routes of that session, and

@@ -18,6 +18,13 @@ Identity, sessions, device credentials, authorization, operation integrity, capt
 - **Sign-in code guessing and theft:** 60 random bits, five minutes, one use, one live code for a user,
   a digest at rest, a process-wide limit and an audit event. A person who gives the code away signs the
   other person in; the bot text warns, and the session list shows it.
+- **Passkey theft and forgery:** the authenticator signs a single-use, five-minute challenge for the
+  exact origin and verifies the person. Edge refuses a sibling origin, a used challenge and a counter
+  that does not advance, and stores no secret (ADR-0019).
+- **Passkey left behind by a visitor:** only a browser session that signed in at most ten minutes ago adds
+  one, each addition is audited, and the owner sees and removes it in the list.
+- **Passkey challenge flooding:** challenges are in memory, bounded and expire, and all callers share a
+  limit. A caller without a session cannot write a row by asking.
 - **Privilege escalation:** deny-by-default ownership checks plus a live, per-request
   `platform.owner` grant check for every operational route; there is no public self-promotion path.
 - **Operation spoofing:** authenticated service producers and valid state transitions.

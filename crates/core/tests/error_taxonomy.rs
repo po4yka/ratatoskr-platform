@@ -138,6 +138,14 @@ fn the_status_and_retryability_table_is_pinned() {
             "This credential does not grant this capability.",
         ),
         (
+            // Not retryable: the person signs in again first.
+            FailureKind::RecentSignInRequired,
+            StatusCode::FORBIDDEN,
+            "platform.auth.recent_sign_in_required",
+            false,
+            "Sign in again to do this.",
+        ),
+        (
             // The same status and the same words as RouteNotFound, and a different code. From
             // outside they are indistinguishable, which is what S15 requires; from inside they are
             // different facts, which is why the code differs.
@@ -185,6 +193,14 @@ fn the_status_and_retryability_table_is_pinned() {
             "platform.site.hostname_taken",
             false,
             "Another approved site has this hostname.",
+        ),
+        (
+            // Not retryable: the owner removes a passkey first.
+            FailureKind::PasskeyLimitReached,
+            StatusCode::CONFLICT,
+            "platform.passkey.limit_reached",
+            false,
+            "You have the largest number of passkeys. Remove one first.",
         ),
         (
             // Retryable, and the wait is the point: the allowance refills on its own, so the same
