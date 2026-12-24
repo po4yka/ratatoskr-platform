@@ -264,7 +264,7 @@ async fn accept_refuses_a_reporter_outside_the_kinds_list() {
     for (kind, reporter) in [
         ("content.capture.submit", "ratatoskr-channel-digests"),
         ("channel_digest.run", "ratatoskr-extractor"),
-        ("ai_archive.import", "ratatoskr-chatgpt"),
+        ("ai_archive.import", "ratatoskr-extractor"),
         ("vault.sync.requested", "ratatoskr-vault"),
         ("github.sync", "ratatoskr-x"),
     ] {
