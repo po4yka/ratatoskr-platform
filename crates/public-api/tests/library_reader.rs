@@ -242,21 +242,24 @@ async fn an_analysis_is_read_for_the_session_user_and_minimized() {
     task.abort();
 }
 
-/// A time on a whole second has no fraction in its canonical form.
+/// The canonical form of a time has no zero at the end of its fraction, and no fraction on a whole
+/// second.
 #[tokio::test]
-async fn an_analysis_of_a_whole_second_is_read() {
+async fn a_time_with_a_short_fraction_is_read() {
     let (harness, user) = harness().await;
-    let mut stored = stored_analysis();
-    stored["analyzed_at"] = json!("2026-12-24T10:00:00Z");
-    let (router, _) = knowledge(user, stored, stored_page());
-    let (address, task) = stub(router).await;
-    let app = app(&harness, &gateway(address));
+    for time in ["2026-12-24T10:00:00Z", "2026-12-24T10:00:00.12Z"] {
+        let mut stored = stored_analysis();
+        stored["analyzed_at"] = json!(time);
+        let (router, _) = knowledge(user, stored, stored_page());
+        let (address, task) = stub(router).await;
+        let app = app(&harness, &gateway(address));
 
-    let (status, _, body) = send(&app, read(&format!("/v1/library/items/{ANALYSIS}"))).await;
+        let (status, _, body) = send(&app, read(&format!("/v1/library/items/{ANALYSIS}"))).await;
 
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["analyzed_at"], "2026-12-24T10:00:00Z");
-    task.abort();
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["analyzed_at"], time);
+        task.abort();
+    }
 }
 
 /// Every block reaches the reader unchanged, also a kind that this build does not know.
