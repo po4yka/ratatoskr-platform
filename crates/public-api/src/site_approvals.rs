@@ -87,6 +87,7 @@ struct ActiveManifest {
 
 /// The stored row of a site, read under a lock in the transaction that changes it.
 struct Stored {
+    changed_by: Uuid,
     manifest_sha256: String,
     capabilities: Vec<String>,
     hostname: String,
@@ -234,7 +235,7 @@ async fn locked(
     site: &str,
 ) -> Result<Option<Stored>, FailureKind> {
     let row = sqlx::query(
-        "select manifest_sha256, capabilities, hostname, state, github_repository
+        "select changed_by, manifest_sha256, capabilities, hostname, state, github_repository
            from identity.site_approvals where site_id = $1 for update",
     )
     .bind(site)
@@ -248,6 +249,7 @@ async fn locked(
         .try_get("github_repository")
         .map_err(|error| failed(&error))?;
     Ok(Some(Stored {
+        changed_by: row.get("changed_by"),
         manifest_sha256: row.get("manifest_sha256"),
         capabilities: row.get("capabilities"),
         hostname: row.get("hostname"),
@@ -315,6 +317,7 @@ async fn store(
     announce(&mut transaction, principal, correlation, change, now).await?;
     transaction.commit().await.map_err(|error| failed(&error))?;
     Ok(Stored {
+        changed_by: principal.user_id,
         manifest_sha256: change.manifest_sha256.as_str().to_owned(),
         capabilities: capabilities.into_iter().map(str::to_owned).collect(),
         hostname: change.hostname.as_str().to_owned(),
@@ -325,7 +328,8 @@ async fn store(
 }
 
 /// Mark the approval of `site` withdrawn and announce it, unless it is withdrawn already. A site
-/// without an approval is `404`.
+/// without an approval is `404`, and so is a site that another user approved. Edge answers from this
+/// row alone, because a withdrawal must work while the sites service does not.
 async fn withdraw_stored(
     state: &ApiState,
     principal: Principal,
@@ -341,6 +345,9 @@ async fn withdraw_stored(
     let Some(mut stored) = locked(&mut transaction, site).await? else {
         return Err(FailureKind::NotFound);
     };
+    if stored.changed_by != principal.user_id {
+        return Err(FailureKind::NotFound);
+    }
     if stored.state == "withdrawn" {
         return Ok(stored.answer(site));
     }

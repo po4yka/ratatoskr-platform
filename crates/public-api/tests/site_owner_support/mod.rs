@@ -138,6 +138,13 @@ impl Stub {
         );
     }
 
+    /// Bind the manifest of `site` to a repository, which an approval needs.
+    pub(crate) fn bind_repository(&self, site: &str) {
+        let mut manifests = self.manifests.lock().expect("the manifests");
+        manifests.get_mut(site).expect("a manifest")["github_repository"] =
+            json!({"repository": "example/garden", "repository_id": "1"});
+    }
+
     pub(crate) fn count(&self) -> usize {
         self.seen.lock().expect("the record").len()
     }
