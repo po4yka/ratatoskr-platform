@@ -8,6 +8,16 @@ Identity, sessions, device credentials, authorization, operation integrity, capt
 
 - **Authentication bypass:** secure sessions/tokens, exact validation, rotation, revocation.
 - **Replay:** nonce, expiry, idempotency, assertion/device binding.
+- **Browser credential theft:** the credential of a browser session is only in a host-only, `HttpOnly`,
+  `Secure`, `SameSite=Strict` cookie, has its own audience, and is replaced by each refresh (ADR-0018).
+- **Forged browser request:** an unsafe method that the cookie authenticates needs a request header that
+  no other origin can send without a preflight, and the exact `Origin`. A sibling host of the web client
+  is another origin and is refused.
+- **Stored content that runs on the origin of the web client:** each answer to a cookie request is
+  sandboxed by its content security policy and is not sniffed. A domain service cannot set a cookie.
+- **Sign-in code guessing and theft:** 60 random bits, five minutes, one use, one live code for a user,
+  a digest at rest, a process-wide limit and an audit event. A person who gives the code away signs the
+  other person in; the bot text warns, and the session list shows it.
 - **Privilege escalation:** deny-by-default ownership checks plus a live, per-request
   `platform.owner` grant check for every operational route; there is no public self-promotion path.
 - **Operation spoofing:** authenticated service producers and valid state transitions.

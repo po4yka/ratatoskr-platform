@@ -230,6 +230,7 @@ registered_devices
 sessions
 refresh_tokens
 identity_assertions
+browser_sign_in_codes
 revocations
 ```
 
@@ -245,6 +246,16 @@ A provider integration maps an external identity to an internal user but does no
 - site owner session (`site_owner`, changeset SITE-027 of `ratatoskr-workspace`).
 
 Each type has separate audience, lifetime, rotation, and revocation semantics.
+
+The browser session is implemented ([specs/browser-sessions.md](specs/browser-sessions.md), ADR-0018).
+Its rules:
+
+- Audience `<listener audience>:web`. The credential is only in the cookie `__Host-ratatoskr-session`,
+  and an unsafe method also needs `X-Ratatoskr-Web-Request: 1` and the `Origin` of the web client.
+- The Telegram service gets a single-use, five-minute code for a linked user, and the browser exchanges
+  it for the session.
+- Lifetime seven days from the last refresh and 30 days from the sign-in. A refresh replaces the
+  credential in place.
 
 The site owner session is implemented. Its rules:
 

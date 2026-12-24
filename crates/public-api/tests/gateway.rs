@@ -371,7 +371,7 @@ async fn slow_downstream_is_a_route_budget_504() {
     harness.cleanup().await.expect("cleanup");
 }
 
-/// Downstream hop-by-hop and reserved headers cannot cross the loopback trust boundary back to a
+/// Downstream hop-by-hop and reserved headers, and a cookie for the origin of Edge, cannot cross the loopback trust boundary back to a
 /// client. End-to-end headers survive unchanged.
 #[tokio::test]
 async fn downstream_hop_headers_are_not_exposed_to_clients() {
@@ -391,6 +391,10 @@ async fn downstream_hop_headers_are_not_exposed_to_clients() {
             response
                 .headers_mut()
                 .insert("x-domain-trace", "kept".parse().expect("a header"));
+            response.headers_mut().insert(
+                "set-cookie",
+                "__Host-ratatoskr-session=x".parse().expect("a header"),
+            );
             response
         }),
     ))
@@ -408,6 +412,7 @@ async fn downstream_hop_headers_are_not_exposed_to_clients() {
     assert!(response.headers().get("connection").is_none());
     assert!(response.headers().get("x-upstream-only").is_none());
     assert!(response.headers().get("x-ratatoskr-user-id").is_none());
+    assert!(response.headers().get("set-cookie").is_none());
     assert_eq!(response.headers()["x-domain-trace"], "kept");
     task.abort();
     harness.cleanup().await.expect("cleanup");

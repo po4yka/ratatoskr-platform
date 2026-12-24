@@ -198,8 +198,9 @@ fn the_document_discloses_no_internal_detail() {
 fn every_route_names_its_credential() {
     // The routes that are public, named rather than derived: a route becoming public by accident
     // must fail here, and a list is the only thing a diff shows.
-    const PUBLIC: [&str; 7] = [
+    const PUBLIC: [&str; 8] = [
         "/v1/sessions/telegram",
+        "/v1/sessions/browser/codes",
         "/v1/oauth/{provider}/callback",
         "/v1/devices/pair",
         "/v1/sessions/device",
@@ -228,6 +229,7 @@ fn every_route_names_its_credential() {
     assert_eq!(
         schemes,
         [
+            "browserSessionCookie".to_owned(),
             "sessionBearer".to_owned(),
             "siteSessionCookie".to_owned(),
             "sourceBearer".to_owned(),
@@ -240,7 +242,9 @@ fn every_route_names_its_credential() {
         for (method, operation) in item.as_object().expect("a path item") {
             let security = operation["security"].as_array().expect("security");
 
-            if PUBLIC.contains(&path.as_str()) {
+            // One path has a public sign-in and a sign-out with the cookie.
+            let opens = path == "/v1/sessions/browser" && method == "post";
+            if opens || PUBLIC.contains(&path.as_str()) {
                 assert!(
                     security.is_empty(),
                     "{method} {path} is public and must say so with an empty requirement"
@@ -248,20 +252,25 @@ fn every_route_names_its_credential() {
                 continue;
             }
 
-            assert_eq!(security.len(), 1, "{method} {path}");
-            let named = security[0].as_object().expect("a requirement");
-            assert_eq!(named.len(), 1, "{method} {path}");
-            let scheme = named.keys().next().expect("a scheme");
-            assert!(schemes.contains(scheme), "{method} {path} names {scheme}");
-
-            let expected = if path.starts_with("/v1/ingest/") {
-                "sourceBearer"
+            let named: Vec<&str> = security
+                .iter()
+                .map(|requirement| {
+                    let requirement = requirement.as_object().expect("a requirement");
+                    assert_eq!(requirement.len(), 1, "{method} {path}");
+                    requirement.keys().next().expect("a scheme").as_str()
+                })
+                .collect();
+            // A session route takes the bearer or the cookie of the web client (ADR-0018).
+            let expected: &[&str] = if path.starts_with("/v1/ingest/") {
+                &["sourceBearer"]
             } else if SITE_SESSION.contains(&path.as_str()) {
-                "siteSessionCookie"
+                &["siteSessionCookie"]
+            } else if path.starts_with("/v1/sessions/browser") {
+                &["browserSessionCookie"]
             } else {
-                "sessionBearer"
+                &["sessionBearer", "browserSessionCookie"]
             };
-            assert_eq!(scheme, expected, "{method} {path}");
+            assert_eq!(named, expected, "{method} {path}");
         }
     }
 }
@@ -296,7 +305,8 @@ fn operational_and_status_security_is_exact() {
         "GET /v1/status must explicitly opt out of authentication"
     );
 
-    let expected_admin_security = serde_json::json!([{ "sessionBearer": [] }]);
+    let expected_admin_security =
+        serde_json::json!([{ "sessionBearer": [] }, { "browserSessionCookie": [] }]);
     for (path, item) in paths
         .iter()
         .filter(|(path, _)| path.starts_with("/v1/admin/"))
@@ -309,7 +319,7 @@ fn operational_and_status_security_is_exact() {
         );
         assert_eq!(
             methods["get"]["security"], expected_admin_security,
-            "GET {path} must name only sessionBearer"
+            "GET {path} must name exactly the two session credentials"
         );
     }
     assert_eq!(

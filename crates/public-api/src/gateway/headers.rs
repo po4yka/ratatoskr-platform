@@ -135,7 +135,8 @@ pub(super) fn archive_headers(
 
 /// Remove hop-by-hop fields from a downstream response and prevent a domain service from minting
 /// a header in Edge's reserved namespace. `Connection` can nominate arbitrary header names, so it
-/// is parsed rather than treated as one fixed field.
+/// is parsed rather than treated as one fixed field. A cookie is removed as well: the origin of this
+/// API holds the browser session cookie, and only Edge sets one there.
 pub(super) fn response_headers(headers: &HeaderMap) -> HeaderMap {
     let connection_tokens = connection_tokens(headers);
     let mut forwarded = HeaderMap::new();
@@ -145,6 +146,7 @@ pub(super) fn response_headers(headers: &HeaderMap) -> HeaderMap {
             || matches!(
                 name,
                 &CONNECTION
+                    | &http::header::SET_COOKIE
                     | &http::header::PROXY_AUTHENTICATE
                     | &http::header::PROXY_AUTHORIZATION
                     | &http::header::TE

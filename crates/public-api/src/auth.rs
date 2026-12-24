@@ -48,21 +48,31 @@ impl FromRequestParts<Arc<ApiState>> for Principal {
     /// Every refusal is the same [`FailureKind::Unauthenticated`]: a missing header, a malformed
     /// one, an unknown credential, a revoked session, an expired session and a session for another
     /// audience must be indistinguishable from outside, or the difference is an oracle
-    /// (`ARCHITECTURE.md` S15).
+    /// (`ARCHITECTURE.md` S15). The one other refusal is a forged unsafe request with the browser
+    /// cookie, which is forbidden before the credential is looked at (ADR-0018).
     async fn from_request_parts(
         parts: &mut Parts,
         state: &Arc<ApiState>,
     ) -> Result<Self, Self::Rejection> {
         let refuse = || platform_http::reject(FailureKind::Unauthenticated);
 
-        let Some(presented) = platform_identity::bearer(&parts.headers) else {
-            return Err(refuse());
+        // A bearer client sends the header and a browser the cookie. The audiences differ, so
+        // neither credential authenticates in the place of the other.
+        let (presented, audience) = match crate::browser_sessions::credential(state, parts)? {
+            Some(cookie) => (
+                cookie,
+                platform_identity::browser::browser_audience(&state.audience),
+            ),
+            None => match platform_identity::bearer(&parts.headers) {
+                Some(bearer) => (bearer, state.audience.clone()),
+                None => return Err(refuse()),
+            },
         };
 
         let session = platform_identity::session::authenticate(
             state.database.pool(),
             presented,
-            &state.audience,
+            &audience,
             jiff::Timestamp::now(),
         )
         .await

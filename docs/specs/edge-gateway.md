@@ -34,6 +34,7 @@ service behind a route, see this. The decision is in [ADR-0015](../adr/0015-edge
 ## Identity claims
 
 - Edge removes every inbound `x-ratatoskr-*` header, the `Authorization` header and the cookies.
+- Edge removes `Set-Cookie` and every `x-ratatoskr-*` header from the answer of a service.
 - It forwards only claims that it mints: `x-ratatoskr-user-id`, `x-ratatoskr-session-kind`, `x-correlation-id`,
   and for a device `x-ratatoskr-device-id` and `x-ratatoskr-device-kind`, the stored kind. The deploy route of a
   site also gets `x-ratatoskr-site-id`.
