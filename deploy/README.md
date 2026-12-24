@@ -238,11 +238,11 @@ docker exec shared-postgres psql -U postgres -d ratatoskr -Atc \
   "select has_table_privilege('ratatoskr_ingest','identity.sessions','select'),
           has_schema_privilege('ratatoskr_scheduler','identity','usage')"
 
-# The backlog. A pending count that only grows means the pump is not running, which on this host
-# means ratatoskr-edge is down — it is the only publisher.
+# The backlog. A pending count that only grows means that ratatoskr-edge, the only publisher, is
+# down or that the bus does not take its messages. The check `outbox` of /health/ready says which.
 docker exec shared-postgres psql -U postgres -d ratatoskr -Atc \
-  "select count(*) filter (where published_at is null and dead_lettered_at is null),
-          count(*) filter (where dead_lettered_at is not null) from operations.outbox"
+  "select count(*) filter (where published_at is null and undeliverable_at is null),
+          count(*) filter (where undeliverable_at is not null) from operations.outbox"
 
 # The metrics path, from where the collector actually stands. A timeout here is the firewall; a
 # refusal is the service.
@@ -344,9 +344,8 @@ Every row of `ARCHITECTURE.md` S16 has a publication point, and
 
 | Series | What a non-zero value means |
 |---|---|
-| `platform_outbox_dead_lettered` | work a client was told had been accepted and that nobody delivered. Never expected above zero |
+| `platform_outbox_dead_lettered` | work a client was told had been accepted and that nobody delivered. The message is larger than the bus accepts. Never expected above zero |
 | `platform_outbox_oldest_pending_age_seconds` | the publisher is not draining. With edge down, everything the other two roles accept lands here |
-| `platform_inbox_unprocessed` | a handler is failing after claiming a message |
 | `platform_operations_oldest_unterminated_age_seconds` | an operation nobody finished. The reaper (ADR-0014) terminates the ones past their window; a value persistently above the window means the reaper is not running or the window is wrong for how long work here actually takes |
 | `platform_scheduler_occurrences_total{outcome="skipped"}` | the scheduler is not keeping up with its own schedules |
 | `platform_capability_available` | a capability the deployment is advertising as unavailable |

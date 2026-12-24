@@ -1,4 +1,5 @@
-//! The outbox and inbox, against a real `PostgreSQL`.
+//! What Platform adds to the outbox and the inbox of `ratatoskr-service-runtime`, against a real
+//! `PostgreSQL`. The runtime crate tests its relay and its inbox itself.
 
 #![allow(
     clippy::expect_used,
@@ -7,22 +8,29 @@
     reason = "assertions in a test binary"
 )]
 
-use platform_eventing::inbox::Outcome;
-use platform_eventing::{Inbox, MessageClass, Outbox, Reception, Subject};
-use platform_persistence::test_support::TestDatabase;
-use uuid::Uuid;
+use std::sync::Mutex;
+use std::time::Duration;
 
-/// The instant the whole file runs at, so no assertion depends on the day the suite runs.
-fn now() -> jiff::Timestamp {
-    jiff::Timestamp::from_second(1_700_000_000).expect("a fixed timestamp")
-}
+use platform_eventing::{MessageClass, Subject, enqueue, inbox, outbox};
+use platform_persistence::test_support::TestDatabase;
+use ratatoskr_service_runtime::{PublishError, Publisher, Relay, RelaySettings};
+use sqlx::PgPool;
+use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
 
 fn command() -> Subject {
     Subject::new(MessageClass::Command, "content.capture.requested.v1").expect("a valid subject")
 }
 
 fn payload() -> serde_json::Value {
-    serde_json::json!({"event_id": "01a0153f-63e5-7010-a4c9-1fe6c43bcc39"})
+    serde_json::json!({"command_id": "01a0153f-63e5-7010-a4c9-1fe6c43bcc39"})
+}
+
+/// The number of messages that wait, and of those that were given up.
+async fn counts(pool: &PgPool) -> (i64, i64) {
+    let mut connection = pool.acquire().await.expect("a connection");
+    let stats = outbox().stats(&mut connection).await.expect("stats");
+    (stats.pending, stats.undeliverable)
 }
 
 /// O-1. The outbox write joins the caller's transaction. If the transaction rolls back, no message
@@ -33,24 +41,18 @@ async fn a_rolled_back_transaction_leaves_no_message() {
     let pool = harness.pool();
 
     let mut transaction = pool.begin().await.expect("a transaction");
-    Outbox::enqueue(
+    enqueue(
         &mut *transaction,
         Uuid::now_v7(),
         &command(),
         &payload(),
         None,
-        now(),
     )
     .await
     .expect("enqueuing");
     transaction.rollback().await.expect("rollback");
 
-    let stats = Outbox::stats(pool, now()).await.expect("stats");
-    assert_eq!(
-        stats.pending, 0,
-        "a rolled back transaction must publish nothing"
-    );
-
+    assert_eq!(counts(pool).await, (0, 0));
     harness.cleanup().await.expect("cleanup");
 }
 
@@ -61,407 +63,182 @@ async fn enqueuing_the_same_message_twice_produces_one_row() {
     let pool = harness.pool();
     let message_id = Uuid::now_v7();
 
-    assert!(
-        Outbox::enqueue(pool, message_id, &command(), &payload(), None, now())
-            .await
-            .expect("the first")
-    );
-    assert!(
-        !Outbox::enqueue(pool, message_id, &command(), &payload(), None, now())
-            .await
-            .expect("the second"),
-        "a repeated message id must not enqueue a second row"
-    );
-    assert_eq!(Outbox::stats(pool, now()).await.expect("stats").pending, 1);
-
+    for first in [true, false] {
+        assert_eq!(
+            enqueue(pool, message_id, &command(), &payload(), None)
+                .await
+                .expect("enqueuing"),
+            first
+        );
+    }
+    assert_eq!(counts(pool).await, (1, 0));
     harness.cleanup().await.expect("cleanup");
 }
 
-/// O-3. Two publishers claiming at once take disjoint sets and neither blocks.
+/// A bus that refuses the first publication, finds the message `too_large` too large, and takes
+/// everything else.
+struct Fussy {
+    refuse_first: Mutex<bool>,
+    too_large: Uuid,
+    taken: Mutex<Vec<String>>,
+}
+
+impl Publisher for Fussy {
+    fn publish(
+        &self,
+        _subject: &str,
+        message_id: &str,
+        _payload: Vec<u8>,
+    ) -> impl Future<Output = Result<u64, PublishError>> {
+        std::future::ready(
+            if std::mem::take(&mut *self.refuse_first.lock().expect("the lock")) {
+                Err(PublishError::Unacknowledged("the broker refused".into()))
+            } else if message_id == self.too_large.to_string() {
+                Err(PublishError::TooLarge)
+            } else {
+                self.taken
+                    .lock()
+                    .expect("the lock")
+                    .push(message_id.to_owned());
+                Ok(1)
+            },
+        )
+    }
+}
+
+/// O-3. The relay works on the table of `schema.sql`: a refused message waits, one that the bus can
+/// never take is given up with its class, and neither stops the others.
 #[tokio::test]
-async fn two_publishers_never_claim_the_same_message() {
+async fn the_relay_publishes_from_the_table_and_keeps_what_failed() {
     let harness = TestDatabase::create().await.expect("a test database");
     let pool = harness.pool();
-
-    for _ in 0..10 {
-        Outbox::enqueue(pool, Uuid::now_v7(), &command(), &payload(), None, now())
+    let messages: Vec<Uuid> = (0..4).map(|_| Uuid::now_v7()).collect();
+    for message_id in &messages {
+        enqueue(pool, *message_id, &command(), &payload(), None)
             .await
             .expect("enqueuing");
     }
-
-    let (first, second) = tokio::join!(
-        Outbox::claim(pool, "publisher-a", 10, now()),
-        Outbox::claim(pool, "publisher-b", 10, now()),
+    let relay = Relay::new(
+        pool.clone(),
+        outbox(),
+        Fussy {
+            refuse_first: Mutex::new(true),
+            too_large: messages[1],
+            taken: Mutex::default(),
+        },
+        RelaySettings::default(),
     );
-    let first = first.expect("claim a");
-    let second = second.expect("claim b");
 
+    let report = relay
+        .pass(&CancellationToken::new())
+        .await
+        .expect("a relay pass");
     assert_eq!(
-        first.len() + second.len(),
-        10,
-        "every message must be claimed once"
+        (report.published, report.failed, report.undeliverable),
+        (2, 1, 1)
     );
-    for a in &first {
-        assert!(
-            !second.iter().any(|b| b.outbox_id == a.outbox_id),
-            "the same row was claimed twice"
-        );
-    }
-
-    // A third publisher finds nothing: everything is leased.
-    assert!(
-        Outbox::claim(pool, "publisher-c", 10, now())
-            .await
-            .expect("claim c")
-            .is_empty()
-    );
-
-    harness.cleanup().await.expect("cleanup");
-}
-
-/// O-4. A claim is a lease. A publisher that dies mid-batch does not strand its messages.
-#[tokio::test]
-async fn an_expired_claim_returns_the_message_to_the_queue() {
-    let harness = TestDatabase::create().await.expect("a test database");
-    let pool = harness.pool();
-
-    Outbox::enqueue(pool, Uuid::now_v7(), &command(), &payload(), None, now())
-        .await
-        .expect("enqueuing");
-
-    let claimed = Outbox::claim(pool, "publisher-that-dies", 10, now())
-        .await
-        .expect("claiming");
-    assert_eq!(claimed.len(), 1);
-
-    let expiry = Outbox::claim_expiry(pool, claimed[0].outbox_id)
-        .await
-        .expect("reading the lease")
-        .expect("a lease exists");
-
-    // Nothing is claimable while the lease holds.
-    assert!(
-        Outbox::claim(pool, "another", 10, now())
-            .await
-            .expect("claiming")
-            .is_empty()
-    );
-
-    // After it expires, the row is claimable again without anyone releasing it.
-    let after = expiry + jiff::SignedDuration::from_secs(1);
-    let reclaimed = Outbox::claim(pool, "another", 10, after)
-        .await
-        .expect("reclaiming");
-    assert_eq!(
-        reclaimed.len(),
-        1,
-        "an expired lease must return the message"
-    );
-
-    harness.cleanup().await.expect("cleanup");
-}
-
-/// O-5. Failure backs the message off, and exhaustion dead-letters it rather than dropping it or
-/// retrying forever.
-#[tokio::test]
-async fn an_exhausted_message_is_dead_lettered_not_dropped() {
-    let harness = TestDatabase::create().await.expect("a test database");
-    let pool = harness.pool();
-
-    Outbox::enqueue(pool, Uuid::now_v7(), &command(), &payload(), None, now())
-        .await
-        .expect("enqueuing");
-    let claimed = Outbox::claim(pool, "publisher", 1, now())
-        .await
-        .expect("claiming");
-    let outbox_id = claimed[0].outbox_id;
-
-    // A multi-line error must not break the column's rule.
-    let dead = Outbox::mark_failed(
-        pool,
-        outbox_id,
-        "connection refused\n  caused by: broken pipe",
-        now(),
+    assert_eq!(counts(pool).await, (1, 1));
+    let kept: Vec<(Uuid, String)> = sqlx::query_as(
+        "select message_id, last_error from operations.outbox
+          where published_at is null order by position",
     )
+    .fetch_all(pool)
     .await
-    .expect("failing");
-    assert!(!dead, "one failure must not dead-letter");
-
-    // Backed off: not claimable at the same instant.
-    assert!(
-        Outbox::claim(pool, "publisher", 1, now())
-            .await
-            .expect("claiming")
-            .is_empty(),
-        "a backed-off message must not be immediately reclaimable"
-    );
-
-    // Drive it to exhaustion. The attempt ceiling is an implementation constant; failing far past it
-    // proves the ceiling exists rather than asserting its value.
-    let mut dead_lettered = false;
-    for attempt in 0..20 {
-        let future = now() + jiff::SignedDuration::from_secs(3600 * (attempt + 1));
-        let claimed = Outbox::claim(pool, "publisher", 1, future)
-            .await
-            .expect("claiming");
-        if claimed.is_empty() {
-            break;
-        }
-        dead_lettered = Outbox::mark_failed(pool, outbox_id, "still refused", future)
-            .await
-            .expect("failing");
-        if dead_lettered {
-            break;
-        }
-    }
-    assert!(dead_lettered, "an exhausted message must be dead-lettered");
-
-    let stats = Outbox::stats(pool, now()).await.expect("stats");
-    assert_eq!(stats.dead_lettered, 1);
+    .expect("the rows that were not published");
     assert_eq!(
-        stats.pending, 0,
-        "a dead-lettered message is no longer pending"
+        kept,
+        [
+            (messages[0], "publish_failed".to_owned()),
+            (messages[1], "payload_too_large".to_owned())
+        ]
     );
-
-    // It is still there, with its diagnosis. AGENTS.md requires a diagnosable path, not a drop.
-    let last_error: String =
-        sqlx::query_scalar("select last_error from operations.outbox where outbox_id = $1")
-            .bind(outbox_id)
-            .fetch_one(pool)
-            .await
-            .expect("reading");
-    assert_ne!(last_error, "");
-
     harness.cleanup().await.expect("cleanup");
 }
 
-/// O-6. Publishing clears the claim and stops the row being pending.
+/// O-13. A command larger than the bound of Platform is refused where the caller can be told, not
+/// accepted durably and then given up in the background.
 #[tokio::test]
-async fn a_published_message_leaves_the_queue() {
-    let harness = TestDatabase::create().await.expect("a test database");
-    let pool = harness.pool();
-
-    Outbox::enqueue(pool, Uuid::now_v7(), &command(), &payload(), None, now())
-        .await
-        .expect("enqueuing");
-    let claimed = Outbox::claim(pool, "publisher", 1, now())
-        .await
-        .expect("claiming");
-    Outbox::mark_published(pool, claimed[0].outbox_id, now())
-        .await
-        .expect("publishing");
-
-    let stats = Outbox::stats(pool, now()).await.expect("stats");
-    assert_eq!(stats.pending, 0);
-    assert_eq!(stats.oldest_pending_age_seconds, 0);
-    assert!(
-        Outbox::claim(pool, "publisher", 1, now())
-            .await
-            .expect("claiming")
-            .is_empty(),
-        "a published message must never be claimed again"
-    );
-
-    harness.cleanup().await.expect("cleanup");
-}
-
-/// O-7. The inbox deduplicates in one statement, so two workers cannot both believe they are first.
-#[tokio::test]
-async fn the_inbox_admits_a_message_once() {
-    let harness = TestDatabase::create().await.expect("a test database");
-    let pool = harness.pool();
-    let message_id = Uuid::now_v7();
-    let subject = Subject::new(MessageClass::Event, "platform.operation.progressed.v1")
-        .expect("a valid subject");
-
-    let (a, b) = tokio::join!(
-        Inbox::begin(pool, message_id, &subject, "ratatoskr-platform", now()),
-        Inbox::begin(pool, message_id, &subject, "ratatoskr-platform", now()),
-    );
-    let receptions = [a.expect("a"), b.expect("b")];
-    assert_eq!(
-        receptions
-            .iter()
-            .filter(|r| **r == Reception::First)
-            .count(),
-        1,
-        "exactly one caller may be first"
-    );
-    assert_eq!(
-        receptions
-            .iter()
-            .filter(|r| **r == Reception::Duplicate)
-            .count(),
-        1
-    );
-
-    assert_eq!(Inbox::unprocessed(pool).await.expect("counting"), 1);
-    Inbox::finish(pool, message_id, Outcome::Applied, now())
-        .await
-        .expect("finishing");
-    assert_eq!(
-        Inbox::unprocessed(pool).await.expect("counting"),
-        0,
-        "a finished message is no longer outstanding"
-    );
-
-    harness.cleanup().await.expect("cleanup");
-}
-
-/// O-8. The lag signal distinguishes a busy queue from a stuck one.
-#[tokio::test]
-async fn the_lag_signal_reports_the_age_of_the_oldest_pending_message() {
-    let harness = TestDatabase::create().await.expect("a test database");
-    let pool = harness.pool();
-
-    let old = now() - jiff::SignedDuration::from_secs(120);
-    Outbox::enqueue(pool, Uuid::now_v7(), &command(), &payload(), None, old)
-        .await
-        .expect("enqueuing an old message");
-    Outbox::enqueue(pool, Uuid::now_v7(), &command(), &payload(), None, now())
-        .await
-        .expect("enqueuing a new one");
-
-    let stats = Outbox::stats(pool, now()).await.expect("stats");
-    assert_eq!(stats.pending, 2);
-    assert!(
-        stats.oldest_pending_age_seconds >= 119,
-        "the lag must reflect the OLDEST message, got {}",
-        stats.oldest_pending_age_seconds
-    );
-
-    harness.cleanup().await.expect("cleanup");
-}
-
-/// O-13. A command larger than the bus will carry is refused where the caller can be told, not
-/// accepted durably and then retried forever.
-///
-/// The failure this prevents is not "one row does not send". `pump::run_once` claims a batch and
-/// works through it in order, so an oversized row occupies a claim slot on every pass while its
-/// `last_error` reads exactly like a broker outage. Twelve attempts later it is dead-lettered, and
-/// everything behind it has been delayed by a message that could not have succeeded on any attempt.
-#[tokio::test]
-async fn a_payload_larger_than_the_bus_will_carry_is_refused_at_the_write() {
+async fn a_payload_larger_than_a_command_may_be_is_refused_at_the_write() {
     let harness = TestDatabase::create().await.expect("a test database");
     let pool = harness.pool();
 
     // Comfortably over the 768 KiB bound and comfortably under a megabyte, so this asserts the
     // constraint rather than any behaviour of the driver.
     let oversized = serde_json::json!({ "blob": "x".repeat(800 * 1024) });
-    let refused = Outbox::enqueue(pool, Uuid::now_v7(), &command(), &oversized, None, now()).await;
-    assert!(
-        refused.is_err(),
-        "a payload above the NATS max_payload must not reach the outbox",
-    );
-
-    // The bound is on the payload, not on the table: an ordinary command is unaffected.
-    Outbox::enqueue(pool, Uuid::now_v7(), &command(), &payload(), None, now())
-        .await
-        .expect("an ordinary command still enqueues");
+    let refused = enqueue(pool, Uuid::now_v7(), &command(), &oversized, None).await;
+    assert!(refused.is_err(), "the payload must not reach the outbox");
 
     harness.cleanup().await.expect("cleanup");
 }
 
-/// O-14. Retention removes delivered messages and keeps the two kinds that are still evidence.
-///
-/// `DATA_MODEL.md` has claimed a retention policy since milestone 2 and nothing implemented one, so
-/// both tables grew for the life of a deployment. What matters here is not that rows go — it is
-/// WHICH rows stay: a pending row is undelivered work, and a dead-lettered row is work a client was
-/// told had been accepted and that nobody delivered. Collecting either would make
-/// `platform_outbox_dead_lettered` a gauge that falls on its own.
+/// O-14. Retention removes delivered messages and keeps the two kinds that are still evidence: a
+/// pending row is undelivered work, and one that was given up is work a client was told had been
+/// accepted and that nobody delivered.
 #[tokio::test]
 async fn retention_removes_delivered_messages_and_keeps_the_evidence() {
     let harness = TestDatabase::create().await.expect("a test database");
     let pool = harness.pool();
-    let long_ago = now() - jiff::SignedDuration::from_hours(24 * 90);
-
-    // One published long ago, one published just now, one pending, one dead-lettered.
-    for (message, published) in [("old", true), ("fresh", true), ("pending", false)] {
-        let id = Uuid::now_v7();
-        Outbox::enqueue(pool, id, &command(), &payload(), None, long_ago)
+    for end in [
+        "published_at = now() - interval '90 days'",
+        "published_at = now()",
+        "enqueued_at = now() - interval '90 days'",
+        "undeliverable_at = now() - interval '90 days'",
+    ] {
+        let message_id = Uuid::now_v7();
+        enqueue(pool, message_id, &command(), &payload(), None)
             .await
             .expect("enqueuing");
-        if published {
-            let at = if message == "old" { long_ago } else { now() };
-            let outbox_id: Uuid =
-                sqlx::query_scalar("select outbox_id from operations.outbox where message_id = $1")
-                    .bind(id)
-                    .fetch_one(pool)
-                    .await
-                    .expect("the row");
-            Outbox::mark_published(pool, outbox_id, at)
-                .await
-                .expect("marking published");
-        }
-    }
-    let doomed = Uuid::now_v7();
-    Outbox::enqueue(pool, doomed, &command(), &payload(), None, long_ago)
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "update operations.outbox set {end} where message_id = $1"
+        )))
+        .bind(message_id)
+        .execute(pool)
         .await
-        .expect("enqueuing");
-    let outbox_id: Uuid =
-        sqlx::query_scalar("select outbox_id from operations.outbox where message_id = $1")
-            .bind(doomed)
-            .fetch_one(pool)
-            .await
-            .expect("the row");
-    for _ in 0..12 {
-        Outbox::mark_failed(pool, outbox_id, "no broker", long_ago)
-            .await
-            .expect("failing");
+        .expect("aging the row");
     }
 
-    let before = now() - jiff::SignedDuration::from_hours(24 * 30);
-    let removed = Outbox::collect_published(pool, before, 1000)
+    let mut connection = pool.acquire().await.expect("a connection");
+    let month = Duration::from_hours(24 * 30);
+    let removed = outbox()
+        .delete_published(&mut connection, month, 100)
         .await
         .expect("collecting");
     assert_eq!(removed, 1, "only the message published outside the window");
+    assert_eq!(counts(pool).await, (1, 1));
 
-    let stats = Outbox::stats(pool, now()).await.expect("stats");
-    assert_eq!(
-        stats.pending, 1,
-        "an undelivered message is not retention's business"
-    );
-    assert_eq!(
-        stats.dead_lettered, 1,
-        "a dead-lettered message is evidence and is kept until a person resolves it",
-    );
-
+    // The cleanup closes the pool, and that waits for each connection that is out.
+    drop(connection);
     harness.cleanup().await.expect("cleanup");
 }
 
-/// O-15. The inbox keeps an unprocessed record however old it is.
-///
-/// An unprocessed row is a message that was claimed and never finished. Deleting it erases the
-/// evidence AND lets the message be applied again on the next redelivery, which is the exact failure
-/// the inbox exists to prevent.
+/// O-15. The inbox keeps a message for each durable, and forgets it only after its window.
 #[tokio::test]
-async fn retention_never_removes_an_unfinished_inbox_record() {
+async fn the_inbox_admits_a_message_once_for_each_durable() {
     let harness = TestDatabase::create().await.expect("a test database");
-    let pool = harness.pool();
-    let long_ago = now() - jiff::SignedDuration::from_hours(24 * 90);
+    let mut connection = harness.pool().acquire().await.expect("a connection");
+    let message_id = Uuid::now_v7();
+    let subject = "evt.platform.operation.reported.v1";
 
-    let finished = Uuid::now_v7();
-    let claimed = Uuid::now_v7();
-    for message_id in [finished, claimed] {
-        let reception = Inbox::begin(pool, message_id, &command(), "ratatoskr-edge", long_ago)
-            .await
-            .expect("beginning");
-        assert_eq!(reception, Reception::First);
+    for (durable, first) in [("one", true), ("one", false), ("two", true)] {
+        assert_eq!(
+            inbox()
+                .record(&mut connection, durable, message_id, subject)
+                .await
+                .expect("recording"),
+            first,
+            "{durable}"
+        );
     }
-    Inbox::finish(pool, finished, Outcome::Applied, long_ago)
+    sqlx::query("update operations.inbox set consumed_at = now() - interval '90 days' where consumer = 'one'")
+        .execute(&mut *connection)
         .await
-        .expect("finishing");
-
-    let before = now() - jiff::SignedDuration::from_hours(24 * 30);
-    let removed = Inbox::collect_processed(pool, before, 1000)
+        .expect("aging the row");
+    let removed = inbox()
+        .delete_consumed(&mut connection, Duration::from_hours(24 * 30), 100)
         .await
         .expect("collecting");
     assert_eq!(removed, 1);
-    assert_eq!(
-        Inbox::unprocessed(pool).await.expect("counting"),
-        1,
-        "the claimed-and-never-finished record survives any window",
-    );
 
+    drop(connection);
     harness.cleanup().await.expect("cleanup");
 }

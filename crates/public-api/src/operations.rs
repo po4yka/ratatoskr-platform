@@ -7,7 +7,7 @@ use axum::extract::{Path, State};
 use axum::response::{IntoResponse as _, Response};
 use platform_api_doc::{In, Method, Parameter, Payload, ResponseDoc, RouteDoc, Security};
 use platform_core::FailureKind;
-use platform_eventing::{MessageClass, Outbox, PLATFORM_PRODUCER, Subject};
+use platform_eventing::{MessageClass, PLATFORM_PRODUCER, Subject};
 use ratatoskr_event_envelope::{
     CommandEnvelope, CommandPayload as _, EnvelopeSchemaVersion, ProducerName,
 };
@@ -477,13 +477,12 @@ pub async fn cancel(
     if let platform_operations::Cancellation::Requested(recorded) = &outcome {
         // One command per request recorded. The audit record below keeps the correlation of the
         // original acceptance, which joins it to the request that started the work.
-        if let Err(error) = Outbox::enqueue(
+        if let Err(error) = platform_eventing::enqueue(
             &mut *transaction,
             command_id,
             &subject,
             &payload,
             Some(operation_id),
-            now,
         )
         .await
         {

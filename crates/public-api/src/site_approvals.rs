@@ -15,7 +15,7 @@ use axum::body::Body;
 use axum::response::{IntoResponse as _, Response};
 use platform_api_doc::{In, Method, Parameter, Payload, ResponseDoc, RouteDoc, Security};
 use platform_core::FailureKind;
-use platform_eventing::{MessageClass, Outbox, PLATFORM_PRODUCER, Subject};
+use platform_eventing::{MessageClass, PLATFORM_PRODUCER, Subject};
 use platform_identity::audit::{self, AuditEvent, AuditOutcome};
 use ratatoskr_event_envelope::{
     EnvelopeSchemaVersion, EventEnvelope, EventPayload as _, ProducerName,
@@ -446,7 +446,7 @@ async fn announce(
     let subject =
         Subject::new(MessageClass::Event, SiteApprovalChanged::EVENT_TYPE).map_err(internal)?;
     let envelope = serde_json::to_value(envelope).map_err(internal)?;
-    Outbox::enqueue(&mut **transaction, event_id, &subject, &envelope, None, now)
+    platform_eventing::enqueue(&mut **transaction, event_id, &subject, &envelope, None)
         .await
         .map_err(|error| {
             tracing::error!(%error, "a site approval event could not be enqueued");

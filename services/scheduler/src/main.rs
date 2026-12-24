@@ -14,7 +14,7 @@
 //! it has been applied and refuses to start if it has not.
 //!
 //! **It does not reach the broker.** The command is written to `operations.outbox` and stops there;
-//! `ratatoskr-edge` moves it to NATS. That is one pump on one host, decided in ADR-0013 rather than
+//! `ratatoskr-edge` moves it to NATS. That is one relay on one host, decided in ADR-0013 rather than
 //! deferred: a scheduler that cannot reach the broker still records its occurrence durably, and the
 //! consequence — no edge means no command leaves the machine — is a backlog an operator can see
 //! rather than an occurrence nobody kept. `RATATOSKR__BUS__URL` is therefore not read by this
@@ -41,7 +41,7 @@ const ROLE: RuntimeRole = RuntimeRole::Scheduler;
 const TICK_INTERVAL: Duration = Duration::from_secs(1);
 
 /// How many schedules one pass handles. A bound, so one pass cannot become unbounded work — the
-/// same reason the outbox pump claims a batch rather than everything due.
+/// same reason the outbox relay claims a batch rather than everything due.
 const TICK_BATCH: i64 = 32;
 
 /// Scheduler's contribution, which is a background loop and no routes.
@@ -82,6 +82,7 @@ impl platform_http::PublicRoutes for SchedulerLoop {
             routes: axum::Router::new(),
             database: Some(database.clone()),
             tasks: vec![spawn_publisher(database.pool().clone())],
+            finish: None,
         })
     }
 }
@@ -140,7 +141,7 @@ fn spawn_publisher(pool: PgPool) -> tokio::task::JoinHandle<()> {
 ///
 /// The rule this buys into: nothing in this binary may block the thread. Every I/O it performs is
 /// `sqlx` over Tokio, and the one synchronous file read in the workspace —
-/// `NatsPublisher::connect_with_nkey` — is in a binary this one does not share code with.
+/// `BusConnection::connect_with_nkey` — is in a binary this one does not share code with.
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     if std::env::args().nth(1).as_deref() == Some("check-config") {

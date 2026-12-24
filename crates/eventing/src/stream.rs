@@ -21,6 +21,8 @@ use std::time::Duration;
 
 use async_nats::jetstream;
 
+use ratatoskr_service_runtime::ConsumerSpec;
+
 use crate::EventingError;
 
 /// How long a redelivery of the same `Nats-Msg-Id` is collapsed by the server.
@@ -37,9 +39,8 @@ const DUPLICATE_WINDOW: Duration = Duration::from_mins(2);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WhenFull {
     /// Refuse the publish. Correct for **commands**: the transactional outbox is the durable copy,
-    /// so a refused publish becomes a retry, a bounded backoff and finally a dead-lettered row
-    /// carrying its last error — every step of which an operator can see. Dropping the command
-    /// instead would lose work that a client was told had been accepted.
+    /// so a refused publish becomes a retry with a bounded backoff, which an operator can see. Dropping
+    /// the command instead would lose work that a client was told had been accepted.
     RefusePublish,
 
     /// Drop the oldest. Correct for **events**: an event is a fact that has already happened, the
@@ -196,12 +197,32 @@ impl FixedConsumerSpec {
         self
     }
 
+    /// What a consumer of Edge compares the durable with before it reads it.
+    #[must_use]
+    pub fn runtime(&self) -> ConsumerSpec {
+        ConsumerSpec::new(
+            self.stream,
+            self.durable_name,
+            self.filters(),
+            Duration::from_secs(self.ack_wait_seconds),
+        )
+        .max_deliver(self.max_deliver)
+    }
+
     /// The `JetStream` configuration this spec describes: a pull consumer, replay instant.
     #[must_use]
     pub fn config(&self) -> jetstream::consumer::pull::Config {
         jetstream::consumer::pull::Config {
             durable_name: Some(self.durable_name.to_owned()),
-            filter_subject: self.filter_subject.to_owned(),
+            // The server keeps one filter and several filters in two different members.
+            filter_subject: match self.also_filter_subject {
+                None => self.filter_subject.to_owned(),
+                Some(_) => String::new(),
+            },
+            filter_subjects: match self.also_filter_subject {
+                None => Vec::new(),
+                Some(_) => self.filters().into_iter().map(str::to_owned).collect(),
+            },
             ack_policy: match self.ack {
                 AckMode::Explicit => jetstream::consumer::AckPolicy::Explicit,
                 AckMode::None => jetstream::consumer::AckPolicy::None,
@@ -495,11 +516,10 @@ pub const SITE_EVENTS_SUBJECTS: [&str; 2] = [
     "evt.sites.draft.changed.v1",
 ];
 
-/// Edge's own consumers, which `consumer::run` creates when each one first runs.
+/// Edge's own consumers.
 ///
-/// They are NOT created from this table, and no service verifies them. They are listed here so that
-/// the lag sampler (`observe::sample_bus`) describes them with the same name, stream and filter the
-/// consumers use, in one place that a rename cannot miss (XR-021 CONTRACTS.md R5-13).
+/// `ensure_fixed_topology` creates them like the durables of the other services, the consumers compare
+/// them with this table, and the lag sampler (`observe::sample_bus`) describes them.
 pub const EDGE_INTERNAL_CONSUMERS: [FixedConsumerSpec; 5] = [
     FixedConsumerSpec::standard(
         EVENT_STREAM,
@@ -549,14 +569,11 @@ const BROWSER_WORKER_COMPLETIONS_MAX_AGE: Duration = Duration::from_hours(24);
 /// The default retention: seven days.
 ///
 /// Long enough that a broker outage over a weekend does not lose an event, short enough that the
-/// store is not an archive. Nothing reads a week-old command: the outbox would have dead-lettered it
-/// long before.
+/// store is not an archive.
 ///
-/// Derived from `platform_core::config::EVENT_RETENTION_DAYS` rather than written here, because the
-/// inbox retention window must not be shorter than it — startup rule V17 — and a second copy of the
-/// number is how the two would come to disagree. A test asserts they are still the same value.
-const DEFAULT_MAX_AGE: Duration =
-    Duration::from_hours(24 * platform_core::config::EVENT_RETENTION_DAYS);
+/// `ratatoskr-service-runtime` deletes an inbox row after eight days. A longer age here would let the
+/// bus deliver a message again after its row is gone, and the message would be applied twice.
+const DEFAULT_MAX_AGE: Duration = Duration::from_hours(24 * 7);
 
 impl StreamSpec {
     /// A command stream, which refuses a publish rather than dropping work.
@@ -721,6 +738,7 @@ pub async fn ensure_fixed_consumers(
         let wanted = spec.config();
         if found.durable_name != wanted.durable_name
             || found.filter_subject != wanted.filter_subject
+            || !same_subjects(&found.filter_subjects, &wanted.filter_subjects)
             || found.ack_policy != wanted.ack_policy
             || found.deliver_policy != wanted.deliver_policy
             || found.ack_wait != wanted.ack_wait
@@ -736,6 +754,11 @@ pub async fn ensure_fixed_consumers(
         }
     }
     Ok(())
+}
+
+/// Whether two filter lists name the same subjects. Their order means nothing.
+fn same_subjects(one: &[String], other: &[String]) -> bool {
+    one.len() == other.len() && one.iter().all(|subject| other.contains(subject))
 }
 
 /// Ensures the KV bucket the browser worker records completions in exists.
@@ -767,8 +790,9 @@ pub async fn ensure_domain_topology(context: &jetstream::Context) -> Result<(), 
     ensure_completion_bucket(context).await
 }
 
-/// Ensures every fixed durable of every table, and the KV bucket, exist. Edge calls this once at
-/// startup, after the two stream declarations, and it is the only place a durable is created.
+/// Ensures every fixed durable of every table, and the KV bucket, exist. Edge calls this at startup,
+/// after the two stream declarations, and again when one of its consumers is down. It is the only place
+/// a durable is created.
 ///
 /// # Errors
 ///
@@ -778,5 +802,6 @@ pub async fn ensure_fixed_topology(context: &jetstream::Context) -> Result<(), E
     ensure_fixed_consumers(context, &SOCIAL_CAPTURE_CONSUMERS).await?;
     ensure_fixed_consumers(context, &TELEGRAM_NOTIFICATION_CONSUMERS).await?;
     ensure_fixed_consumers(context, &AI_ARCHIVE_REPORT_CONSUMERS).await?;
+    ensure_fixed_consumers(context, &EDGE_INTERNAL_CONSUMERS).await?;
     ensure_domain_topology(context).await
 }

@@ -11,73 +11,22 @@
     reason = "assertions in a test binary"
 )]
 
-use std::io::{Read, Write as _};
 use std::net::TcpStream;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
-use std::time::Duration;
 
 use platform_persistence::test_support::TestDatabase;
 
 mod boot_support;
 
 use boot_support::{
-    built_binary, bus_url, drain, probe_ready, strip_ansi, terminate, wait_until_ready,
+    BOOT_CREDENTIAL, built_binary, bus_url, drain, probe_ready, public_get, seed_browser_session,
+    strip_ansi, terminate, wait_until_ready,
 };
 
 /// Serializes the tests that start edge on the fixed ports of this file.
 static EDGE_BOOT_LOCK: Mutex<()> = Mutex::new(());
-
-/// The bearer credential `seed_browser_session` installs.
-const BOOT_CREDENTIAL: &str = "boot-capabilities-credential-0000";
-
-/// A user with a live browser session that authenticates with [`BOOT_CREDENTIAL`] on Edge.
-fn seed_browser_session(runtime: &tokio::runtime::Runtime, database: &TestDatabase) {
-    runtime.block_on(async {
-        let now = jiff::Timestamp::now(); // wall-clock: the spawned edge binary checks session expiry against its own clock
-        let user = platform_identity::user::create_user(database.pool(), now)
-            .await
-            .expect("a user");
-        platform_identity::session::create_session(
-            database.pool(),
-            &platform_identity::NewSession {
-                user_id: user.user_id,
-                kind: platform_identity::SessionKind::Browser,
-                device_id: None,
-                audience: "edge",
-                token: Some(platform_public_api::auth::credential_digest(
-                    BOOT_CREDENTIAL,
-                )),
-                issued_at: now,
-                expires_at: now + jiff::SignedDuration::from_hours(1),
-            },
-        )
-        .await
-        .expect("a session");
-    });
-}
-
-/// One `GET` written onto a raw socket to the public listener, with a bearer credential. Returns the
-/// status line and the body.
-fn public_get(port: u16, path: &str, credential: &str) -> Option<(String, String)> {
-    let mut socket = TcpStream::connect(("127.0.0.1", port)).ok()?;
-    socket.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
-    socket
-        .write_all(
-            format!(
-                "GET {path} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {credential}\r\n\
-                 Connection: close\r\n\r\n"
-            )
-            .as_bytes(),
-        )
-        .ok()?;
-    let mut response = String::new();
-    socket.read_to_string(&mut response).ok()?;
-    let (head, body) = response.split_once("\r\n\r\n")?;
-    let status = head.lines().next()?.to_owned();
-    Some((status, body.to_owned()))
-}
 
 /// B-13 (XR-021 R3-13). Edge booted with the SHIPPED route table, on a host where none of the
 /// domain services or archive receivers is running, is ready: the receivers are optional, so a start

@@ -36,6 +36,9 @@ tracing.workspace   = true
 # The disposable-database harness. Every statement in this crate runs against a real PostgreSQL in
 # the integration suite, which is what replaces the compile-time checking the `sqlx::query!` macros
 # would give.
+ratatoskr-service-runtime.workspace = true
+tokio-util.workspace = true
+ratatoskr-platform-eventing = { workspace = true, features = ["test-support"] }
 ratatoskr-platform-persistence = { workspace = true, features = ["test-support"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "sync"] }
 async-nats.workspace = true

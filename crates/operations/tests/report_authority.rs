@@ -8,8 +8,9 @@
     reason = "assertions in a test binary"
 )]
 
-use platform_eventing::inbox::Outcome;
-use platform_eventing::{Incoming, Subject, deliver};
+use platform_eventing::Outcome;
+use platform_eventing::consumer::test_support::deliver;
+use platform_eventing::{Incoming, Subject};
 use platform_operations::ProgressProjection;
 use platform_operations::authority::{AUTHORITY, Producers, producers_for};
 use platform_persistence::test_support::TestDatabase;
@@ -355,7 +356,7 @@ async fn a_kind_with_no_row_is_rejected_for_every_producer() {
 }
 
 /// A report exactly as the two AI archive services publish it today: the envelope their
-/// `operation_report_envelope` builds carries no `tenant_id`, and their outbox pump publishes the
+/// `operation_report_envelope` builds carries no `tenant_id`, and their outbox relay publishes the
 /// stored document unchanged. The tenant of an AI-archive import is bound by Platform's own
 /// acceptance record, so this shape must keep being applied (XR-021 R2-02, AI-archive amendment).
 fn archive_service_message(provider: &str, operation_id: Uuid) -> Incoming {

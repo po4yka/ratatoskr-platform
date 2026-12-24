@@ -1,7 +1,7 @@
 //! The site event stream `GET /v1/sites/{site}/events` (workspace change
 //! `add-site-owner-editing-and-live`, spec `site-live-events`). Events reach the stream through the
 //! projection that Edge's durable `platform_site_events` feeds, driven here through
-//! `consumer::deliver`, which is what the consumer calls for each message.
+//! `consumer::test_support::deliver`, which is what the consumer calls for each message.
 
 #![allow(
     clippy::expect_used,
@@ -180,7 +180,7 @@ async fn deliver(pool: &sqlx::PgPool, hub: &Arc<SiteEventHub>, incoming: &Incomi
         hub: Arc::clone(hub),
     };
     let now = jiff::Timestamp::now(); // wall-clock: the hub keeps events by the real-time window
-    platform_eventing::consumer::deliver(pool, &projection, incoming, now)
+    platform_eventing::consumer::test_support::deliver(pool, &projection, incoming, now)
         .await
         .expect("the projection applies the event");
 }
@@ -600,7 +600,9 @@ async fn rolled_back_delivery_sends_nothing() {
     for statement in [
         "create function operations.refuse_inbox_finish() returns trigger language plpgsql
            as $$ begin raise exception 'the inbox refuses'; end $$",
-        "create trigger refuse_inbox_finish before update on operations.inbox
+        // Deferred: the handler has run when the commit fails.
+        "create constraint trigger refuse_inbox_finish after insert on operations.inbox
+           deferrable initially deferred
            for each row execute function operations.refuse_inbox_finish()",
     ] {
         sqlx::query(statement)
@@ -614,8 +616,13 @@ async fn rolled_back_delivery_sends_nothing() {
     };
     let redelivered = released('a');
     let now = jiff::Timestamp::now(); // wall-clock: the hub keeps events by the real-time window
-    let failed =
-        platform_eventing::consumer::deliver(harness.pool(), &projection, &redelivered, now).await;
+    let failed = platform_eventing::consumer::test_support::deliver(
+        harness.pool(),
+        &projection,
+        &redelivered,
+        now,
+    )
+    .await;
     assert!(failed.is_err(), "the delivery rolls back");
     let mut buffer = String::new();
     assert_eq!(

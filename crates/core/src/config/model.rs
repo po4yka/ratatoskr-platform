@@ -527,32 +527,17 @@ pub struct BusConfig {
     pub nkey_seed_path: Option<std::path::PathBuf>,
 }
 
-/// How long the event stream keeps a message, in days.
-///
-/// It lives here, in the crate every other one depends on, because two subsystems must agree about
-/// it and neither can depend on the other. `platform_eventing` builds the `JetStream` `max_age` from
-/// it, and startup rule V17 refuses an inbox retention window shorter than it — a window that
-/// expires before the stream does deletes the deduplication record while the message that record
-/// refuses is still redeliverable, which turns at-least-once into at-least-twice on the one path
-/// built to prevent that.
-pub const EVENT_RETENTION_DAYS: u64 = 7;
-
 /// How long each mechanical table is kept.
 ///
 /// "Mechanical" is the boundary and it is deliberate: everything here is a record the SYSTEM writes
-/// for its own correctness — a deduplication marker, a published message, a security decision, an
+/// for its own correctness — a published message, a security decision, an
 /// occurrence — and deleting one changes nothing a user can see. `operations.operations` is
 /// deliberately absent. Operation history is a user-visible record, so how long it is kept is a
 /// product decision with a person on the other end of it, and no milestone owns that decision yet.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RetentionConfig {
-    /// `RATATOSKR__RETENTION__INBOX_DAYS`. Default 30, and never below
-    /// [`EVENT_RETENTION_DAYS`] (rule V17).
-    #[serde(default = "default_inbox_days")]
-    pub inbox_days: u64,
-
-    /// `RATATOSKR__RETENTION__OUTBOX_DAYS`. Default 30. Published rows only: a dead-lettered row is
+    /// `RATATOSKR__RETENTION__OUTBOX_DAYS`. Default 30. Published rows only: an undeliverable row is
     /// evidence of work that was accepted and never delivered, and it is kept until somebody
     /// resolves it.
     #[serde(default = "default_outbox_days")]
@@ -575,16 +560,11 @@ pub struct RetentionConfig {
 impl Default for RetentionConfig {
     fn default() -> Self {
         Self {
-            inbox_days: default_inbox_days(),
             outbox_days: default_outbox_days(),
             audit_days: default_audit_days(),
             schedule_occurrence_days: default_schedule_occurrence_days(),
         }
     }
-}
-
-const fn default_inbox_days() -> u64 {
-    30
 }
 
 const fn default_outbox_days() -> u64 {

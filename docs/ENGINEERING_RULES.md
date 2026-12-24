@@ -68,7 +68,10 @@ result references, times and audit context.
 - Make every state transition repeatable, and do not promise exactly-once execution in the API.
 - Separate a transient infrastructure failure, which is retried with backoff, from a permanent
   validation or policy failure, which is not.
-- Exhausted work stays in a dead-letter state with its last error, so an operator can diagnose it.
+- The relay and the consumers come from `ratatoskr-service-runtime`. Do not write a second loop that publishes
+  or consumes: add a handler and a row to the table in `crates/eventing/src/stream.rs`.
+- A message that can never go out stays in a dead-letter state with its last error, so an operator can diagnose it.
+- The end of an operation withdraws its command that did not go out.
 
 ## Ingest
 

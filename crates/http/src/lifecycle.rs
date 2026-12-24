@@ -47,32 +47,10 @@ pub struct RuntimeState {
     archive_chatgpt_report: AtomicU8,
     archive_claude_receipt: AtomicU8,
     archive_claude_report: AtomicU8,
-    /// One state for each [`Projection`], in declaration order.
-    projections: [AtomicU8; 3],
-}
-
-/// A consumer that turns bus events into something Edge serves. Edge is stale without it, so each one
-/// counts for the `projections` readiness check.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Projection {
-    /// Operation reports, applied to `operations.operations`.
-    OperationReports,
-    /// Conflict events of notes.
-    NotesConflicts,
-    /// Site events, for the live event stream of a site.
-    SiteEvents,
-}
-
-impl Projection {
-    /// The name in the log.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::OperationReports => "operation_reports",
-            Self::NotesConflicts => "notes_conflicts",
-            Self::SiteEvents => "site_events",
-        }
-    }
+    /// The consumers of Edge, in the order of [`CONSUMER_CHECKS`].
+    consumers: [AtomicU8; CONSUMER_CHECKS.len()],
+    /// The relay that moves `operations.outbox` to the bus.
+    outbox: AtomicU8,
 }
 
 impl RuntimeState {
@@ -92,7 +70,8 @@ impl RuntimeState {
             archive_chatgpt_report: AtomicU8::new(BUS_ABSENT),
             archive_claude_receipt: AtomicU8::new(BUS_ABSENT),
             archive_claude_report: AtomicU8::new(BUS_ABSENT),
-            projections: [const { AtomicU8::new(BUS_ABSENT) }; 3],
+            consumers: [const { AtomicU8::new(BUS_ABSENT) }; CONSUMER_CHECKS.len()],
+            outbox: AtomicU8::new(BUS_ABSENT),
         };
         state.publish_readiness();
         state
@@ -183,28 +162,23 @@ impl RuntimeState {
         }
     }
 
-    /// Record whether one projection consumer holds its subscription.
-    pub fn set_projection_running(&self, projection: Projection, running: bool) {
-        let [reports, conflicts, sites] = &self.projections;
-        let state = match projection {
-            Projection::OperationReports => reports,
-            Projection::NotesConflicts => conflicts,
-            Projection::SiteEvents => sites,
-        };
-        set_dependency(state, running);
-        self.publish_readiness();
+    /// Record whether one consumer of [`CONSUMER_CHECKS`] reads its durable. Another name changes
+    /// nothing.
+    pub fn set_consumer_running(&self, consumer: CheckName, running: bool) {
+        let state = CONSUMER_CHECKS
+            .iter()
+            .zip(&self.consumers)
+            .find(|(name, _)| **name == consumer);
+        if let Some((_, state)) = state {
+            set_dependency(state, running);
+            self.publish_readiness();
+        }
     }
 
-    /// Whether every projection consumer runs, or `None` for a role that has none.
-    fn projections_running(&self) -> Option<bool> {
-        let states = self
-            .projections
-            .each_ref()
-            .map(|state| state.load(Ordering::Acquire));
-        states
-            .iter()
-            .any(|state| *state != BUS_ABSENT)
-            .then(|| !states.contains(&BUS_DOWN))
+    /// Record whether accepted work leaves the outbox.
+    pub fn set_outbox_publishing(&self, publishing: bool) {
+        set_dependency(&self.outbox, publishing);
+        self.publish_readiness();
     }
 
     /// Whether staging, receipt and report paths are all live for one provider.
@@ -311,7 +285,7 @@ impl RuntimeState {
             }
         }
 
-        for (name, state) in [
+        let dependencies = [
             (
                 CheckName::ArchiveChatgptReceipt,
                 &self.archive_chatgpt_receipt,
@@ -326,7 +300,10 @@ impl RuntimeState {
             ),
             (CheckName::ArchiveClaudeReport, &self.archive_claude_report),
             (CheckName::ArchiveStaging, &self.archive_staging),
-        ] {
+            (CheckName::Outbox, &self.outbox),
+        ];
+        let consumers = CONSUMER_CHECKS.into_iter().zip(&self.consumers);
+        for (name, state) in dependencies.into_iter().chain(consumers) {
             let state = state.load(Ordering::Acquire);
             if state != BUS_ABSENT {
                 let up = state == BUS_UP;
@@ -336,14 +313,6 @@ impl RuntimeState {
                     reason: (!up).then_some(CheckReason::DependencyUnavailable),
                 });
             }
-        }
-
-        if let Some(running) = self.projections_running() {
-            checks.push(Check {
-                name: CheckName::Projections,
-                state: CheckState::from_pass(running),
-                reason: (!running).then_some(CheckReason::DependencyUnavailable),
-            });
         }
 
         checks.sort_unstable_by_key(|check| check.name);
@@ -357,7 +326,7 @@ impl RuntimeState {
     /// importer, and preparation already refuses only the provider whose path is unavailable, so a
     /// receiver that is down, or not started yet, must not take Edge out of rotation. Everything
     /// else does: startup, drain, the database, the bus, the
-    /// projection consumers and the staging root Edge writes to.
+    /// outbox relay, the consumers of [`CONSUMER_CHECKS`] and the staging root Edge writes to.
     #[must_use]
     pub fn is_ready(&self) -> bool {
         self.startup_complete.load(Ordering::Acquire)
@@ -413,17 +382,38 @@ pub enum CheckName {
     /// The `NATS` client holds a connection. Present only for the role that opens one, which is
     /// `ratatoskr-edge` alone (ADR-0013).
     Bus,
+    /// The consumer of what Notes says about a refused or accepted edit reads its durable. This
+    /// check and the four below are present only for `ratatoskr-edge`.
+    ConsumerNoteConflicts,
+    /// The consumer of the reports of the services about an operation reads its durable.
+    ConsumerOperationReports,
+    /// The consumer of the schedules that a service registers reads its durable.
+    ConsumerScheduleRegistrations,
+    /// The consumer of the events of a site reads its durable.
+    ConsumerSiteEvents,
+    /// The consumer of the requests to erase messages from a stream reads its durable.
+    ConsumerStreamErasures,
     /// The database answers. Present only when one is configured: a role with no database reports no
     /// database check rather than a passing one, because a passing check for something that does not
     /// exist is the readiness equivalent of an always-zero metric.
     Database,
     /// No shutdown signal has arrived.
     Drain,
-    /// Every projection consumer holds its subscription. Present only for `ratatoskr-edge`.
-    Projections,
+    /// The relay publishes what the outbox holds. Present only for `ratatoskr-edge`.
+    Outbox,
     /// Configuration, telemetry and every configured listener are up.
     Startup,
 }
+
+/// The checks of the consumers of Edge that gate readiness. The two consumers of archive reports have
+/// checks of their own, which do not.
+pub const CONSUMER_CHECKS: [CheckName; 5] = [
+    CheckName::ConsumerNoteConflicts,
+    CheckName::ConsumerOperationReports,
+    CheckName::ConsumerScheduleRegistrations,
+    CheckName::ConsumerSiteEvents,
+    CheckName::ConsumerStreamErasures,
+];
 
 impl CheckName {
     /// Whether a failing check makes the process unready. The archive receiver checks describe

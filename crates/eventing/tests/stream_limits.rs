@@ -20,7 +20,7 @@ use std::time::Duration;
 
 use async_nats::jetstream;
 use platform_eventing::{
-    NatsPublisher, SOCIAL_CAPTURE_CONSUMERS, StreamSpec, StreamState,
+    BusConnection, SOCIAL_CAPTURE_CONSUMERS, StreamSpec, StreamState,
     TELEGRAM_NOTIFICATION_CONSUMER, TELEGRAM_NOTIFICATION_CONSUMERS, TELEGRAM_NOTIFICATION_SUBJECT,
     WhenFull, ensure_fixed_consumers,
 };
@@ -65,7 +65,7 @@ fn every_limit_that_matters_is_stated() {
 /// S-2. The asymmetry between the two kinds of stream, which is the whole decision.
 ///
 /// A command stream refuses a publish when it is full, because the outbox is the durable copy and a
-/// refusal becomes a retry, a bounded backoff and finally a dead-lettered row an operator can read.
+/// refusal becomes a retry with a bounded backoff that an operator can see.
 /// An event stream drops its oldest, because an event is a fact its producer already recorded and a
 /// consumer far enough behind to hit the limit is not helped by keeping more of them.
 #[test]
@@ -93,7 +93,7 @@ fn commands_refuse_and_events_drop() {
 /// broker rather than the behaviour of this code.
 #[tokio::test]
 async fn the_broker_creates_the_stream_with_the_stated_limits() {
-    let publisher = NatsPublisher::connect(&nats_url())
+    let publisher = BusConnection::connect(&nats_url())
         .await
         .expect("a broker; docker compose up -d");
     let name = format!("t_{}", Uuid::now_v7().simple());
@@ -138,7 +138,7 @@ async fn the_broker_creates_the_stream_with_the_stated_limits() {
 /// told had been accepted, deleted with no error anywhere.
 #[tokio::test]
 async fn a_full_command_stream_refuses_rather_than_deletes() {
-    let publisher = NatsPublisher::connect(&nats_url())
+    let publisher = BusConnection::connect(&nats_url())
         .await
         .expect("a broker; docker compose up -d");
     let name = format!("t_{}", Uuid::now_v7().simple());
@@ -189,7 +189,7 @@ async fn a_full_command_stream_refuses_rather_than_deletes() {
 /// invisible, so the difference is now returned and the caller warns.
 #[tokio::test]
 async fn an_existing_stream_with_other_limits_is_reported_not_silently_accepted() {
-    let publisher = NatsPublisher::connect(&nats_url())
+    let publisher = BusConnection::connect(&nats_url())
         .await
         .expect("a broker; docker compose up -d");
     let name = format!("t_{}", Uuid::now_v7().simple());
@@ -232,20 +232,13 @@ async fn an_existing_stream_with_other_limits_is_reported_not_silently_accepted(
         .expect("cleaning up");
 }
 
-/// S-6. The stream's retention and the configuration constant it is built from are the same value.
-///
-/// They have to be: startup rule V17 refuses an inbox window below
-/// `platform_core::config::EVENT_RETENTION_DAYS`, and the guarantee that buys is only real if the
-/// stream really does keep messages for that long. The constant lives in `platform_core` — the crate
-/// both sides can depend on — and this asserts the derivation still holds after a change to either.
+/// S-6. Both streams keep a message for seven days. `ratatoskr-service-runtime` forgets an inbox row
+/// after eight, so a message is never delivered again after its row is gone.
 #[test]
-fn the_stream_keeps_messages_for_exactly_the_documented_window() {
-    let spec = StreamSpec::event_stream();
-    assert_eq!(
-        spec.max_age,
-        std::time::Duration::from_secs(platform_core::config::EVENT_RETENTION_DAYS * 24 * 3600),
-    );
-    assert_eq!(StreamSpec::command_stream().max_age, spec.max_age);
+fn the_streams_forget_a_message_before_the_inbox_does() {
+    for spec in [StreamSpec::event_stream(), StreamSpec::command_stream()] {
+        assert_eq!(spec.max_age, std::time::Duration::from_hours(24 * 7));
+    }
 }
 
 /// S-7. Provider identities never create a consumer: Edge fixes every durable/filter pair before
@@ -253,7 +246,7 @@ fn the_stream_keeps_messages_for_exactly_the_documented_window() {
 /// command visibility.
 #[tokio::test]
 async fn edge_preprovisions_each_fixed_social_browser_capture_consumer() {
-    let publisher = NatsPublisher::connect(&nats_url())
+    let publisher = BusConnection::connect(&nats_url())
         .await
         .expect("a broker; docker compose up -d");
     publisher
@@ -292,7 +285,7 @@ async fn edge_preprovisions_each_fixed_social_browser_capture_consumer() {
 /// is replaced by the correct one before the test returns.
 #[tokio::test]
 async fn fixed_consumer_inventory_refuses_delivery_policy_drift() {
-    let publisher = NatsPublisher::connect(&nats_url())
+    let publisher = BusConnection::connect(&nats_url())
         .await
         .expect("a broker; docker compose up -d");
     publisher

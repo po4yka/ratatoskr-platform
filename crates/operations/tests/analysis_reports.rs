@@ -7,8 +7,9 @@
     reason = "assertions in a test binary"
 )]
 
-use platform_eventing::inbox::Outcome;
-use platform_eventing::{Incoming, Subject, deliver};
+use platform_eventing::Outcome;
+use platform_eventing::consumer::test_support::deliver;
+use platform_eventing::{Incoming, Subject};
 use platform_operations::ProgressProjection;
 use platform_persistence::test_support::TestDatabase;
 use ratatoskr_identifiers::OperationId;
@@ -173,7 +174,7 @@ async fn an_end_that_overtakes_the_document_loses_nothing() {
     );
     assert_eq!(delivered(pool, &ended).await, Some(Outcome::Applied));
     let saved = message(EXTRACTOR, Some(OWNER), &document_saved(operation));
-    assert_eq!(delivered(pool, &saved).await, Some(Outcome::Stale));
+    assert_eq!(delivered(pool, &saved).await, Some(Outcome::Skipped));
 
     let last = snapshot(pool, operation).await;
     assert_eq!(last.status, OperationStatus::Succeeded);

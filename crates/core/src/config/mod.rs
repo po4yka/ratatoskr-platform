@@ -31,10 +31,10 @@ use figment::providers::{Env, Serialized};
 pub use crate::config::model::{
     AdminConfig, ArchiveStagingConfig, BusConfig, ChannelDigestsConfig,
     DEFAULT_ACTOR_REQUESTS_PER_MINUTE, DEFAULT_MAX_ARCHIVE_BYTES, DEFAULT_SITES_GATEWAY_PEER,
-    DEFAULT_STALE_AFTER_SECONDS, DatabaseConfig, EVENT_RETENTION_DAYS, GATEWAY_TRANSFER_PATHS,
-    GatewayConfig, GatewayRouteBudget, GatewayRouteBudgets, GatewayRouteClass, GatewayRouteConfig,
-    IdentityConfig, LogFormat, OperationsConfig, OtlpConfig, PlatformConfig, PublicConfig,
-    RetentionConfig, SchedulingConfig, ShutdownConfig, SitesConfig, TelemetryConfig,
+    DEFAULT_STALE_AFTER_SECONDS, DatabaseConfig, GATEWAY_TRANSFER_PATHS, GatewayConfig,
+    GatewayRouteBudget, GatewayRouteBudgets, GatewayRouteClass, GatewayRouteConfig, IdentityConfig,
+    LogFormat, OperationsConfig, OtlpConfig, PlatformConfig, PublicConfig, RetentionConfig,
+    SchedulingConfig, ShutdownConfig, SitesConfig, TelemetryConfig,
 };
 pub use crate::config::validate::{SHUTDOWN_CEILING_SECONDS, Violation};
 use crate::role::RuntimeRole;

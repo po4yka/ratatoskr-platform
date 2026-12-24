@@ -27,14 +27,12 @@ use ratatoskr_event_envelope::CommandEnvelope;
 use ratatoskr_operation_contracts::PlatformStreamErasureRequested;
 use uuid::Uuid;
 
-use crate::consumer::Handled;
-use crate::inbox::Outcome;
-use crate::{EVENT_STREAM, EventingError, Handler, Incoming, to_offset};
+use crate::{EVENT_STREAM, EventingError, Handler, Incoming, Outcome, to_offset};
 
 /// The command subject Edge consumes.
 pub const SUBJECT: &str = "cmd.platform.stream_erasure.requested.v1";
 
-/// The durable Edge's own consumer uses. Created by the consumer, not by the fixed table.
+/// The durable Edge's own consumer uses.
 pub const DURABLE: &str = "platform_stream_erasure";
 
 /// The producers whose commands are honoured: the two AI archive importers.
@@ -180,7 +178,7 @@ impl Handler for StreamErasureHandler {
         transaction: &mut sqlx::PgTransaction<'_>,
         message: &Incoming,
         now: Timestamp,
-    ) -> Result<Handled, EventingError> {
+    ) -> Result<Outcome, EventingError> {
         let Some(request) = Request::read(message) else {
             // Log the class only, never the content of the message.
             tracing::warn!(

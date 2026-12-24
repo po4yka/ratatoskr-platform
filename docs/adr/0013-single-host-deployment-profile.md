@@ -75,14 +75,14 @@ stream and reaching the JetStream API from a `cmd.>`-only identity were all refu
 
 That verification produced one finding worth stating here, because it changes how a failure is
 diagnosed: **a client cannot tell a permission denial from an unreachable broker.** A denied publish
-is simply never acknowledged, so the outbox records "the message was not acknowledged by the bus",
-backs the row off and eventually dead-letters it — the same text it would produce if NATS were down.
+is simply never acknowledged, so the outbox records `publish_failed`
+and tries again with a longer wait — the same as if NATS were down.
 The server logs `Publish Violation` with the subject and the nkey, and that log is the only place the
 difference is visible.
 
 **What this gives up.** S18 imagined per-role NATS subject allowlists for ingest and scheduler. They
 are gone, and they could not have worked: those roles publish through a shared outbox table that has
-no notion of which role wrote a row, so a NATS-side allowlist would have constrained the pump rather
+no notion of which role wrote a row, so a NATS-side allowlist would have constrained the relay rather
 than the writer. What constrains them instead is the pair of controls that CAN see the writer — the
 per-role PostgreSQL grants of `deploy/postgres/02-grants.sql`, and the `outbox_subject_is_a_valid_subject`
 CHECK. Both are weaker than a per-role subject allowlist would have been, and this is the trade.

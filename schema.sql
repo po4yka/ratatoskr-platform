@@ -1184,19 +1184,22 @@ create index operation_errors_operation_id_idx
 -- outside `ratatoskr-platform-eventing` writes to them.
 
 create table operations.outbox (
-    outbox_id         uuid        primary key,
-    message_id        uuid        not null,
+    -- The columns and the index that `ratatoskr-service-runtime` reads and writes. `operation_id` is
+    -- the only column of Platform's own.
+    message_id        uuid        primary key,
+    position          bigint      generated always as identity,
     subject           text        not null,
     payload           jsonb       not null,
-    operation_id      uuid        references operations.operations (operation_id) on delete cascade,
-    enqueued_at       timestamptz not null,
-    next_attempt_at   timestamptz not null,
-    attempts          integer     not null default 0,
+    enqueued_at       timestamptz not null default clock_timestamp(),
+    attempt_count     integer     not null default 0,
+    next_attempt_at   timestamptz not null default clock_timestamp(),
+    claimed_by        uuid,
     claimed_until     timestamptz,
-    claimed_by        text,
     published_at      timestamptz,
+    stream_sequence   bigint,
     last_error        text,
-    dead_lettered_at  timestamptz,
+    undeliverable_at  timestamptz,
+    operation_id      uuid        references operations.operations (operation_id) on delete cascade,
 
     -- The NATS subject grammar, fixed by ADR-0005: a class token, then the contract type name whose
     -- own grammar `ratatoskr-contracts` already validates. Enforced here as well as in Rust because
@@ -1205,36 +1208,25 @@ create table operations.outbox (
     -- allowlist the credential was issued for.
     constraint outbox_subject_is_a_valid_subject
         check (subject ~ '^(cmd|evt)\.[a-z][a-z0-9_-]{0,31}(\.[a-z][a-z0-9_-]{0,31}){1,3}\.v[1-9][0-9]{0,2}$'),
-    constraint outbox_attempts_is_not_negative
-        check (attempts >= 0),
+    constraint outbox_payload_is_an_object
+        check (jsonb_typeof(payload) = 'object'),
+    constraint outbox_attempt_count_is_not_negative
+        check (attempt_count >= 0),
     constraint outbox_claim_is_whole
         check ((claimed_until is null) = (claimed_by is null)),
-    constraint outbox_claimed_by_is_bounded
-        check (claimed_by is null or length(claimed_by) between 1 and 120),
-    -- A safe, bounded diagnostic. The publisher's error text reaches an operator through this
-    -- column, so the same rule as `operation_errors.message` applies: no newline, so no stack trace.
-    constraint outbox_last_error_is_a_short_safe_string
-        check (last_error is null or (length(last_error) between 1 and 200 and last_error !~ '[\n\r]')),
-    -- A row is published, or dead-lettered, or neither. Both at once would mean a message was
-    -- delivered and also abandoned, which no reader could interpret.
-    constraint outbox_is_not_both_published_and_dead_lettered
-        check (published_at is null or dead_lettered_at is null),
-    constraint outbox_published_at_is_not_before_enqueued_at
-        check (published_at is null or published_at >= enqueued_at),
+    -- A class such as `publish_failed`, never the text of the bus client. The log has the text.
+    constraint outbox_last_error_is_a_class
+        check (last_error ~ '^[a-z][a-z0-9_]{0,63}$'),
+    -- A message was delivered, or given up, or neither. Both at once has no meaning.
+    constraint outbox_has_one_final_state
+        check (published_at is null or undeliverable_at is null),
     -- A command may not be larger than the bus will carry.
     --
-    -- The publisher serializes `payload` straight onto NATS. A server refuses a publish above
-    -- `max_payload` — 8 MiB in `deploy/nats/ratatoskr.conf`, raised from the 1 MiB server default so
-    -- the archive and document facts other services publish fit — and the refusal arrives as a
-    -- message that was not acknowledged. The outbox reads that as a transport failure and does
-    -- exactly the wrong thing with it: it backs the row off and retries, forever, until twelve
-    -- attempts are spent. The 768 KiB bound below is Platform's own command limit, deliberately far
-    -- under the broker's: a command is a small instruction, not a payload.
-    --
-    -- The cost is not one row. `pump::run_once` claims a batch of 64 and publishes them in order, so
-    -- an oversized row consumes a claim slot every pass, and its retries are indistinguishable from
-    -- a broker outage in `last_error`. The whole queue behind it is delayed by a message that cannot
-    -- succeed on any attempt.
+    -- The server refuses a publish above `max_payload`, 8 MiB in `deploy/nats/ratatoskr.conf`, raised
+    -- from the 1 MiB default so that the archive and document facts of other services fit. The relay
+    -- gives such a message up at once, but by then the work was accepted. The 768 KiB bound is
+    -- Platform's own command limit, deliberately far under the one of the broker: a command is a
+    -- small instruction, not a payload.
     --
     -- Reachable by an operator rather than a client: `operations.schedules.payload` is arbitrary
     -- jsonb an operator writes, and it becomes the `payload` member of the command envelope. The two
@@ -1265,23 +1257,21 @@ comment on column operations.outbox.payload is
     'than a larger limit. Raising max_payload on the server without raising this constraint is '
     'safe; the reverse is not.';
 comment on column operations.outbox.claimed_until is
-    'A lease, not a flag. A publisher that crashes mid-batch leaves rows claimed; the lease expiring '
+    'A lease, not a flag. A relay that crashes mid-batch leaves rows claimed; the lease expiring '
     'is what returns them to the queue without an operator having to notice.';
 comment on column operations.outbox.next_attempt_at is
     'When this row may next be claimed. Bounded exponential backoff (ARCHITECTURE.md S8.2) is '
     'expressed by moving this forward rather than by sleeping, so backoff survives a restart.';
-comment on column operations.outbox.dead_lettered_at is
-    'AGENTS.md: exhausted work goes to a diagnosable dead-letter path rather than being silently '
-    'dropped. The row stays, with its last error and attempt count, and stops being claimable.';
+comment on column operations.outbox.undeliverable_at is
+    'When the relay gave the message up, because it is larger than the bus accepts. The row stays '
+    'with its error class as the diagnosable dead-letter path, and is never claimed again. A message '
+    'that the bus does not take for another reason is tried again without a limit.';
 
-create unique index outbox_message_id_key
-    on operations.outbox (message_id);
-
--- The publisher's only query: the oldest due, unclaimed, unfinished rows. A partial index keeps it
+-- The only query of the relay: the oldest due, unclaimed, unfinished rows. A partial index keeps it
 -- proportional to the backlog rather than to the history.
-create index outbox_due_idx
-    on operations.outbox (next_attempt_at, enqueued_at)
-    where published_at is null and dead_lettered_at is null;
+create index outbox_unpublished_idx
+    on operations.outbox (position)
+    where published_at is null and undeliverable_at is null;
 
 create index outbox_operation_id_idx
     on operations.outbox (operation_id)
@@ -1292,37 +1282,28 @@ create index outbox_operation_id_idx
 -- ---------------------------------------------------------------------------------------------
 
 create table operations.inbox (
-    message_id    uuid        primary key,
-    subject       text        not null,
-    producer      text        not null,
-    received_at   timestamptz not null,
-    processed_at  timestamptz,
-    outcome       text,
+    consumer     text        not null,
+    message_id   uuid        not null,
+    subject      text        not null,
+    outcome      text        not null,
+    consumed_at  timestamptz not null default clock_timestamp(),
 
-    constraint inbox_subject_is_a_valid_subject
-        check (subject ~ '^(cmd|evt)\.[a-z][a-z0-9_-]{0,31}(\.[a-z][a-z0-9_-]{0,31}){1,3}\.v[1-9][0-9]{0,2}$'),
-    -- The wire producer identity, whose grammar `ratatoskr-contracts` validates. Bounded here so an
-    -- unbounded value cannot arrive from a forged message (THREAT_MODEL.md, event forgery).
-    constraint inbox_producer_is_bounded
-        check (length(producer) between 1 and 64),
+    constraint inbox_message_is_consumed_once
+        primary key (consumer, message_id),
     constraint inbox_outcome_is_known
-        check (outcome is null or outcome in ('applied', 'duplicate', 'stale', 'rejected')),
-    constraint inbox_outcome_matches_completion
-        check ((outcome is not null) = (processed_at is not null))
+        check (outcome in ('applied', 'skipped', 'rejected'))
 );
 
 comment on table operations.inbox is
-    'The processed-event record. Delivery is at-least-once (ARCHITECTURE.md S19 invariant 7), so the '
-    'primary key IS the deduplication: inserting a message id that is already present is how a '
-    'consumer discovers it has seen the message, in the same statement rather than in a separate '
-    'read that another worker could race.';
+    'The processed messages, one row for each durable and message. Delivery is at-least-once '
+    '(ARCHITECTURE.md S19 invariant 7), so the primary key IS the deduplication: the insert that finds '
+    'a row is how a consumer discovers that it has seen the message. The row commits together with '
+    'the change that the message caused.';
+comment on column operations.inbox.consumer is
+    'The durable that delivered the message. Two durables may read the same message.';
 comment on column operations.inbox.outcome is
-    'What handling the message produced, in the vocabulary of the operation transition table: a '
-    'duplicate and a stale delivery are ordinary traffic and are counted, not failed (ADR-0002).';
-
-create index inbox_unprocessed_idx
-    on operations.inbox (received_at)
-    where processed_at is null;
+    'What handling the message produced. `skipped` is a repeat or a late report, which is ordinary '
+    'traffic (ADR-0002). `rejected` is a message that can never be applied.';
 
 -- ---------------------------------------------------------------------------------------------
 -- stream_erasure_audit

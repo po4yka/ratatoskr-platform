@@ -21,7 +21,7 @@ use axum::response::{IntoResponse as _, Response};
 use http::HeaderMap;
 use platform_api_doc::{In, Method, Parameter, Payload, ResponseDoc, RouteDoc, Security};
 use platform_core::FailureKind;
-use platform_eventing::{MessageClass, Outbox, Subject};
+use platform_eventing::{MessageClass, Subject};
 use platform_idempotency::{Digest, Outcome};
 use uuid::Uuid;
 
@@ -322,13 +322,12 @@ async fn accept(
         }
     };
 
-    if let Err(error) = Outbox::enqueue(
+    if let Err(error) = platform_eventing::enqueue(
         &mut *transaction,
         command_id,
         &subject,
         &payload,
         Some(operation.operation_id),
-        now,
     )
     .await
     {

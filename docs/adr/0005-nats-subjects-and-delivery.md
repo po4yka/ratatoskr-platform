@@ -102,8 +102,8 @@ then the old subject is withdrawn — the same expand/migrate/contract the contr
 ## Validation
 
 `crates/eventing/src/lib.rs` unit tests cover the grammar in both directions.
-`crates/eventing/tests/pump.rs` P-1 publishes to a real `JetStream` stream and asserts the broker
-holds exactly one message after two pump passes.
+`crates/eventing/tests/outbox.rs` runs the relay over the table. The tests of `ratatoskr-service-runtime` in
+`ratatoskr-contracts` publish to a real `JetStream` stream.
 
 ## Follow-up
 

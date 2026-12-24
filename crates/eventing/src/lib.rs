@@ -11,33 +11,30 @@
 //!   independently of the caller's transaction. Publishing is asynchronous, retried and may fail
 //!   forever. Putting them in one function is how a failed broker becomes a failed HTTP request.
 //! * **A duplicate and a failure.** At-least-once delivery makes redelivery ordinary traffic.
-//! * **A retry and a dead letter.** Retrying forever hides a poison message; dropping it loses work.
-//!   `AGENTS.md` requires a diagnosable dead-letter path, so an exhausted row stays, with its last
-//!   error and attempt count, and stops being claimable.
+//! * **A retry and a dead letter.** A message that the bus does not take now is tried again without a
+//!   limit, and readiness shows it. A message that the bus can never take stays with its error and is
+//!   not claimed again, because `AGENTS.md` requires a diagnosable dead-letter path.
 //! * **A subject and a message type.** The subject carries a class prefix so a credential can be
 //!   granted publish rights over commands without also granting them over events (`ARCHITECTURE.md`
 //!   S15, S18). See ADR-0005.
 
 use platform_persistence::PersistenceError;
+use ratatoskr_service_runtime::SchemaName;
 
+pub mod connection;
 pub mod consumer;
 pub mod content_capture;
-pub mod inbox;
 pub mod observe;
 pub mod outbox;
-pub mod publisher;
-pub mod pump;
 pub mod stream;
 pub mod stream_erasure;
 
-pub use crate::consumer::{ConsumerReport, Handler, Incoming, deliver};
+pub use crate::connection::{BusConnection, ConnectionError};
+pub use crate::consumer::{Handler, Incoming, inbox, spawn_consumer};
 pub use crate::content_capture::{
     CaptureSource, ContentCaptureCommand, ContentCaptureError, PLATFORM_PRODUCER, is_capture_url,
 };
-pub use crate::inbox::{Inbox, Reception};
-pub use crate::outbox::{ClaimedMessage, Outbox, OutboxStats};
-pub use crate::publisher::{NatsPublisher, PublishError, Publisher};
-pub use crate::pump::{PumpReport, run_once};
+pub use crate::outbox::{enqueue, outbox, spawn_relay, withdraw_commands};
 pub use crate::stream::{
     AI_ARCHIVE_REPORT_CONSUMERS, AckMode, BROWSER_WORKER_COMPLETIONS_BUCKET, COMMAND_STREAM,
     COMMAND_SUBJECTS, DOMAIN_CONSUMERS, EDGE_INTERNAL_CONSUMERS, EDGE_PROJECTION_CONSUMER,
@@ -47,6 +44,7 @@ pub use crate::stream::{
     TELEGRAM_NOTIFICATION_CONSUMERS, TELEGRAM_NOTIFICATION_SUBJECT, WhenFull,
     ensure_domain_topology, ensure_fixed_consumers, ensure_fixed_topology, sampled_consumers,
 };
+pub use ratatoskr_service_runtime::Outcome;
 
 /// A failure in the outbox, the inbox, or the subject grammar.
 #[derive(Debug, thiserror::Error)]
@@ -64,10 +62,6 @@ pub enum EventingError {
     /// that type is not `Clone` and this one crosses a task boundary.
     #[error("the bus could not be reached: {0}")]
     Bus(String),
-
-    /// The broker ended a subscription that nobody asked to stop, with its last error.
-    #[error("the subscription ended: {0}")]
-    SubscriptionEnded(String),
 
     /// The database refused or failed.
     #[error(transparent)]
@@ -206,14 +200,18 @@ fn is_token(segment: &str) -> bool {
     })
 }
 
+/// The schema of the outbox and the inbox.
+#[expect(
+    clippy::expect_used,
+    reason = "a constant that satisfies the grammar; every test that queues a message runs it"
+)]
+fn schema() -> SchemaName {
+    SchemaName::parse("operations").expect("a schema name")
+}
+
 pub(crate) fn to_offset(value: jiff::Timestamp) -> time::OffsetDateTime {
     time::OffsetDateTime::from_unix_timestamp_nanos(value.as_nanosecond())
         .unwrap_or(time::OffsetDateTime::UNIX_EPOCH)
-}
-
-pub(crate) fn from_offset(value: time::OffsetDateTime) -> jiff::Timestamp {
-    jiff::Timestamp::from_nanosecond(value.unix_timestamp_nanos())
-        .unwrap_or(jiff::Timestamp::UNIX_EPOCH)
 }
 
 #[cfg(test)]

@@ -74,6 +74,7 @@ impl platform_http::PublicRoutes for IngestRoutes {
             routes: platform_ingest::routes(state),
             database: Some(database),
             tasks: Vec::new(),
+            finish: None,
         })
     }
 }
