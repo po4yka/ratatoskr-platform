@@ -30,7 +30,13 @@ A capture of a post goes to the service of its provider and not to the extractor
   leads to a post, the command goes to the service of that provider with the acquisition `sent_link`. `captured_at`
   is the moment when Platform accepted it.
 - `RATATOSKR__CAPTURES__SENT_LINK_SERVICES` names the services that get such links: `x`, `instagram`, `threads`. The
-  default is none. The extractor gets the links of every service that is not named.
+  default is none. The extractor gets the links of every service that is not named. A named service without its
+  gateway route stops the start of Edge.
+- The two choices give different results:
+  - **Named:** the post is saved in the library of its provider, with the result `social.post`. X reads the text of
+    the post. Instagram and Threads save such a link without a text, so nothing analyses it.
+  - **Not named:** the extractor saves what the public page shows as a document, and Knowledge analyses it. When the
+    page shows no text without a sign-in, the capture fails.
 - These links lead to a post. The rules are not wider than the grammar of the service that gets the link.
 
 | Service | Hosts | Path |
@@ -46,7 +52,8 @@ A capture of a post goes to the service of its provider and not to the extractor
 - A webhook capture always goes to the extractor. A program sent it, and the social command states an explicit act
   of the user.
 
-Tests: `crates/public-api/src/sent_links.rs`, `crates/public-api/tests/capture.rs`.
+Tests: `crates/public-api/src/sent_links.rs`, `crates/public-api/tests/capture.rs`,
+`crates/core/tests/config_captures.rs`.
 
 ## Blob captures
 

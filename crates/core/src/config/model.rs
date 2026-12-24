@@ -390,7 +390,7 @@ pub struct CapturesConfig {
     /// `RATATOSKR__CAPTURES__SENT_LINK_SERVICES`. Default empty: the extractor gets every link.
     ///
     /// A service is named here only when it runs and accepts the acquisition `sent_link`. One that
-    /// does not would leave each such capture without an end.
+    /// does not would leave each such capture without an end. It needs its gateway route (rule V27).
     #[serde(default)]
     pub sent_link_services: BTreeSet<SocialService>,
 }
