@@ -91,6 +91,22 @@ pub const AUTHORITY: &[(&str, Producers)] = &[
     ("github.sync", Producers::Listed(GITHUB_PRODUCERS)),
 ];
 
+/// The one service that continues the work of another one, as `(kind, reporter, second producer)`.
+///
+/// The extractor saves the document of a capture and hands it to the analysis, which Knowledge ends.
+/// The operation stays dispatched to the extractor, so [`accept`](crate::accept) refuses the second
+/// producer as a reporter, and a capture of a social provider has none.
+const SECOND_PRODUCERS: &[(&str, &str, &str)] = &[(
+    "content.capture.submit",
+    "ratatoskr-extractor",
+    "ratatoskr-knowledge",
+)];
+
+/// Whether `producer` continues the work of `kind` that was dispatched to `reporter`.
+fn continues(kind: &str, reporter: &str, producer: &str) -> bool {
+    SECOND_PRODUCERS.contains(&(kind, reporter, producer))
+}
+
 /// The row for `kind`, if the table has one.
 #[must_use]
 pub fn producers_for(kind: &str) -> Option<&'static Producers> {
@@ -114,7 +130,8 @@ pub fn allows(kind: &str, producer: &str) -> bool {
 /// `envelope_tenant` is the wire text of the envelope `tenant_id` (`user:<uuid>`), or `None` when
 /// the envelope has none. A kind without a row is refused, and so is a listed kind whose tenant is
 /// missing, malformed or not the owner's, whose operation recorded no `reporter`, or whose recorded
-/// `reporter` is not `producer`.
+/// `reporter` is not `producer`. One second producer is allowed: Knowledge for a capture of the
+/// extractor.
 ///
 /// A [`Producers::ProviderBound`] kind is the one place a missing tenant is tolerated, and only
 /// when `acceptance_bound` says the caller found Platform's own acceptance record for the
@@ -141,7 +158,11 @@ pub fn authorize(
     };
     match producers_for(kind) {
         Some(Producers::Listed(listed)) => {
-            tenant_ok && listed.contains(&producer) && reporter == Some(producer)
+            tenant_ok
+                && reporter.is_some_and(|reporter| {
+                    (reporter == producer && listed.contains(&producer))
+                        || continues(kind, reporter, producer)
+                })
         }
         Some(Producers::ProviderBound) => {
             if envelope_tenant.is_some() {

@@ -35,5 +35,5 @@ the service that does the work. It never claims an outcome that the service did 
   first terminal status stands, later cancels answer with it, and no command is published after it.
 - A report that arrives after the request keeps its own terminal status. The recorded request stays in the
   audit trail.
-- The reaper fails a silent operation with `platform.operation.stale` even when a cancel is pending. It never
+- The reaper ends a silent operation with `platform.operation.stale` even when a cancel is pending. It never
   marks it `cancelled`, because no service confirmed a stop.

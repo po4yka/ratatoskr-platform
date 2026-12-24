@@ -151,7 +151,7 @@ async fn a_capture_report_from_a_producer_outside_the_list_is_rejected() {
         "ratatoskr-chatgpt",
         "ratatoskr-claude",
         "ratatoskr-channel-digests",
-        "ratatoskr-knowledge",
+        "ratatoskr-github",
     ] {
         expect(
             pool,

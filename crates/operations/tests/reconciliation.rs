@@ -210,6 +210,53 @@ async fn a_silent_operation_is_failed_with_its_error() {
     harness.cleanup().await.expect("cleanup");
 }
 
+/// R-7. An operation that already saved something ends as a partial success, because its result is
+/// there to read.
+#[tokio::test]
+async fn a_silent_operation_with_a_result_partially_succeeds() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let pool = harness.pool();
+    let mut fixture = Fixture::silent(Uuid::now_v7(), at(T0));
+    fixture.status = "running";
+    fixture.seed(pool).await;
+    let result = serde_json::from_value(serde_json::json!({
+        "result_kind": "content.document",
+        "target": "document:018f0000-0000-7000-8000-000000000a10",
+    }))
+    .expect("a result reference");
+    platform_operations::record_result(pool, fixture.operation_id, &result, at(T0))
+        .await
+        .expect("recording the result");
+
+    let report = platform_operations::reconcile::run_once(
+        pool,
+        SignedDuration::from_hours(24),
+        100,
+        at(T0) + SignedDuration::from_hours(25),
+    )
+    .await
+    .expect("the pass must run");
+    assert_eq!(report.reconciled, 1);
+
+    let snapshot = platform_operations::snapshot(pool, fixture.operation_id)
+        .await
+        .expect("a valid snapshot");
+    assert_eq!(snapshot.status, OperationStatus::PartiallySucceeded);
+    assert_eq!(snapshot.results, [result]);
+    assert!(snapshot.errors.is_empty());
+    assert_eq!(snapshot.warnings.len(), 1);
+    assert_eq!(
+        snapshot.warnings[0].code.to_string(),
+        "platform.operation.stale"
+    );
+    assert!(
+        !snapshot.retryable,
+        "a second run would repeat the work that is saved"
+    );
+
+    harness.cleanup().await.expect("cleanup");
+}
+
 /// R-2. Liveness is the newest observed fact, and a progress entry is a fact.
 ///
 /// `status_changed_at` moves only on an applied ADVANCE, so a worker that reports progress every

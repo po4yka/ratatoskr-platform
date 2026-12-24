@@ -29,6 +29,15 @@ stays readable.
 An older status after a newer one is stale, and the same status again is a duplicate. Both are normal traffic,
 leave the status unchanged and write no progress entry.
 
+## A capture with an analysis
+
+- The extractor reports `running` with the stage `analysis` and the document result. Knowledge then reports the
+  terminal status with the analysis result. The document result stays, so the last snapshot holds both.
+- The two reports can arrive in either order. When the end comes first, the later `running` report is stale: the
+  status stays, and its document result is still added. The order of `results` therefore means nothing, and a
+  client selects by `result_kind`.
+- A client can cancel until the terminal report, so also during the analysis.
+
 ## Who may report
 
 Every check runs before the report is applied. Edge compares the envelope `tenant_id`, the envelope `producer`
@@ -47,6 +56,8 @@ and the ingress subject with the stored operation.
 - `tenant_id` must be present and equal `user:<owner>` of the operation.
 - For every kind but `ai_archive.import`, the producer must also equal the `reporter` that the operation
   recorded. An operation without a reporter accepts no report.
+- One second producer is allowed: `ratatoskr-knowledge`, only for a `content.capture.submit` whose recorded
+  reporter is `ratatoskr-extractor`. It is never a recorded reporter itself.
 
 ### The recorded reporter
 
@@ -89,4 +100,4 @@ An Edge failure path adds its error only when its own write advanced the status.
 not have that check: an accepted report that is stale or a duplicate still adds its results, errors and warnings,
 and its error replaces the retryable flag.
 
-Tests: `crates/operations/tests/report_authority.rs`, `crates/operations/tests/lifecycle.rs`.
+Tests: `crates/operations/tests/report_authority.rs`, `crates/operations/tests/analysis_reports.rs`, `crates/operations/tests/lifecycle.rs`.

@@ -316,8 +316,8 @@ pub const DOMAIN_CONSUMERS: [FixedConsumerSpec; 33] = [
         "ratatoskr_vault_backup_policy",
         "cmd.vault.backup_policy.apply_requested.v1",
     ),
-    // GitHub reads the command of a due sync schedule. One delivery reads a whole starred list from
-    // the provider, so its acknowledgement waits as long as a site build does.
+    // GitHub reads the command of a due sync schedule. It stores the command and acknowledges it
+    // before the scan starts, so the wait of a site build is only a reserve here.
     FixedConsumerSpec::standard(
         COMMAND_STREAM,
         "ratatoskr_github_sync_requests",

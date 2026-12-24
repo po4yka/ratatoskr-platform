@@ -3,6 +3,9 @@
 > Status: Accepted
 > Date: 2026-08-22
 > Milestone: post-plan (unassigned work named in `DEVELOPMENT.md`)
+> Amended: 2026-12-24. A stale operation that has a recorded result ends as `partially_succeeded` with a
+> `platform.operation.stale` warning, not as `failed`, because a capture stays open until its analysis ends and
+> its document is already saved. The rules are in `docs/specs/operations-reconciliation.md`.
 
 ## Context
 

@@ -104,6 +104,9 @@ const EDGE_ONLY: [(&str, &str); 2] = [
     (EVT, "platform_notes_conflict_projection"),
 ];
 
+/// The raised notification. Only the identities that list it may publish it.
+const NOTIFICATION: &str = "evt.platform.notification.raised.v1";
+
 /// Where each durable's test message comes from: the identity allowed to publish to its filter, and
 /// one concrete subject that matches it.
 fn source_of(durable: &str) -> (&'static str, &'static str) {
@@ -428,11 +431,13 @@ async fn exercise(identity: &str, publishes: &[&str]) {
 
     assert_only_own_durables(&client, identity).await;
     assert_no_broad_access(&client, identity).await;
-    let notification = publish_acked(&client, "evt.platform.notification.raised.v1").await;
-    assert!(
-        notification.is_err(),
-        "{identity} published a notification it has no authority to raise"
-    );
+    if !publishes.contains(&NOTIFICATION) {
+        let notification = publish_acked(&client, NOTIFICATION).await;
+        assert!(
+            notification.is_err(),
+            "{identity} published a notification it has no authority to raise"
+        );
+    }
 }
 
 #[tokio::test]
@@ -569,6 +574,8 @@ async fn knowledge_identity_matrix() {
             "evt.knowledge.channel_digest_recap.completed.v1",
             "evt.knowledge.channel_digest_recap.failed.v1",
             "evt.knowledge.deletion.acknowledged.v1",
+            "evt.platform.operation.reported.v1",
+            NOTIFICATION,
         ],
     )
     .await;
@@ -643,6 +650,7 @@ async fn sites_identity_matrix() {
         &[
             "evt.sites.release.published.v1",
             "evt.platform.operation.reported.v1",
+            NOTIFICATION,
         ],
     )
     .await;
@@ -662,7 +670,11 @@ async fn github_identity_matrix() {
 
 #[tokio::test]
 async fn vault_identity_matrix() {
-    exercise("VAULT", &["evt.vault.backup_policy.acknowledged.v1"]).await;
+    exercise(
+        "VAULT",
+        &["evt.vault.backup_policy.acknowledged.v1", NOTIFICATION],
+    )
+    .await;
 }
 
 #[tokio::test]
