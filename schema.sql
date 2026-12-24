@@ -808,6 +808,7 @@ create table operations.operations (
     reporter           text,
     retryable          boolean     not null default false,
     cancellation_requested_at timestamptz,
+    followed_by_bot    boolean     not null default false,
     accepted_at        timestamptz not null,
     status_changed_at  timestamptz not null,
     terminated_at      timestamptz,
@@ -859,6 +860,9 @@ comment on column operations.operations.retryable is
     'Whether the CLIENT may resubmit. Not an internal retry budget: an attempt count belongs to '
     'operations.operation_attempts, and conflating the two is how a user is told to retry work that '
     'the platform is already retrying.';
+comment on column operations.operations.followed_by_bot is
+    'True for a capture that a session of the Telegram bot sent. The bot shows how it ends in its own '
+    'message, so Platform raises no notification for it. Written once, when the operation is accepted.';
 comment on column operations.operations.cancellation_requested_at is
     'A request, not a state. The operation reaches `cancelled` only when the owning service confirms '
     'it stopped; ARCHITECTURE S14 forbids rolling back external actions that already completed.';

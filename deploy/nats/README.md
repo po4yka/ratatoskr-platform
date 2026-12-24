@@ -2,8 +2,9 @@
 
 `ratatoskr.conf` is the only deployed ACL and it holds fifteen nkey identities. `ratatoskr-edge`
 is the only one that creates anything: it declares both streams, every fixed durable below and the
-completion bucket, and it publishes every command the outbox pump emits and the one event of
-Platform's own, `evt.platform.site_approval.changed.v1` (SITE-025). Every other identity can
+completion bucket, and it publishes every command the outbox pump emits and the two events of
+Platform's own, `evt.platform.site_approval.changed.v1` (SITE-025) and
+`evt.platform.notification.raised.v1` for a failed operation. Every other identity can
 inspect, pull from and acknowledge only the durables it owns, publish only the subjects it
 produces, and receive only replies on its own inbox prefix (below). None of them holds `$JS.API.>`,
 `cmd.>` or `evt.>`: an identity allowed to create a consumer could pick a foreign filter and read

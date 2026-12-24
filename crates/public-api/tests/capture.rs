@@ -580,3 +580,45 @@ async fn an_actor_that_spends_its_allowance_is_refused() {
 
     harness.cleanup().await.expect("cleanup");
 }
+
+/// C-20. The bot shows the end of a capture that it sent in its own message, so Platform raises no
+/// notification for it. Every other client may be closed by then, so its owner is told.
+#[tokio::test]
+async fn only_a_capture_that_the_bot_does_not_follow_raises_a_notification() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let pool = harness.pool();
+    seed(pool, CREDENTIAL, AUDIENCE).await;
+    seed_session(pool, "bot-session", AUDIENCE, SessionKind::TelegramMiniApp).await;
+    let app = app(state(&harness));
+
+    for (credential, raised) in [(CREDENTIAL, 1_i64), ("bot-session", 0)] {
+        let (status, body) = send(&app, submit(Some(credential), Some("key-1"), CAPTURE)).await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+        let operation_id: Uuid = body["operation_id"]
+            .as_str()
+            .and_then(|value| value.parse().ok())
+            .expect("an operation id");
+
+        // Much later nobody has reported, and the reaper ends the operation.
+        let later = now() + jiff::SignedDuration::from_hours(24);
+        platform_operations::reconcile::run_once(
+            pool,
+            jiff::SignedDuration::from_hours(1),
+            100,
+            later,
+        )
+        .await
+        .expect("a reaper pass");
+        let notifications: i64 = sqlx::query_scalar(
+            "select count(*) from operations.outbox
+              where operation_id = $1 and subject = 'evt.platform.notification.raised.v1'",
+        )
+        .bind(operation_id)
+        .fetch_one(pool)
+        .await
+        .expect("counting notifications");
+        assert_eq!(notifications, raised, "{credential}");
+    }
+
+    harness.cleanup().await.expect("cleanup");
+}

@@ -45,7 +45,7 @@ impl Handler for ProgressProjection {
         )
         .await;
 
-        let (transition, _) = match outcome {
+        let (transition, operation) = match outcome {
             Ok(applied) => applied,
             // Two producers claiming different terminal outcomes is the one case that is an alarm,
             // and it is recorded rather than retried: redelivering will produce the same conflict.
@@ -86,6 +86,13 @@ impl Handler for ProgressProjection {
         }
         for warning in &report.warnings {
             crate::record_warning(transaction, report.operation_id, warning, now)
+                .await
+                .map_err(map_operation_error)?;
+        }
+
+        if transition == Transition::Advance(OperationStatus::Failed) {
+            let message = report.error.as_ref().map(|error| error.message.clone());
+            crate::notify::operation_ended_badly(transaction, &operation, message, now)
                 .await
                 .map_err(map_operation_error)?;
         }

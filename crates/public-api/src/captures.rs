@@ -45,7 +45,7 @@ const TELEGRAM_BLOB_OWNER: &str = "ratatoskr-telegram";
 const MAX_BLOB_CAPTURE_BYTES: u64 = 52_428_800;
 
 /// What the submitted work is. Present tense: a kind names an activity, not a completed fact.
-const OPERATION_KIND: &str = "content.capture.submit";
+pub(crate) const OPERATION_KIND: &str = "content.capture.submit";
 
 /// The command this route emits. The extractor is its consumer.
 const COMMAND_TYPE: &str = "content.capture.requested.v1";

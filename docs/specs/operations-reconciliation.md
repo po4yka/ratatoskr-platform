@@ -20,6 +20,8 @@ failure or partial success. The decision is in [ADR-0014](../adr/0014-stale-oper
 - With at least one recorded result it becomes `partially_succeeded`, with one warning of the same code and no
   error, and is not marked retryable. An example is a capture whose document is saved and whose analysis
   never ended.
+- In the same transaction it raises a notification for the owner
+  ([Operation report projection](operation-report-projection.md#telling-the-owner)).
 - It selects at most 100 operations per pass, oldest first, and runs every minute. A larger backlog takes later
   passes.
 - Each operation has its own transaction, which checks again under a row lock that the operation is still
