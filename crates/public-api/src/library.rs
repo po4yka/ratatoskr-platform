@@ -443,7 +443,7 @@ impl<'a> KnowledgeClient<'a> {
     }
 }
 
-pub(crate) const SEARCH_PARAMETERS: &[Parameter] = &[
+pub(crate) const SEARCH_PARAMETERS: [Parameter; 5] = [
     Parameter {
         name: "q",
         location: In::Query,
@@ -490,7 +490,7 @@ pub const SEARCH_DOC: RouteDoc = RouteDoc {
     description: "Returns a bounded page owned by the authenticated principal. Tenant identity is derived by Edge and cannot be supplied by the caller.",
     tag: "library",
     security: Security::Session,
-    parameters: SEARCH_PARAMETERS,
+    parameters: &SEARCH_PARAMETERS,
     request: None,
     responses: &[
         ResponseDoc {
