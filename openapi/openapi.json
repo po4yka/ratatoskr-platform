@@ -1197,6 +1197,10 @@
             "description": "The family, which selects the shape of `result`: `article`, `repository`, `social`,\n`ai_archive_conversation`, `ai_archive_project` or `note`. A later family can appear.",
             "type": "string"
           },
+          "favorite": {
+            "description": "Whether the caller marked the analysis as a favorite.",
+            "type": "boolean"
+          },
           "model": {
             "description": "The model of the accepted answer.",
             "type": "string"
@@ -1205,9 +1209,13 @@
             "description": "The provider of the accepted answer.",
             "type": "string"
           },
+          "read_state": {
+            "$ref": "#/components/schemas/ReadState",
+            "description": "The read state of the caller."
+          },
           "result": {
             "additionalProperties": true,
-            "description": "The result, in the shape of `contract_version`.",
+            "description": "The result, in the shape of `contract_version`. `ratatoskr-knowledge` owns the shapes, and\nthe table in its `docs/specs/analysis-read.md` lists the versions. A later one can appear.\n\n- `article_v1`: `summary`, `key_points` (`text`, `source_block_indexes`)\n- `repository_analysis_v1`: `summary`, `topics`, `evidence_excerpt`, `readme_evidence`\n  (`present` or `absent`)\n- `social_analysis_v1`: `summary`, `topics`, `evidence_excerpt`, `confidence` (`grounded` or\n  `limited`)\n- `archive_analysis_v1`: `summary`, `summary_message_ids`, `decisions` (`text`, `message_id`)\n- `archive_project_analysis_v1`: `summary`, `topics`, `evidence_excerpt`\n- `note_analysis_v1`: `summary`, `topics`, `evidence_excerpt`\n\n`topics`, `summary_message_ids` and `source_block_indexes` are lists; the other fields are\ntext. Every text comes from a model or from the source, so a client must escape it.",
             "type": "object"
           },
           "source_url": {
@@ -1216,6 +1224,13 @@
               "string",
               "null"
             ]
+          },
+          "tags": {
+            "description": "The tags of the caller on this analysis, by name.",
+            "items": {
+              "$ref": "#/components/schemas/LibraryTag"
+            },
+            "type": "array"
           },
           "title": {
             "description": "The title of the document at the time of the analysis.",
@@ -1234,7 +1249,10 @@
           "document_id",
           "analyzed_at",
           "result",
-          "citations"
+          "citations",
+          "tags",
+          "read_state",
+          "favorite"
         ],
         "type": "object"
       },
@@ -1282,6 +1300,172 @@
         "required": [
           "path",
           "block_id"
+        ],
+        "type": "object"
+      },
+      "LibraryCollection": {
+        "description": "The answer to a new collection.",
+        "properties": {
+          "collection_id": {
+            "description": "The identity of the collection.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "description": "The name, trimmed.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "collection_id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "LibraryCollectionItem": {
+        "description": "One item of a collection.",
+        "properties": {
+          "analysis_id": {
+            "description": "The analysis, or null for an item that names a source without one. No public route adds or\nremoves such an item.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_id": {
+            "description": "Opaque identity of the document.",
+            "type": "string"
+          },
+          "position": {
+            "description": "Zero-based position.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "read_state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The read state of the analysis, null when there is no analysis."
+          },
+          "title": {
+            "description": "A bounded display title.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "position",
+          "document_id"
+        ],
+        "type": "object"
+      },
+      "LibraryCollectionItemPage": {
+        "description": "A bounded page of one collection, by position.",
+        "properties": {
+          "has_more": {
+            "description": "Whether at least one later item exists.",
+            "type": "boolean"
+          },
+          "items": {
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/LibraryCollectionItem"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "description": "Applied page size.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "offset": {
+            "description": "Applied zero-based offset.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "limit",
+          "offset",
+          "has_more"
+        ],
+        "type": "object"
+      },
+      "LibraryCollectionPage": {
+        "description": "A bounded page of collections, the last changed first.",
+        "properties": {
+          "has_more": {
+            "description": "Whether at least one later collection exists.",
+            "type": "boolean"
+          },
+          "items": {
+            "description": "The collections of this page.",
+            "items": {
+              "$ref": "#/components/schemas/LibraryCollectionSummary"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "description": "Applied page size.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "offset": {
+            "description": "Applied zero-based offset.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "limit",
+          "offset",
+          "has_more"
+        ],
+        "type": "object"
+      },
+      "LibraryCollectionSummary": {
+        "description": "One collection in the list of the caller.",
+        "properties": {
+          "collection_id": {
+            "description": "The identity of the collection.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "item_count": {
+            "description": "The number of its items.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "description": "The name as the user wrote it.",
+            "type": "string"
+          },
+          "updated_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "When its name or its items last changed."
+          }
+        },
+        "required": [
+          "collection_id",
+          "name",
+          "item_count",
+          "updated_at"
         ],
         "type": "object"
       },
@@ -1361,7 +1545,7 @@
             ]
           },
           "snippet": {
-            "description": "A bounded result excerpt, absent for browse results.",
+            "description": "A bounded result excerpt, absent for browse results.\n\n`<b>` and `</b>` mark each matched word. Everything else is plain text of the source, which a\nclient must escape. The source can contain the same two marks, and an excerpt that was cut\nat 512 characters can end without the closing mark or inside a mark.",
             "type": [
               "string",
               "null"
@@ -1377,6 +1561,20 @@
           "document_id",
           "title",
           "read_state"
+        ],
+        "type": "object"
+      },
+      "LibraryName": {
+        "additionalProperties": false,
+        "description": "The name of a tag or a collection.",
+        "properties": {
+          "name": {
+            "description": "Not empty after trimming, without U+0000. A tag has at most 128 characters, a collection 256.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
         ],
         "type": "object"
       },
@@ -1412,6 +1610,86 @@
           "limit",
           "offset",
           "has_more"
+        ],
+        "type": "object"
+      },
+      "LibraryTag": {
+        "description": "One tag of an analysis, and the answer to a new tag.",
+        "properties": {
+          "name": {
+            "description": "The name as the user wrote it, trimmed.",
+            "type": "string"
+          },
+          "tag_id": {
+            "description": "The identity of the tag.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag_id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "LibraryTagPage": {
+        "description": "A bounded page of tags, by name.",
+        "properties": {
+          "has_more": {
+            "description": "Whether at least one later tag exists.",
+            "type": "boolean"
+          },
+          "items": {
+            "description": "The tags of this page.",
+            "items": {
+              "$ref": "#/components/schemas/LibraryTagSummary"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "description": "Applied page size.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "offset": {
+            "description": "Applied zero-based offset.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "limit",
+          "offset",
+          "has_more"
+        ],
+        "type": "object"
+      },
+      "LibraryTagSummary": {
+        "description": "One tag in the list of the caller.",
+        "properties": {
+          "item_count": {
+            "description": "The number of items that a search with this tag returns.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "description": "The name as the user wrote it.",
+            "type": "string"
+          },
+          "tag_id": {
+            "description": "The identity of the tag.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag_id",
+          "name",
+          "item_count"
         ],
         "type": "object"
       },
@@ -2338,6 +2616,22 @@
           "name",
           "created_at"
         ],
+        "type": "object"
+      },
+      "PlaceCollectionItem": {
+        "additionalProperties": false,
+        "description": "The place of an analysis in a collection.",
+        "properties": {
+          "position": {
+            "description": "Zero-based position. Without it, a new item goes to the end and an item that is in the\ncollection stays where it is.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "PrepareArchive": {
@@ -6413,6 +6707,752 @@
         ]
       }
     },
+    "/v1/library/collections": {
+      "get": {
+        "description": "Returns a bounded page of the caller's collections, the last changed first.",
+        "operationId": "listLibraryCollections",
+        "parameters": [
+          {
+            "description": "Page size from 1 through 100; defaults to 25.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Non-negative zero-based page offset; defaults to 0.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "format": "uint64",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryCollectionPage"
+                }
+              }
+            },
+            "description": "A bounded page of collections."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The page bounds are not valid, or a parameter is unknown."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The session does not authenticate here."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge returned an invalid response."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge is unavailable."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge exceeded its response budget."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "List the collections",
+        "tags": [
+          "library"
+        ]
+      },
+      "post": {
+        "description": "Creates an empty collection. A name is unique for the caller, so a repeated request creates no second collection and gets the conflict.",
+        "operationId": "createLibraryCollection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryCollection"
+                }
+              }
+            },
+            "description": "The new collection."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The name is empty, has U+0000 or more than 256 characters, or a member is unknown."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The session does not authenticate here."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`platform.library.name_taken`: another collection of the caller has this name, without regard to case."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge returned an invalid response."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge is unavailable."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge exceeded its response budget."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Create a collection",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/v1/library/collections/{collection_id}": {
+      "delete": {
+        "description": "Deletes the collection with its list of items. It deletes no analysis.",
+        "operationId": "deleteLibraryCollection",
+        "parameters": [
+          {
+            "description": "The identity of a collection of the caller.",
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The collection is deleted."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "An identifier is not a UUID."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The session does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The collection is absent or belongs to another principal."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge returned an invalid response."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge is unavailable."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge exceeded its response budget."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Delete a collection",
+        "tags": [
+          "library"
+        ]
+      },
+      "get": {
+        "description": "Returns a bounded page of the collection, by position. An item with a null `analysis_id` names a source without an analysis.",
+        "operationId": "readLibraryCollection",
+        "parameters": [
+          {
+            "description": "The identity of a collection of the caller.",
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size from 1 through 100; defaults to 25.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Non-negative zero-based page offset; defaults to 0.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "format": "uint64",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryCollectionItemPage"
+                }
+              }
+            },
+            "description": "A bounded page of items."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The identifier is not a UUID, the page bounds are not valid, or a parameter is unknown."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The session does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The collection is absent or belongs to another principal."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge returned an invalid response."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge is unavailable."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge exceeded its response budget."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "List the items of a collection",
+        "tags": [
+          "library"
+        ]
+      },
+      "patch": {
+        "description": "Renames a collection and never merges two collections. A collection can change the case of its own name.",
+        "operationId": "renameLibraryCollection",
+        "parameters": [
+          {
+            "description": "The identity of a collection of the caller.",
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The collection has the name."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The identifier is not a UUID, or the name is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The session does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The collection is absent or belongs to another principal."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`platform.library.name_taken`: another collection of the caller has this name, without regard to case."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge returned an invalid response."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge is unavailable."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge exceeded its response budget."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Rename a collection",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/v1/library/collections/{collection_id}/items/{analysis_id}": {
+      "delete": {
+        "description": "Takes the analysis from the collection and closes its gap. The analysis itself stays.",
+        "operationId": "removeLibraryCollectionItem",
+        "parameters": [
+          {
+            "description": "The identity of a collection of the caller.",
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `analysis_id` of a library item.",
+            "in": "path",
+            "name": "analysis_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The analysis is no longer in the collection."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "An identifier is not a UUID."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The session does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The item is not in the collection, or the collection is absent or belongs to another principal."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge returned an invalid response."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge is unavailable."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge exceeded its response budget."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Remove an analysis from a collection",
+        "tags": [
+          "library"
+        ]
+      },
+      "put": {
+        "description": "Puts the analysis at `position`; the other items keep their order. Without `position`, a new item goes to the end and an item that is in the collection stays. Repeating the request changes nothing.",
+        "operationId": "placeLibraryCollectionItem",
+        "parameters": [
+          {
+            "description": "The identity of a collection of the caller.",
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `analysis_id` of a library item.",
+            "in": "path",
+            "name": "analysis_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceCollectionItem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The analysis is in the collection."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "An identifier is not a UUID, the body is not valid, or the position is after the end of the collection."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The session does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The collection or the analysis is absent or belongs to another principal."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge returned an invalid response."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge is unavailable."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge exceeded its response budget."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Add an analysis to a collection, or move it",
+        "tags": [
+          "library"
+        ]
+      }
+    },
     "/v1/library/items/{analysis_id}": {
       "get": {
         "description": "Returns one accepted analysis of the authenticated principal with its citations. The cited blocks are in the document of the same analysis.",
@@ -6739,6 +7779,224 @@
         ]
       }
     },
+    "/v1/library/items/{analysis_id}/tags/{tag_id}": {
+      "delete": {
+        "description": "Takes the tag from the analysis. The tag itself stays.",
+        "operationId": "untagLibraryItem",
+        "parameters": [
+          {
+            "description": "The `analysis_id` of a library item.",
+            "in": "path",
+            "name": "analysis_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The identity of a tag of the caller.",
+            "in": "path",
+            "name": "tag_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The analysis no longer has the tag."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "An identifier is not a UUID."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The session does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The analysis does not have the tag, or one of them is absent or belongs to another principal."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge returned an invalid response."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge is unavailable."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge exceeded its response budget."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Remove a tag from one analysis",
+        "tags": [
+          "library"
+        ]
+      },
+      "put": {
+        "description": "Gives the analysis the tag. Repeating the request changes nothing.",
+        "operationId": "tagLibraryItem",
+        "parameters": [
+          {
+            "description": "The `analysis_id` of a library item.",
+            "in": "path",
+            "name": "analysis_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The identity of a tag of the caller.",
+            "in": "path",
+            "name": "tag_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The analysis has the tag."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "An identifier is not a UUID."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The session does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The analysis or the tag is absent or belongs to another principal."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`platform.library.tag_limit_reached`: the analysis has 100 tags already."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge returned an invalid response."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge is unavailable."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge exceeded its response budget."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Tag one analysis",
+        "tags": [
+          "library"
+        ]
+      }
+    },
     "/v1/library/search": {
       "get": {
         "description": "Returns a bounded page owned by the authenticated principal. Tenant identity is derived by Edge and cannot be supplied by the caller.",
@@ -6759,6 +8017,16 @@
             "name": "read_state",
             "required": false,
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional tag of the caller. An unknown tag gives an empty page.",
+            "in": "query",
+            "name": "tag_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
               "type": "string"
             }
           },
@@ -6854,6 +8122,414 @@
           }
         ],
         "summary": "Search or browse the caller's library",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/v1/library/tags": {
+      "get": {
+        "description": "Returns a bounded page of the caller's tags, by name.",
+        "operationId": "listLibraryTags",
+        "parameters": [
+          {
+            "description": "Page size from 1 through 100; defaults to 25.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Non-negative zero-based page offset; defaults to 0.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "format": "uint64",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryTagPage"
+                }
+              }
+            },
+            "description": "A bounded page of tags."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The page bounds are not valid, or a parameter is unknown."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The session does not authenticate here."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge returned an invalid response."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge is unavailable."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge exceeded its response budget."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "List the tags",
+        "tags": [
+          "library"
+        ]
+      },
+      "post": {
+        "description": "Creates a tag. A name is unique for the caller, so a repeated request creates no second tag and gets the conflict.",
+        "operationId": "createLibraryTag",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryTag"
+                }
+              }
+            },
+            "description": "The new tag."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The name is empty, has U+0000 or more than 128 characters, or a member is unknown."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The session does not authenticate here."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`platform.library.name_taken`: another tag of the caller has this name, without regard to case."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge returned an invalid response."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge is unavailable."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge exceeded its response budget."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Create a tag",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/v1/library/tags/{tag_id}": {
+      "delete": {
+        "description": "Removes the tag from every analysis and deletes it. It deletes no analysis.",
+        "operationId": "deleteLibraryTag",
+        "parameters": [
+          {
+            "description": "The identity of a tag of the caller.",
+            "in": "path",
+            "name": "tag_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The tag is deleted."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "An identifier is not a UUID."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The session does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The tag is absent or belongs to another principal."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge returned an invalid response."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge is unavailable."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge exceeded its response budget."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Delete a tag",
+        "tags": [
+          "library"
+        ]
+      },
+      "patch": {
+        "description": "Renames a tag and never merges two tags. A tag can change the case of its own name.",
+        "operationId": "renameLibraryTag",
+        "parameters": [
+          {
+            "description": "The identity of a tag of the caller.",
+            "in": "path",
+            "name": "tag_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The tag has the name."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The identifier is not a UUID, or the name is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The session does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The tag is absent or belongs to another principal."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`platform.library.name_taken`: another tag of the caller has this name, without regard to case."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge returned an invalid response."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge is unavailable."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge exceeded its response budget."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Rename a tag",
         "tags": [
           "library"
         ]
@@ -10054,6 +11730,16 @@
             }
           },
           {
+            "description": "Optional tag of the caller. An unknown tag gives an empty page.",
+            "in": "query",
+            "name": "tag_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
             "description": "Page size from 1 through 100; defaults to 25.",
             "in": "query",
             "name": "limit",
@@ -10157,6 +11843,16 @@
             "name": "read_state",
             "required": false,
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional tag of the caller. An unknown tag gives an empty page.",
+            "in": "query",
+            "name": "tag_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
               "type": "string"
             }
           },

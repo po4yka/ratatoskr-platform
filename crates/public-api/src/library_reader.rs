@@ -16,7 +16,8 @@ use platform_api_doc::{
 use platform_core::FailureKind;
 use serde_json::{Map, Value};
 
-use crate::library::{KnowledgeClient, no_store};
+use crate::library::{KnowledgeClient, ReadState, no_store};
+use crate::library_organize::LibraryTag;
 use crate::{ApiState, Principal};
 
 /// The analysis route takes no parameter, and a tenant selector is refused like any other.
@@ -54,10 +55,29 @@ pub struct LibraryAnalysis {
     pub source_url: Option<String>,
     /// When the analysis was accepted.
     pub analyzed_at: ratatoskr_identifiers::WireTimestamp,
-    /// The result, in the shape of `contract_version`.
+    /// The result, in the shape of `contract_version`. `ratatoskr-knowledge` owns the shapes, and
+    /// the table in its `docs/specs/analysis-read.md` lists the versions. A later one can appear.
+    ///
+    /// - `article_v1`: `summary`, `key_points` (`text`, `source_block_indexes`)
+    /// - `repository_analysis_v1`: `summary`, `topics`, `evidence_excerpt`, `readme_evidence`
+    ///   (`present` or `absent`)
+    /// - `social_analysis_v1`: `summary`, `topics`, `evidence_excerpt`, `confidence` (`grounded` or
+    ///   `limited`)
+    /// - `archive_analysis_v1`: `summary`, `summary_message_ids`, `decisions` (`text`, `message_id`)
+    /// - `archive_project_analysis_v1`: `summary`, `topics`, `evidence_excerpt`
+    /// - `note_analysis_v1`: `summary`, `topics`, `evidence_excerpt`
+    ///
+    /// `topics`, `summary_message_ids` and `source_block_indexes` are lists; the other fields are
+    /// text. Every text comes from a model or from the source, so a client must escape it.
     pub result: Map<String, Value>,
     /// Every citation of the result, in result order. One path can have several.
     pub citations: Vec<LibraryCitation>,
+    /// The tags of the caller on this analysis, by name.
+    pub tags: Vec<LibraryTag>,
+    /// The read state of the caller.
+    pub read_state: ReadState,
+    /// Whether the caller marked the analysis as a favorite.
+    pub favorite: bool,
 }
 
 /// One statement of a result and one block that supports it.

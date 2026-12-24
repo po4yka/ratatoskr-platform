@@ -184,6 +184,9 @@ fn stored_analysis() -> Value {
         "analyzed_at": "2026-12-24T10:00:00.123456Z",
         "result": {"summary": "Short", "key_points": [{"text": "One"}]},
         "citations": [{"path": "/key_points/0", "block_id": "b-1"}],
+        "tags": [{"tag_id": "019d3d22-7631-74b0-beb2-98bf7619e5a1", "name": "Rust"}],
+        "read_state": "read",
+        "favorite": true,
     })
 }
 

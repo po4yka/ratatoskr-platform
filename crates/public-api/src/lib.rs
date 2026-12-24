@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
-use axum::routing::{MethodRouter, any, delete, get, post, put};
+use axum::routing::{MethodRouter, any, delete, get, patch, post, put};
 use platform_api_doc::{ApiSurface, RouteDoc};
 use platform_http::RuntimeState;
 use platform_persistence::Database;
@@ -42,6 +42,8 @@ pub mod devices;
 pub mod gateway;
 mod intake;
 pub mod library;
+pub mod library_organize;
+mod library_organize_docs;
 pub mod library_reader;
 pub mod notes;
 pub mod notes_writes;
@@ -306,6 +308,58 @@ fn table() -> Vec<Endpoint> {
         Endpoint {
             doc: library_reader::DOCUMENT_DOC,
             handler: get(library_reader::document),
+        },
+        Endpoint {
+            doc: library_organize_docs::LIST_TAGS_DOC,
+            handler: get(library_organize::list_tags),
+        },
+        Endpoint {
+            doc: library_organize_docs::CREATE_TAG_DOC,
+            handler: post(library_organize::create_tag),
+        },
+        Endpoint {
+            doc: library_organize_docs::RENAME_TAG_DOC,
+            handler: patch(library_organize::rename_tag),
+        },
+        Endpoint {
+            doc: library_organize_docs::DELETE_TAG_DOC,
+            handler: delete(library_organize::delete_tag),
+        },
+        Endpoint {
+            doc: library_organize_docs::TAG_ITEM_DOC,
+            handler: put(library_organize::tag_item),
+        },
+        Endpoint {
+            doc: library_organize_docs::UNTAG_ITEM_DOC,
+            handler: delete(library_organize::untag_item),
+        },
+        Endpoint {
+            doc: library_organize_docs::LIST_COLLECTIONS_DOC,
+            handler: get(library_organize::list_collections),
+        },
+        Endpoint {
+            doc: library_organize_docs::CREATE_COLLECTION_DOC,
+            handler: post(library_organize::create_collection),
+        },
+        Endpoint {
+            doc: library_organize_docs::READ_COLLECTION_DOC,
+            handler: get(library_organize::read_collection),
+        },
+        Endpoint {
+            doc: library_organize_docs::RENAME_COLLECTION_DOC,
+            handler: patch(library_organize::rename_collection),
+        },
+        Endpoint {
+            doc: library_organize_docs::DELETE_COLLECTION_DOC,
+            handler: delete(library_organize::delete_collection),
+        },
+        Endpoint {
+            doc: library_organize_docs::PLACE_COLLECTION_ITEM_DOC,
+            handler: put(library_organize::place_collection_item),
+        },
+        Endpoint {
+            doc: library_organize_docs::REMOVE_COLLECTION_ITEM_DOC,
+            handler: delete(library_organize::remove_collection_item),
         },
         Endpoint {
             doc: operations::CANCEL_DOC,
@@ -642,6 +696,13 @@ fn register_schemas(generator: &mut schemars::SchemaGenerator) {
     generator.subschema_for::<library::ReadStateResource>();
     generator.subschema_for::<library_reader::LibraryAnalysis>();
     generator.subschema_for::<library_reader::LibraryDocumentPage>();
+    generator.subschema_for::<library_organize::LibraryName>();
+    generator.subschema_for::<library_organize::LibraryTag>();
+    generator.subschema_for::<library_organize::LibraryTagPage>();
+    generator.subschema_for::<library_organize::LibraryCollection>();
+    generator.subschema_for::<library_organize::LibraryCollectionPage>();
+    generator.subschema_for::<library_organize::LibraryCollectionItemPage>();
+    generator.subschema_for::<library_organize::PlaceCollectionItem>();
     generator.subschema_for::<ratatoskr_operational_contracts::OperationInspectionPage>();
     generator.subschema_for::<ratatoskr_operational_contracts::ScheduleInspectionPage>();
     generator.subschema_for::<ratatoskr_operational_contracts::AuditEventPage>();

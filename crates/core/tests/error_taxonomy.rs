@@ -203,6 +203,22 @@ fn the_status_and_retryability_table_is_pinned() {
             "You have the largest number of passkeys. Remove one first.",
         ),
         (
+            // Not retryable: the caller chooses another name.
+            FailureKind::LibraryNameTaken,
+            StatusCode::CONFLICT,
+            "platform.library.name_taken",
+            false,
+            "This name is used already.",
+        ),
+        (
+            // Not retryable: the caller removes a tag first.
+            FailureKind::LibraryTagLimitReached,
+            StatusCode::CONFLICT,
+            "platform.library.tag_limit_reached",
+            false,
+            "This item has the largest number of tags. Remove one first.",
+        ),
+        (
             // Not retryable: no service would obey the request.
             FailureKind::OperationNotCancellable,
             StatusCode::CONFLICT,

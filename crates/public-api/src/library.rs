@@ -8,18 +8,19 @@ use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::response::{IntoResponse as _, Response};
 use http::header::{CACHE_CONTROL, CONTENT_TYPE};
-use http::{HeaderValue, Method};
+use http::{HeaderValue, Method, StatusCode};
 use platform_api_doc::{
     In, Method as DocMethod, Parameter, Payload, ResponseDoc, RouteDoc, Security,
 };
 use platform_core::FailureKind;
 
+use crate::gateway::SCOPED;
 use crate::{ApiState, Principal};
 
-const DEFAULT_LIMIT: u32 = 25;
-const MAX_LIMIT: u32 = 100;
+pub(crate) const DEFAULT_LIMIT: u32 = 25;
+pub(crate) const MAX_LIMIT: u32 = 100;
 const MAX_QUERY_CHARS: usize = 512;
-const MAX_TITLE_CHARS: usize = 256;
+pub(crate) const MAX_TITLE_CHARS: usize = 256;
 const MAX_SNIPPET_CHARS: usize = 512;
 const KNOWLEDGE_RESPONSE_BYTES: usize = 256 * 1024;
 
@@ -50,6 +51,7 @@ impl ReadState {
 pub struct SearchParams {
     q: Option<String>,
     read_state: Option<ReadState>,
+    tag_id: Option<uuid::Uuid>,
     limit: Option<u32>,
     offset: Option<u64>,
 }
@@ -64,6 +66,10 @@ pub struct LibraryItem {
     /// A bounded display title.
     pub title: String,
     /// A bounded result excerpt, absent for browse results.
+    ///
+    /// `<b>` and `</b>` mark each matched word. Everything else is plain text of the source, which a
+    /// client must escape. The source can contain the same two marks, and an excerpt that was cut
+    /// at 512 characters can end without the closing mark or inside a mark.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub snippet: Option<String>,
     /// A finite positive relevance score, absent for browse results.
@@ -206,7 +212,7 @@ fn public_item(item: KnowledgeItem) -> Result<LibraryItem, FailureKind> {
     })
 }
 
-fn truncate(mut value: String, max_chars: usize) -> String {
+pub(crate) fn truncate(mut value: String, max_chars: usize) -> String {
     let Some((byte_index, _)) = value.char_indices().nth(max_chars) else {
         return value;
     };
@@ -248,6 +254,9 @@ impl<'a> KnowledgeClient<'a> {
             if let Some(value) = params.read_state {
                 query.append_pair("read_state", value.as_str());
             }
+            if let Some(value) = params.tag_id {
+                query.append_pair("tag_id", &value.to_string());
+            }
             query.append_pair("limit", &limit.to_string());
             query.append_pair("offset", &offset.to_string());
         }
@@ -256,7 +265,7 @@ impl<'a> KnowledgeClient<'a> {
             .uri(url.as_str())
             .body(Body::empty())
             .map_err(|_| FailureKind::UpstreamUnavailable)?;
-        self.execute(request, false).await
+        self.execute(request, &[]).await
     }
 
     async fn replace_read_state(
@@ -265,21 +274,70 @@ impl<'a> KnowledgeClient<'a> {
         analysis_id: uuid::Uuid,
         read_state: ReadState,
     ) -> Result<ReadStateResource, FailureKind> {
+        let fields = serde_json::json!({"output_id": analysis_id, "read_state": read_state});
+        let request = self.command_request(user_id, "set_read_state", fields)?;
+        self.execute(request, SCOPED).await
+    }
+
+    /// Run a command on the tags or the collections of `user_id`. `conflict` is what a `409` means
+    /// for this command, and a `400` is a value that only Knowledge can judge.
+    pub(crate) async fn command<T: serde::de::DeserializeOwned>(
+        &self,
+        user_id: uuid::Uuid,
+        operation: &str,
+        fields: serde_json::Value,
+        conflict: FailureKind,
+    ) -> Result<T, FailureKind> {
+        let known = [
+            (StatusCode::NOT_FOUND, FailureKind::NotFound),
+            (StatusCode::BAD_REQUEST, FailureKind::InvalidRequest),
+            (StatusCode::CONFLICT, conflict),
+        ];
+        let request = self.command_request(user_id, operation, fields)?;
+        self.execute(request, &known).await
+    }
+
+    fn command_request(
+        &self,
+        user_id: uuid::Uuid,
+        operation: &str,
+        mut fields: serde_json::Value,
+    ) -> Result<hyper::Request<Body>, FailureKind> {
         let url = self.url("/internal/user-content/command")?;
-        let bytes = serde_json::to_vec(&serde_json::json!({
-            "operation": "set_read_state",
-            "tenant": format!("user:{user_id}"),
-            "output_id": analysis_id,
-            "read_state": read_state,
-        }))
-        .map_err(|_| FailureKind::UpstreamInvalidResponse)?;
-        let request = hyper::Request::builder()
+        if let Some(fields) = fields.as_object_mut() {
+            fields.insert("operation".to_owned(), operation.into());
+            fields.insert("tenant".to_owned(), format!("user:{user_id}").into());
+        }
+        let bytes =
+            serde_json::to_vec(&fields).map_err(|_| FailureKind::UpstreamInvalidResponse)?;
+        hyper::Request::builder()
             .method(Method::POST)
             .uri(url.as_str())
             .header(CONTENT_TYPE, "application/json")
             .body(Body::from(bytes))
-            .map_err(|_| FailureKind::UpstreamUnavailable)?;
-        self.execute(request, true).await
+            .map_err(|_| FailureKind::UpstreamUnavailable)
+    }
+
+    /// Read one page of the tags, the collections or the items of `collection` of `user_id`.
+    pub(crate) async fn read_page<T: serde::de::DeserializeOwned>(
+        &self,
+        user_id: uuid::Uuid,
+        list: &str,
+        collection: Option<uuid::Uuid>,
+        limit: u32,
+        offset: u64,
+    ) -> Result<T, FailureKind> {
+        let mut url = self.url(&format!("/internal/user-content/{list}"))?;
+        {
+            let mut query = url.query_pairs_mut();
+            if let Some(collection) = collection {
+                query.append_pair("collection_id", &collection.to_string());
+            }
+            query.append_pair("tenant", &format!("user:{user_id}"));
+            query.append_pair("limit", &limit.to_string());
+            query.append_pair("offset", &offset.to_string());
+        }
+        self.get(&url).await
     }
 
     /// Read a resource of `user_id`. A `404` is the caller's `NotFound`, because Knowledge scopes
@@ -298,12 +356,16 @@ impl<'a> KnowledgeClient<'a> {
                 query.append_pair("offset", &offset.to_string());
             }
         }
+        self.get(&url).await
+    }
+
+    async fn get<T: serde::de::DeserializeOwned>(&self, url: &url::Url) -> Result<T, FailureKind> {
         let request = hyper::Request::builder()
             .method(Method::GET)
             .uri(url.as_str())
             .body(Body::empty())
             .map_err(|_| FailureKind::UpstreamUnavailable)?;
-        self.execute(request, true).await
+        self.execute(request, SCOPED).await
     }
 
     fn url(&self, path: &str) -> Result<url::Url, FailureKind> {
@@ -319,16 +381,11 @@ impl<'a> KnowledgeClient<'a> {
     async fn execute<T: serde::de::DeserializeOwned>(
         &self,
         request: hyper::Request<Body>,
-        scoped_not_found: bool,
+        known: &[(StatusCode, FailureKind)],
     ) -> Result<T, FailureKind> {
         self.state
             .gateway
-            .fetch_json(
-                "knowledge",
-                request,
-                scoped_not_found,
-                KNOWLEDGE_RESPONSE_BYTES,
-            )
+            .fetch_json("knowledge", request, known, KNOWLEDGE_RESPONSE_BYTES)
             .await
     }
 }
@@ -347,6 +404,13 @@ pub(crate) const SEARCH_PARAMETERS: &[Parameter] = &[
         required: false,
         format: None,
         description: "Optional effective state: read or unread.",
+    },
+    Parameter {
+        name: "tag_id",
+        location: In::Query,
+        required: false,
+        format: Some("uuid"),
+        description: "Optional tag of the caller. An unknown tag gives an empty page.",
     },
     Parameter {
         name: "limit",

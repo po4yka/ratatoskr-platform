@@ -123,7 +123,12 @@ async fn scope_of(
     )?;
     state
         .gateway
-        .fetch_json(crate::sites::SERVICE, request, true, MAX_ANSWER_BYTES)
+        .fetch_json(
+            crate::sites::SERVICE,
+            request,
+            crate::gateway::SCOPED,
+            MAX_ANSWER_BYTES,
+        )
         .await
 }
 
@@ -278,7 +283,7 @@ async fn notes_json<T: serde::de::DeserializeOwned>(
     let request = loopback(state, "notes", method, path, claims.clone(), body)?;
     state
         .gateway
-        .fetch_json("notes", request, true, MAX_ANSWER_BYTES)
+        .fetch_json("notes", request, crate::gateway::SCOPED, MAX_ANSWER_BYTES)
         .await
 }
 
@@ -439,7 +444,12 @@ async fn read_conflict(
     )?;
     let scoped: InScope = state
         .gateway
-        .fetch_json(crate::sites::SERVICE, request, true, MAX_ANSWER_BYTES)
+        .fetch_json(
+            crate::sites::SERVICE,
+            request,
+            crate::gateway::SCOPED,
+            MAX_ANSWER_BYTES,
+        )
         .await?;
     Ok(SiteConflict {
         conflict_id: notes.conflict_id,
