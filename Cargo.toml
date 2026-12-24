@@ -56,18 +56,19 @@ platform-nats-profile          = { version = "0.1.0", path = "crates/nats-profil
 # distinct packages, so `EntityRef` from one would not unify with `EntityRef` from the other and the
 # compiler error would be baffling.
 # Replaced by a version requirement when contracts milestone 10 publishes.
-ratatoskr-identifiers     = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "f8e3d4d17ef51a0122856d6bd02d486490c984af" }
-ratatoskr-error-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "f8e3d4d17ef51a0122856d6bd02d486490c984af" }
-ratatoskr-event-envelope  = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "f8e3d4d17ef51a0122856d6bd02d486490c984af" }
-ratatoskr-operation-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "f8e3d4d17ef51a0122856d6bd02d486490c984af" }
-ratatoskr-operational-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "f8e3d4d17ef51a0122856d6bd02d486490c984af" }
-ratatoskr-social-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "f8e3d4d17ef51a0122856d6bd02d486490c984af" }
-ratatoskr-blob-transfer-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "f8e3d4d17ef51a0122856d6bd02d486490c984af" }
-ratatoskr-ai-archive-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "f8e3d4d17ef51a0122856d6bd02d486490c984af" }
-ratatoskr-document-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "f8e3d4d17ef51a0122856d6bd02d486490c984af" }
-ratatoskr-channel-digest-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "f8e3d4d17ef51a0122856d6bd02d486490c984af" }
-ratatoskr-notes-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "f8e3d4d17ef51a0122856d6bd02d486490c984af" }
-ratatoskr-sites-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "f8e3d4d17ef51a0122856d6bd02d486490c984af" }
+ratatoskr-identifiers     = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6c88e4603952667e05d2c8cd2e455f20f6dcad83" }
+ratatoskr-error-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6c88e4603952667e05d2c8cd2e455f20f6dcad83" }
+ratatoskr-event-envelope  = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6c88e4603952667e05d2c8cd2e455f20f6dcad83" }
+ratatoskr-operation-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6c88e4603952667e05d2c8cd2e455f20f6dcad83" }
+ratatoskr-operational-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6c88e4603952667e05d2c8cd2e455f20f6dcad83" }
+ratatoskr-social-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6c88e4603952667e05d2c8cd2e455f20f6dcad83" }
+ratatoskr-blob-transfer-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6c88e4603952667e05d2c8cd2e455f20f6dcad83" }
+ratatoskr-ai-archive-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6c88e4603952667e05d2c8cd2e455f20f6dcad83" }
+ratatoskr-document-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6c88e4603952667e05d2c8cd2e455f20f6dcad83" }
+ratatoskr-channel-digest-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6c88e4603952667e05d2c8cd2e455f20f6dcad83" }
+ratatoskr-github-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6c88e4603952667e05d2c8cd2e455f20f6dcad83" }
+ratatoskr-notes-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6c88e4603952667e05d2c8cd2e455f20f6dcad83" }
+ratatoskr-sites-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6c88e4603952667e05d2c8cd2e455f20f6dcad83" }
 
 # ---- persistence ----
 # No `migrate` feature: the schema is one file, `include_str!`d into the binary by

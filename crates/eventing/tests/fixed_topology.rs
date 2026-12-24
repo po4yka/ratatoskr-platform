@@ -173,9 +173,9 @@ fn table() -> Vec<Expected> {
             30,
         ),
     ];
-    rows.extend([notes_write_row(), render_awaits_row()]);
+    rows.extend([notes_write_row(), github_sync_row(), render_awaits_row()]);
     rows.extend(deletion_ack_rows());
-    rows.extend(sites_rows());
+    rows.extend(sites_rows().into_iter().chain(operation_cancel_rows()));
     rows
 }
 
@@ -212,6 +212,34 @@ const fn notes_write_row() -> Expected {
         "ratatoskr_notes_write_requests",
         "cmd.notes.file.write_requested.v1",
         30,
+        -1,
+    )
+}
+
+/// The durables of the two services that stop an operation on request.
+const fn operation_cancel_rows() -> [Expected; 2] {
+    [
+        command(
+            "ratatoskr_extractor_operation_cancels",
+            "cmd.platform.operation.cancel_requested.v1",
+            30,
+            -1,
+        ),
+        command(
+            "ratatoskr_knowledge_operation_cancels",
+            "cmd.platform.operation.cancel_requested.v1",
+            30,
+            -1,
+        ),
+    ]
+}
+
+/// The durable through which github reads the command of a due sync schedule.
+const fn github_sync_row() -> Expected {
+    command(
+        "ratatoskr_github_sync_requests",
+        "cmd.github.sync.requested.v1",
+        300,
         -1,
     )
 }
@@ -266,8 +294,9 @@ async fn ensure_domain_topology_creates_every_fixed_consumer_and_the_kv_bucket()
     );
     assert_eq!(
         table().len(),
-        30,
-        "R5-11 rule 3 takes the table from 18 to 23, OBS-023 to 25, OBS-024 to 26 and SITE-025 to 30"
+        33,
+        "R5-11 rule 3 takes the table from 18 to 23, OBS-023 to 25, OBS-024 to 26, SITE-025 to 30 and \
+         the GitHub sync and the cancellations to 33"
     );
 
     for row in table() {

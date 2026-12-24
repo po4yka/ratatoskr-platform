@@ -264,7 +264,8 @@ async fn accept_refuses_a_reporter_outside_the_kinds_list() {
         ("content.capture.submit", "ratatoskr-channel-digests"),
         ("channel_digest.run", "ratatoskr-extractor"),
         ("ai_archive.import", "ratatoskr-chatgpt"),
-        ("github.sync.requested", "ratatoskr-github"),
+        ("vault.sync.requested", "ratatoskr-vault"),
+        ("github.sync", "ratatoskr-x"),
     ] {
         let refused = platform_operations::accept(
             pool,
@@ -328,7 +329,7 @@ async fn channel_digest_operations_accept_only_the_channel_digests_producer() {
 async fn a_kind_with_no_row_is_rejected_for_every_producer() {
     let harness = TestDatabase::create().await.expect("a test database");
     let pool = harness.pool();
-    let operation = accepted(pool, "github.sync.requested").await;
+    let operation = accepted(pool, "vault.sync.requested").await;
 
     for producer in [
         "ratatoskr-extractor",
@@ -658,6 +659,7 @@ fn every_minted_operation_kind_has_an_authority_row() {
     }
     // The schedule kind a service registers at runtime cannot be scanned from Platform's sources.
     assert!(producers_for("channel_digest.schedule.occurrence").is_some());
+    assert!(producers_for("github.sync").is_some());
 }
 
 /// The arguments of every `platform_operations::accept(` call in `source`, split at the top level.

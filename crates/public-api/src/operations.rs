@@ -7,16 +7,17 @@ use axum::extract::{Path, State};
 use axum::response::{IntoResponse as _, Response};
 use platform_api_doc::{In, Method, Parameter, Payload, ResponseDoc, RouteDoc, Security};
 use platform_core::FailureKind;
-use platform_eventing::{MessageClass, Outbox, Subject};
+use platform_eventing::{MessageClass, Outbox, PLATFORM_PRODUCER, Subject};
+use ratatoskr_event_envelope::{
+    CommandEnvelope, CommandPayload as _, EnvelopeSchemaVersion, ProducerName,
+};
+use ratatoskr_identifiers::{CommandId, Extensions, OperationId, TenantRef, UserId, WireTimestamp};
+use ratatoskr_operation_contracts::PlatformOperationCancelRequested;
 use uuid::Uuid;
 
 use platform_identity::audit::{self, AuditEvent, AuditOutcome};
 
 use crate::{ApiState, Principal};
-
-/// The command a cancellation acceptance publishes. The owning service is its consumer; the
-/// subject mirrors the platform-scoped event family that reports outcomes back.
-const CANCEL_COMMAND_TYPE: &str = "platform.operation.cancel_requested.v1";
 
 /// What the audit trail calls an accepted cancellation request.
 const CANCEL_ACTION: &str = "platform.operation.cancel_requested";
@@ -405,12 +406,11 @@ pub async fn cancel(
 ) -> Response {
     let now = jiff::Timestamp::now();
 
-    let Ok(subject) = Subject::new(MessageClass::Command, CANCEL_COMMAND_TYPE) else {
-        tracing::error!(
-            command = CANCEL_COMMAND_TYPE,
-            "the command subject is not constructible"
-        );
-        return platform_http::reject(FailureKind::RequestTimeout);
+    let command_id = Uuid::now_v7();
+    let (subject, payload) = match cancel_command(command_id, operation_id, principal.user_id, now)
+    {
+        Ok(command) => command,
+        Err(kind) => return platform_http::reject(kind),
     };
 
     let pool = state.database.pool();
@@ -440,25 +440,11 @@ pub async fn cancel(
     };
 
     if let platform_operations::Cancellation::Requested(recorded) = &outcome {
-        // One command per request recorded. The idempotency key IS the operation: a consumer that
-        // somehow sees two of these can tell they name the same stop request.
-        //
-        // Correlation is the operation's OWN identifier, not this request's: one operation lives
-        // on one correlation thread from its acceptance command through every report, and the
-        // audit record below joins that same string.
-        let payload = platform_eventing::Command {
-            command_type: CANCEL_COMMAND_TYPE,
-            operation_id,
-            principal: principal.user_id,
-            correlation_id: &recorded.correlation_id,
-            idempotency_key: &operation_id.to_string(),
-            requested_at: now,
-        }
-        .envelope(serde_json::json!({ "requested_at": now.to_string() }));
-
+        // One command per request recorded. The audit record below keeps the correlation of the
+        // original acceptance, which joins it to the request that started the work.
         if let Err(error) = Outbox::enqueue(
             &mut *transaction,
-            Uuid::now_v7(),
+            command_id,
             &subject,
             &payload,
             Some(operation_id),
@@ -492,6 +478,53 @@ pub async fn cancel(
     }
 
     truth(pool, operation_id).await
+}
+
+/// The `platform.operation.cancel_requested.v1` command. The owning service is its consumer.
+///
+/// The operation is the aggregate and the correlation, as in every other command that Platform
+/// publishes for an operation, so a consumer that sees two of these can tell that they name the
+/// same stop request.
+fn cancel_command(
+    command_id: Uuid,
+    operation_id: Uuid,
+    owner: Uuid,
+    now: jiff::Timestamp,
+) -> Result<(Subject, serde_json::Value), FailureKind> {
+    fn internal<E: std::fmt::Display>(error: E) -> FailureKind {
+        tracing::error!(%error, "the cancellation command could not be built");
+        FailureKind::RequestTimeout
+    }
+    let operation = OperationId(operation_id);
+    let request = PlatformOperationCancelRequested {
+        operation_id: operation,
+        extensions: Extensions::new(),
+    };
+    let serde_json::Value::Object(payload) = serde_json::to_value(request).map_err(internal)?
+    else {
+        return Err(internal("the payload is not an object"));
+    };
+    let envelope = CommandEnvelope {
+        command_id: CommandId(command_id),
+        command_type: PlatformOperationCancelRequested::command_type(),
+        issued_at: WireTimestamp::from_jiff(now),
+        producer: ProducerName::parse(PLATFORM_PRODUCER).map_err(internal)?,
+        aggregate_id: operation.as_entity_ref(),
+        correlation_id: operation.as_entity_ref(),
+        causation_id: None,
+        tenant_id: Some(TenantRef::of_user(UserId(owner))),
+        schema_version: EnvelopeSchemaVersion::CURRENT,
+        payload,
+        extensions: Extensions::new(),
+    };
+    Ok((
+        Subject::new(
+            MessageClass::Command,
+            PlatformOperationCancelRequested::COMMAND_TYPE,
+        )
+        .map_err(internal)?,
+        serde_json::to_value(envelope).map_err(internal)?,
+    ))
 }
 
 /// The post-commit answer: current truth, `200` once the outcome is fixed, `202` while it is not.

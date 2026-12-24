@@ -19,6 +19,8 @@ use platform_http::HttpState;
 use platform_identity::{NewSession, SessionKind};
 use platform_persistence::test_support::TestDatabase;
 use platform_public_api::{ApiState, auth};
+use ratatoskr_event_envelope::CommandEnvelope;
+use ratatoskr_operation_contracts::PlatformOperationCancelRequested;
 use tower::ServiceExt as _;
 use uuid::Uuid;
 
@@ -192,21 +194,31 @@ async fn a_session_cancels_its_own_pending_operation_once() {
     );
 
     // The command names its target and tenant.
-    let payload: serde_json::Value = sqlx::query_scalar(
-        "select payload from operations.outbox where operation_id = $1 and subject = $2",
+    let (message_id, payload): (Uuid, serde_json::Value) = sqlx::query_as(
+        "select message_id, payload from operations.outbox where operation_id = $1 and subject = $2",
     )
     .bind(operation_id)
     .bind(CANCEL_SUBJECT)
     .fetch_one(pool)
     .await
     .expect("the command payload");
-    assert_eq!(payload["operation_id"], json_id(&operation_id.to_string()));
+    let envelope = CommandEnvelope::from_json(payload.to_string().as_bytes())
+        .expect("the stored row is a contract CommandEnvelope");
     assert_eq!(
-        payload["tenant_id"],
-        format!("user:{user}"),
+        envelope.command_id.0, message_id,
+        "one command has one identifier, in the outbox and in the envelope"
+    );
+    assert_eq!(
+        envelope.tenant_id.as_ref().map(ToString::to_string),
+        Some(format!("user:{user}")),
         "the owner rides as tenant context"
     );
-    assert_eq!(payload["correlation_id"], CORRELATION);
+    let operation = format!("operation:{operation_id}");
+    assert_eq!(envelope.aggregate_id.to_string(), operation);
+    assert_eq!(envelope.correlation_id.to_string(), operation);
+    let request: PlatformOperationCancelRequested =
+        envelope.payload_as().expect("the typed payload");
+    assert_eq!(request.operation_id.0, operation_id);
 
     // A replay is acceptance again, and queues nothing further.
     let (replay_status, replay_body) = send(&app, cancel(Some(CREDENTIAL), &id)).await;
@@ -219,11 +231,6 @@ async fn a_session_cancels_its_own_pending_operation_once() {
     );
 
     harness.cleanup().await.expect("cleanup");
-}
-
-/// JSON string form of a UUID, for comparing into `serde_json::Value` payloads.
-fn json_id(id: &str) -> serde_json::Value {
-    serde_json::Value::String(id.to_owned())
 }
 
 /// R-2. A finished operation answers with what already happened; nothing is written.

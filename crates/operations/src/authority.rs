@@ -52,10 +52,14 @@ const NOTES_PRODUCERS: &[&str] = &["ratatoskr-notes"];
 /// The one producer of a site release build (workspace change `add-site-publications`).
 const SITES_PRODUCERS: &[&str] = &["ratatoskr-sites"];
 
+/// The one producer of a scheduled synchronization.
+const GITHUB_PRODUCERS: &[&str] = &["ratatoskr-github"];
+
 /// Every operation kind Platform mints, and who may report for it.
 ///
-/// `channel_digest.schedule.occurrence` is the `operation_kind` that channel-digests registers with
-/// the scheduler; Platform mints it for each due occurrence.
+/// `channel_digest.schedule.occurrence` and `github.sync` are the `operation_kind`s that
+/// channel-digests and github register with the scheduler; Platform mints one for each due
+/// occurrence.
 pub const AUTHORITY: &[(&str, Producers)] = &[
     (
         "content.capture.submit",
@@ -84,6 +88,7 @@ pub const AUTHORITY: &[(&str, Producers)] = &[
         Producers::Listed(NOTES_PRODUCERS),
     ),
     ("sites.release.build", Producers::Listed(SITES_PRODUCERS)),
+    ("github.sync", Producers::Listed(GITHUB_PRODUCERS)),
 ];
 
 /// The row for `kind`, if the table has one.
@@ -273,6 +278,7 @@ mod tests {
             "ratatoskr-channel-digests"
         ));
         assert!(!allows("ai_archive.import", "ratatoskr-chatgpt"));
-        assert!(!allows("github.sync.requested", "ratatoskr-github"));
+        assert!(allows("github.sync", "ratatoskr-github"));
+        assert!(!allows("github.sync", "ratatoskr-x"));
     }
 }

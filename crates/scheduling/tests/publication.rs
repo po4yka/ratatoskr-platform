@@ -15,6 +15,8 @@
 use jiff::{SignedDuration, Timestamp};
 use platform_persistence::test_support::TestDatabase;
 use platform_scheduling::{occurrence_id, run_once};
+use ratatoskr_event_envelope::{CommandEnvelope, CommandPayload as _};
+use ratatoskr_github_contracts::{GitHubSyncMode, GitHubSyncRequested};
 use sqlx::{PgPool, Row as _};
 use uuid::Uuid;
 
@@ -49,7 +51,7 @@ impl Fixture {
                  (schedule_id, service_name, name, owner_user_id, command_type, operation_kind, payload,
                   cron_expression, next_due_at, enabled, created_at, updated_at)
              values ($1, 'ratatoskr-github', $2, $3, 'github.sync.requested.v1', 'github.sync',
-                     '{\"account\": \"po4yka\"}'::jsonb, '* * * * *', $4, $5, $6, $6)",
+                     '{\"mode\": \"incremental\"}'::jsonb, '* * * * *', $4, $5, $6, $6)",
         )
         .bind(self.schedule_id)
         .bind(&self.name)
@@ -116,7 +118,7 @@ async fn a_due_schedule_publishes_an_occurrence_an_operation_and_a_command() {
     let expected = occurrence_id(fixture.schedule_id, due);
     let row = sqlx::query(
         "select o.due_at, o.drift_seconds, o.operation_id,
-                op.kind, op.owner_user_id, op.idempotency_key, op.status,
+                op.kind, op.owner_user_id, op.idempotency_key, op.status, op.reporter,
                 b.subject, b.payload, b.message_id
            from operations.schedule_occurrences o
            join operations.operations op on op.operation_id = o.operation_id
@@ -148,12 +150,27 @@ async fn a_due_schedule_publishes_an_occurrence_an_operation_and_a_command() {
     );
 
     let payload: serde_json::Value = row.get("payload");
-    assert_eq!(payload["command_type"], "github.sync.requested.v1");
-    assert_eq!(payload["payload"]["account"], "po4yka");
+    let envelope = CommandEnvelope::from_json(payload.to_string().as_bytes())
+        .expect("the stored row is a contract CommandEnvelope");
     assert_eq!(
-        payload["tenant_id"],
-        format!("user:{}", fixture.owner_user_id),
+        envelope.command_id.0, expected,
+        "the occurrence is the command"
+    );
+    assert_eq!(envelope.command_type, GitHubSyncRequested::command_type());
+    let operation = format!("operation:{}", row.get::<Uuid, _>("operation_id"));
+    assert_eq!(envelope.aggregate_id.to_string(), operation);
+    assert_eq!(envelope.correlation_id.to_string(), operation);
+    assert_eq!(
+        envelope.tenant_id.as_ref().map(ToString::to_string),
+        Some(format!("user:{}", fixture.owner_user_id)),
         "a scheduled command carries the schedule owner as its principal, not a system actor",
+    );
+    let sync: GitHubSyncRequested = envelope.payload_as().expect("the typed payload");
+    assert_eq!(sync.mode, GitHubSyncMode::Incremental);
+    assert_eq!(
+        row.get::<Option<String>, _>("reporter").as_deref(),
+        Some("ratatoskr-github"),
+        "the service that registered the schedule reports its operations",
     );
 
     // The schedule moved forward, so a second pass at the same instant has nothing to do.
@@ -324,6 +341,7 @@ async fn a_command_type_outside_the_subject_grammar_is_refused_by_the_schema() {
         "cmd.github.sync.requested.v1", // the class prefix belongs to the subject, not the type
         "Github.Sync.Requested.v1",
         "github.sync.requested.v0",
+        "github.star.requested.v1", // no contract that the scheduler can publish
     ] {
         let outcome = sqlx::query(
             "insert into operations.schedules
@@ -344,6 +362,36 @@ async fn a_command_type_outside_the_subject_grammar_is_refused_by_the_schema() {
         .await;
         assert!(outcome.is_err(), "`{bad}` must be refused");
     }
+
+    database.cleanup().await.expect("cleanup");
+}
+
+/// A payload that is not the contract of its command type publishes nothing: no occurrence, no
+/// operation and no command. The registration refuses it, so only a hand-written row gets here.
+#[tokio::test]
+async fn a_payload_outside_its_contract_is_never_published() {
+    let database = TestDatabase::create().await.expect("a test database");
+    let pool = database.pool();
+
+    let due = at(1_700_000_000);
+    let fixture = Fixture::new(due);
+    fixture.insert(pool).await;
+    sqlx::query("update operations.schedules set payload = '{\"account\": \"octocat\"}'::jsonb")
+        .execute(pool)
+        .await
+        .expect("the payload must change");
+
+    let report = run_once(pool, 32, due).await.expect("the pass must run");
+    assert_eq!((report.published, report.failed), (0, 1));
+    let written: i64 = sqlx::query_scalar(
+        "select (select count(*) from operations.operations)
+              + (select count(*) from operations.outbox)
+              + (select count(*) from operations.schedule_occurrences)",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("the count must run");
+    assert_eq!(written, 0);
 
     database.cleanup().await.expect("cleanup");
 }
@@ -417,8 +465,7 @@ async fn retention_removes_occurrences_outside_the_window() {
     database.cleanup().await.expect("cleanup");
 }
 
-/// A registered channel-digest schedule: the one command type Platform publishes as a contract
-/// envelope instead of the legacy document.
+/// A registered channel-digest schedule.
 async fn insert_digest_schedule(
     pool: &PgPool,
     schedule_id: Uuid,
@@ -566,7 +613,6 @@ async fn previous_due_at_is_clamped_to_seven_days_for_a_sparse_cron() {
 
 /// R3-02. An occurrence's operation records the schedule's service as its reporter when that
 /// service is a producer the kind's authority row names, so only it may report for the occurrence.
-/// A schedule of a kind with no authority row records none: no producer may report for it anyway.
 #[tokio::test]
 async fn an_occurrence_operation_records_the_schedules_service_name() {
     let database = TestDatabase::create().await.expect("a test database");
@@ -584,7 +630,7 @@ async fn an_occurrence_operation_records_the_schedules_service_name() {
 
     for (schedule_id, expected) in [
         (digest_id, Some("ratatoskr-channel-digests")),
-        (github.schedule_id, None),
+        (github.schedule_id, Some("ratatoskr-github")),
     ] {
         let reporter: Option<String> = sqlx::query_scalar(
             "select op.reporter from operations.schedule_occurrences o
@@ -597,46 +643,5 @@ async fn an_occurrence_operation_records_the_schedules_service_name() {
         .expect("the occurrence operation");
         assert_eq!(reporter.as_deref(), expected, "{schedule_id}");
     }
-    database.cleanup().await.expect("cleanup");
-}
-
-/// S08. Every other command type keeps the legacy document, member for member.
-#[tokio::test]
-async fn a_github_schedule_keeps_the_legacy_command_document() {
-    let database = TestDatabase::create().await.expect("a test database");
-    let pool = database.pool();
-    let due = at(1_700_000_000);
-    let fixture = Fixture::new(due);
-    fixture.insert(pool).await;
-
-    run_once(pool, 32, due + SignedDuration::from_secs(3))
-        .await
-        .expect("the pass must run");
-    let stored: serde_json::Value =
-        sqlx::query_scalar("select payload from operations.outbox where message_id = $1")
-            .bind(occurrence_id(fixture.schedule_id, due))
-            .fetch_one(pool)
-            .await
-            .expect("the command");
-    let mut members: Vec<&str> = stored
-        .as_object()
-        .expect("an object")
-        .keys()
-        .map(String::as_str)
-        .collect();
-    members.sort_unstable();
-    assert_eq!(
-        members,
-        [
-            "command_id",
-            "command_type",
-            "correlation_id",
-            "idempotency_key",
-            "operation_id",
-            "payload",
-            "requested_at",
-            "tenant_id",
-        ]
-    );
     database.cleanup().await.expect("cleanup");
 }

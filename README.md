@@ -51,10 +51,7 @@ The scheduler is deliberately thin. It publishes commands according to configure
 
 ```text
 github.sync.requested.v1
-x.bookmarks.snapshot_requested.v1
-vault.sync.requested.v1
-knowledge.reconcile.requested.v1
-archive.import_health_check.requested.v1
+channel_digest.schedule.occurrence_requested.v1
 ```
 
 Workers in the owning bounded context decide what work is due and how it should be performed.

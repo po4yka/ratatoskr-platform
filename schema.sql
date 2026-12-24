@@ -1391,27 +1391,21 @@ create table operations.schedules (
         check (service_name ~ '^[a-z][a-z0-9_-]{0,63}$'),
     constraint schedules_cron_expression_is_bounded
         check (length(cron_expression) between 9 and 120),
-    -- The contract type name, WITH its version suffix: it is published as `cmd.<command_type>`,
-    -- and `operations.outbox.subject` enforces exactly this grammar one table over. Checked here
-    -- as well so a row that could never be published is refused where it is written, not where it
-    -- is read.
-    constraint schedules_command_type_is_a_contract_type
-        check (command_type ~ '^[a-z][a-z0-9_]{0,31}(\.[a-z][a-z0-9_]{0,31}){1,3}\.v[1-9][0-9]{0,2}$'),
-    -- The type, never the subject. `cmd.` is a legal first segment of the grammar above, so
-    -- `cmd.github.sync.requested.v1` — the string an operator copies out of `operations.outbox`
-    -- when writing their first schedule — passes it and is then published to
-    -- `cmd.cmd.github.sync.requested.v1`, a subject nothing subscribes to and no test looks at.
-    -- The class prefix is added by the publisher and belongs to nobody else.
-    constraint schedules_command_type_is_not_already_a_subject
-        check (command_type !~ '^(cmd|evt)\.'),
+    -- The command types the scheduler has a contract for, and the same list as `Template::read` in
+    -- `crates/scheduling/src/command.rs`. The type, never the subject: the publisher adds `cmd.`.
+    -- Checked here as well so a row that could never be published is refused where it is written,
+    -- not at each due time.
+    constraint schedules_command_type_has_a_contract
+        check (command_type in (
+            'channel_digest.schedule.occurrence_requested.v1',
+            'github.sync.requested.v1')),
     -- The same grammar as `operations.operations.kind`. Stated separately from `command_type`
     -- rather than derived from it: stripping a version suffix and guessing the rest is the kind of
     -- cleverness that produces an operation kind nobody chose.
     constraint schedules_operation_kind_is_bounded
         check (operation_kind ~ '^[a-z][a-z0-9_]{0,31}(\.[a-z][a-z0-9_]{0,31}){1,3}$'),
-    -- The domain half of the command envelope. An object, never a scalar or an array: the envelope
-    -- nests it under `payload`, and a consumer reading `payload.url` of a JSON number gets a type
-    -- error at the far end of an asynchronous hop.
+    -- The payload template of the command. An object, never a scalar or an array. Whether it is the
+    -- payload of its contract is checked at registration and again at publication.
     constraint schedules_payload_is_an_object
         check (jsonb_typeof(payload) = 'object'),
     constraint schedules_updated_at_is_not_before_created_at

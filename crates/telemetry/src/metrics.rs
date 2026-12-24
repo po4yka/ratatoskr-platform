@@ -201,7 +201,7 @@ pub const PLATFORM_STREAM_ERASURE_TOTAL: &str = "platform_stream_erasure_total";
 ///
 /// Messages the durable has not been delivered yet, as the broker reports them. Sampled by Edge's
 /// observer for every fixed durable and for Edge's own consumers: the label set is the durable
-/// table, so at most 40 series.
+/// table, so 44 series.
 pub const PLATFORM_BUS_CONSUMER_PENDING: &str = "platform_bus_consumer_pending";
 
 /// `platform_bus_consumer_ack_pending{stream,durable}` — gauge (XR-021 R5-13).
