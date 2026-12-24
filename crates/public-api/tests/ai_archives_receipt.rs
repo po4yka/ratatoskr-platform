@@ -324,8 +324,13 @@ async fn a_403_from_the_receiver_ends_the_operation() {
     assert_eq!(upload.session_state().await, "failed");
     assert!(!upload.staged(), "the staging directory is removed");
 
-    let (second, _) = upload.finalize().await;
-    assert_eq!(second, StatusCode::NOT_FOUND, "a dead token is gone");
+    let (second, repeated) = upload.finalize().await;
+    assert_eq!(
+        second,
+        StatusCode::FORBIDDEN,
+        "a repeat gets the same refusal"
+    );
+    assert_eq!(repeated, refusal);
     assert_eq!(upload.deliveries.load(Ordering::SeqCst), 1);
     upload.finish().await;
 }

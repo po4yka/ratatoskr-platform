@@ -63,6 +63,8 @@ pub(crate) struct ArchiveReceipt<'a> {
     pub(crate) operation_id: uuid::Uuid,
     pub(crate) sha256: &'a str,
     pub(crate) byte_size: u64,
+    /// How long the importer has to take the archive and to answer.
+    pub(crate) time_limit: Duration,
     pub(crate) body: Body,
 }
 
@@ -491,12 +493,10 @@ impl Gateway {
             operation_id,
             sha256,
             byte_size,
+            time_limit,
             body,
         } = receipt;
         let Some(route) = self.routes.get(provider) else {
-            return platform_http::reject(FailureKind::UpstreamUnavailable);
-        };
-        let Some(budget) = self.budget(route) else {
             return platform_http::reject(FailureKind::UpstreamUnavailable);
         };
         let uri: Uri =
@@ -525,19 +525,23 @@ impl Gateway {
         );
         headers.insert(http::header::CONTENT_LENGTH, HeaderValue::from(byte_size));
         *upstream.headers_mut() = headers;
-        match tokio::time::timeout(
-            Duration::from_secs(budget.response_timeout_seconds),
-            self.client.request(upstream),
-        )
-        .await
-        {
-            Ok(Ok(response)) => response_from_upstream(response, provider).await,
+        let exchange = async {
+            let response = self.client.request(upstream).await?;
+            Ok::<_, hyper_util::client::legacy::Error>(
+                response_from_upstream(response, provider).await,
+            )
+        };
+        match tokio::time::timeout(time_limit, exchange).await {
+            Ok(Ok(response)) => response,
             Ok(Err(_)) => {
                 tracing::warn!(provider, "archive importer could not be reached");
                 platform_http::reject(FailureKind::UpstreamUnavailable)
             }
             Err(_) => {
-                tracing::warn!(provider, "archive importer response headers timed out");
+                tracing::warn!(
+                    provider,
+                    "the archive importer did not take the archive in time"
+                );
                 platform_http::reject(FailureKind::UpstreamTimeout)
             }
         }

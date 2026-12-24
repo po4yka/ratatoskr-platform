@@ -244,6 +244,14 @@ fn the_status_and_retryability_table_is_pinned() {
             "There is no room for this archive now. Try again later.",
         ),
         (
+            // Retryable: the next finalize joins the delivery that runs.
+            FailureKind::ArchiveFinalizeRunning,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "platform.ai_archive.finalize_running",
+            true,
+            "The archive is still being delivered. Ask again later.",
+        ),
+        (
             // Retryable for a different reason: nothing about THIS caller is wrong, the process is
             // simply at its concurrency bound, and shedding is how it stays inside one.
             FailureKind::Overloaded,

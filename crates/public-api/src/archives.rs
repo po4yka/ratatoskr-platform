@@ -3,6 +3,7 @@
 //! Edge owns the operation and the immutable request binding. A provider service owns the bytes
 //! once they cross its loopback receipt boundary, as well as parsing and completeness.
 
+pub mod deliveries;
 mod docs;
 mod finalize;
 pub mod reaper;
@@ -335,7 +336,13 @@ pub async fn open_transfer(
             .map(from_offset);
         let live = match session_state.as_str() {
             "finalized" => true,
-            "open" => expires_at.is_some_and(|expires_at| expires_at > now),
+            // The chunks of a delivery that runs must stay, whatever the clock says.
+            "open" => {
+                expires_at.is_some_and(|expires_at| expires_at > now)
+                    || row
+                        .try_get::<String, _>("resumption_token")
+                        .is_ok_and(|token| state.archive_deliveries.is_running(&token))
+            }
             _ => false,
         };
         if live {
@@ -526,6 +533,7 @@ pub async fn put_chunk(
     if result.is_err() {
         return platform_http::reject(FailureKind::RequestTimeout);
     }
+    extend_session(&state, &binding.token).await;
     let count = transfer_chunk_count(&state, &binding.token).await;
     Json(UploadChunkReceipt {
         resumption_token: binding.token,
@@ -535,6 +543,26 @@ pub async fn put_chunk(
         extensions: ratatoskr_identifiers::Extensions::new(),
     })
     .into_response()
+}
+
+/// Give a session that received a chunk another day, so a slow upload does not lose its chunks. A
+/// session ends 7 days after it opened: 10 GiB then need 142 kbit/s without a pause, and an upload
+/// that is slower holds the disk of the host for too long.
+///
+/// Best effort: the chunk is stored, and the next one extends the session too.
+async fn extend_session(state: &ApiState, token: &UploadResumptionToken) {
+    if let Err(error) = sqlx::query(
+        "update operations.ai_archive_transfers
+            set expires_at = greatest(expires_at,
+                    least(now() + interval '1 day', opened_at + interval '7 days'))
+          where resumption_token = $1 and session_state = 'open'",
+    )
+    .bind(token.as_str())
+    .execute(state.database.pool())
+    .await
+    {
+        tracing::warn!(%error, "the life of an archive transfer could not be extended");
+    }
 }
 
 async fn transfer_chunk_count(state: &ApiState, token: &UploadResumptionToken) -> u32 {

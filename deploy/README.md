@@ -305,7 +305,8 @@ something is republishing an occurrence that already happened.
   on the compiled 1 MiB default still cannot take chunks above 1 MiB). The archive ceiling is
   `RATATOSKR__ARCHIVE_STAGING__MAX_ARCHIVE_BYTES` (default 10 GiB). Edge refuses an archive
   with `503` when the staging mount does not hold twice its declared size and 1 GiB of reserve, so
-  one archive of 10 GiB needs 21 GiB free there, and the importer needs room for its own copy.
+  one archive of 10 GiB needs 21 GiB free there: the chunks, and the copy that the importer stores
+  on the same mount. What the importer extracts comes on top.
 - The bus carries the owner's stream policy (XR-021 R5-11 to R5-13). `ratatoskr_events` keeps
   dropping its oldest message at seven days or 1 GiB, and three things make that safe to run:
   Knowledge acknowledges every deletion fact on `evt.knowledge.deletion.acknowledged.v1`, read by the
@@ -322,10 +323,10 @@ something is republishing an occurrence that already happened.
 - AI archive staging is reaped. When an archive receiver is configured, `ratatoskr-edge` runs a
   reaper every `RATATOSKR__ARCHIVE_STAGING__SWEEP_INTERVAL_SECONDS` (rule V23, 30 to 3600, default
   300). A sweep handles at most 200 transfer sessions and 200 orphans, oldest first. It removes the
-  directory of a transfer and then deletes its row when the session `failed` or `finalized`, when it
+  directory of a transfer and then deletes its row when the session `failed`, when it
   expired, or when its operation has been terminal for more than ten minutes, so a removal that
   fails leaves the row for the next sweep. It also removes a directory named `rst_*` that no row
-  owns and `.readiness-*` files, once they are older than an hour. It never follows a symbolic link
+  owns, or only a `finalized` one, and `.readiness-*` files, once they are older than an hour. It never follows a symbolic link
   and never touches a name outside the token grammar. The same loop re-checks that the root is
   writable and that the volume has 1 GiB free, and Edge's
   `ArchiveStaging` readiness follows the answer, so a full or unmounted volume refuses new archives

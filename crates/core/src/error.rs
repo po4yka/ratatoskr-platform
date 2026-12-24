@@ -224,6 +224,8 @@ pub enum FailureKind {
     /// The staging volume has no room for this archive now. It has room again when a delivered or an
     /// abandoned archive is removed.
     ArchiveStorageFull,
+    /// Edge still delivers this archive to its importer. The next finalize joins that delivery.
+    ArchiveFinalizeRunning,
     /// A configured domain-service listener could not be reached.
     UpstreamUnavailable,
     /// A domain service answered an error that is not a Ratatoskr contract envelope.
@@ -235,7 +237,7 @@ pub enum FailureKind {
 impl FailureKind {
     /// Every kind, in status order. The array length is the documented count, so adding a variant
     /// without updating it does not compile.
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::RouteNotFound,
         Self::MethodNotAllowed,
         Self::PayloadTooLarge,
@@ -257,6 +259,7 @@ impl FailureKind {
         Self::RateLimited,
         Self::Overloaded,
         Self::ArchiveStorageFull,
+        Self::ArchiveFinalizeRunning,
         Self::UpstreamUnavailable,
         Self::UpstreamInvalidResponse,
         Self::UpstreamTimeout,
@@ -305,6 +308,7 @@ impl FailureKind {
             Self::RateLimited => &RATE_LIMITED,
             Self::Overloaded => &OVERLOADED,
             Self::ArchiveStorageFull => &ARCHIVE_STORAGE_FULL,
+            Self::ArchiveFinalizeRunning => &ARCHIVE_FINALIZE_RUNNING,
             Self::UpstreamUnavailable => &UPSTREAM_UNAVAILABLE,
             Self::UpstreamInvalidResponse => &UPSTREAM_INVALID_RESPONSE,
             Self::UpstreamTimeout => &UPSTREAM_TIMEOUT,
@@ -379,6 +383,16 @@ static ARCHIVE_STORAGE_FULL: LazyLock<PublicFault> = LazyLock::new(|| {
         StatusCode::SERVICE_UNAVAILABLE,
         "platform.ai_archive.storage_full",
         "There is no room for this archive now. Try again later.",
+        true,
+    )
+});
+
+/// `platform.ai_archive.finalize_running` — 503. Retryable: the delivery goes on without the request.
+static ARCHIVE_FINALIZE_RUNNING: LazyLock<PublicFault> = LazyLock::new(|| {
+    entry(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "platform.ai_archive.finalize_running",
+        "The archive is still being delivered. Ask again later.",
         true,
     )
 });

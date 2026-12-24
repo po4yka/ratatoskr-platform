@@ -18,6 +18,7 @@ use std::time::Duration;
 use platform_core::RuntimeRole;
 use platform_http::RuntimeState;
 use platform_persistence::test_support::TestDatabase;
+use platform_public_api::archives::deliveries::Deliveries;
 use platform_public_api::archives::reaper::SweepLimits;
 use platform_public_api::archives::staging::{
     STAGING_RESERVE_BYTES, StagingSettings, run, staging_is_ready,
@@ -90,6 +91,7 @@ async fn the_loop_flips_readiness_with_the_root_and_the_volume() {
         Arc::clone(&health),
         settings(&root),
         move |_: &Path| Ok(probe_free.load(Ordering::Acquire)),
+        Arc::new(Deliveries::new(Duration::ZERO)),
     ));
 
     eventually("the loop reports a writable root ready", || {
@@ -170,6 +172,7 @@ async fn the_loop_removes_an_expired_fixture_within_two_intervals() {
         Arc::clone(&health),
         settings(&root),
         |_: &Path| Ok(u64::MAX),
+        Arc::new(Deliveries::new(Duration::ZERO)),
     ));
 
     eventually("the expired fixture directory is removed", || {
