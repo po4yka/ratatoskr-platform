@@ -1519,6 +1519,20 @@
         ],
         "type": "object"
       },
+      "LibraryFavorite": {
+        "additionalProperties": false,
+        "description": "Whether the caller marked an analysis as a favorite: the body of the `PUT` and its answer.",
+        "properties": {
+          "favorite": {
+            "description": "The stored flag.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "favorite"
+        ],
+        "type": "object"
+      },
       "LibraryItem": {
         "description": "One minimized public library result.",
         "properties": {
@@ -7662,6 +7676,118 @@
           }
         ],
         "summary": "Read the document of one analysis",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/v1/library/items/{analysis_id}/favorite": {
+      "put": {
+        "description": "Idempotently replaces the favorite flag of a caller-owned accepted analysis. The read state, the tags and the collections stay as they are.",
+        "operationId": "replaceLibraryFavorite",
+        "parameters": [
+          {
+            "description": "Opaque accepted analysis identity.",
+            "in": "path",
+            "name": "analysis_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryFavorite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryFavorite"
+                }
+              }
+            },
+            "description": "The stored flag."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The identifier or exact body is invalid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The session does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The item is absent or belongs to another principal."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge returned an invalid response."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge is unavailable."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge exceeded its response budget."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Mark one library item as a favorite, or remove the mark",
         "tags": [
           "library"
         ]

@@ -302,6 +302,10 @@ fn table() -> Vec<Endpoint> {
             handler: put(library::replace_read_state),
         },
         Endpoint {
+            doc: library::FAVORITE_DOC,
+            handler: put(library::replace_favorite),
+        },
+        Endpoint {
             doc: library_reader::ANALYSIS_DOC,
             handler: get(library_reader::analysis),
         },
@@ -694,6 +698,7 @@ fn register_schemas(generator: &mut schemars::SchemaGenerator) {
     generator.subschema_for::<library::LibraryItem>();
     generator.subschema_for::<library::ReplaceReadState>();
     generator.subschema_for::<library::ReadStateResource>();
+    generator.subschema_for::<library::LibraryFavorite>();
     generator.subschema_for::<library_reader::LibraryAnalysis>();
     generator.subschema_for::<library_reader::LibraryDocumentPage>();
     generator.subschema_for::<library_organize::LibraryName>();

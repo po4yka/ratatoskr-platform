@@ -336,6 +336,89 @@ async fn read_state_put_is_idempotent_and_hides_foreign_targets() {
     task.abort();
 }
 
+fn favorite_request(analysis_id: Uuid, body: &str) -> Request<Body> {
+    let mut request = read_state_request(analysis_id, body);
+    *request.uri_mut() = format!("/v1/library/items/{analysis_id}/favorite")
+        .parse()
+        .expect("a path");
+    request
+}
+
+/// The favorite is replaced alone, for the tenant of the session. A foreign and a missing analysis get
+/// the same answer, and a wrong body never reaches Knowledge.
+#[tokio::test]
+async fn the_favorite_is_replaced_alone_and_hides_foreign_targets() {
+    const OWNER_ITEM: Uuid = Uuid::from_u128(0x019d_3d22_7631_74b0_beb2_98bf_7619_e5c1);
+    const FOREIGN_ITEM: Uuid = Uuid::from_u128(0x019d_3d22_7631_74b0_beb2_98bf_7619_e5c2);
+
+    let harness = TestDatabase::create().await.expect("a test database");
+    let user_id = seed(harness.pool()).await;
+    let calls = Arc::new(tokio::sync::Mutex::new(Vec::new()));
+    let recorded = Arc::clone(&calls);
+    let (address, task) = stub(Router::new().route(
+        "/internal/user-content/command",
+        post(move |Json(body): Json<serde_json::Value>| {
+            let recorded = Arc::clone(&recorded);
+            async move {
+                recorded.lock().await.push(body.clone());
+                if body["output_id"] == OWNER_ITEM.to_string() {
+                    (
+                        StatusCode::OK,
+                        Json(serde_json::json!({"favorite": body["favorite"]})),
+                    )
+                } else {
+                    (
+                        StatusCode::NOT_FOUND,
+                        Json(serde_json::json!({"error": "user_content_not_found"})),
+                    )
+                }
+            }
+        }),
+    ))
+    .await;
+    let app = app(&harness, &gateway(address));
+
+    for favorite in [true, true, false] {
+        let expected = serde_json::json!({"favorite": favorite});
+        let (status, headers, body) =
+            send(&app, favorite_request(OWNER_ITEM, &expected.to_string())).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(headers["cache-control"], "no-store");
+        assert_eq!(body, expected);
+    }
+    assert_eq!(
+        calls.lock().await[0],
+        serde_json::json!({
+            "operation": "set_favorite",
+            "tenant": format!("user:{user_id}"),
+            "output_id": OWNER_ITEM,
+            "favorite": true,
+        })
+    );
+
+    let (status, _, body) =
+        send(&app, favorite_request(FOREIGN_ITEM, r#"{"favorite":true}"#)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["code"], "platform.resource.not_found");
+
+    for wrong in [
+        "{}",
+        r#"{"favorite":null}"#,
+        r#"{"favorite":"true"}"#,
+        r#"{"favorite":true,"read_state":"read"}"#,
+    ] {
+        let (status, _, body) = send(&app, favorite_request(OWNER_ITEM, wrong)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{wrong}");
+        assert_eq!(body["code"], "platform.request.invalid");
+    }
+    assert_eq!(
+        calls.lock().await.len(),
+        4,
+        "a wrong body reached Knowledge"
+    );
+    task.abort();
+}
+
 /// Dependency timeouts and uncontracted successes become stable safe Platform failures.
 #[tokio::test]
 async fn knowledge_timeout_and_invalid_success_map_to_safe_errors() {

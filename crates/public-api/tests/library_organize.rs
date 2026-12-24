@@ -321,6 +321,9 @@ async fn a_list_is_a_minimized_page_of_the_caller() {
         "item_count": 2,
         "updated_at": "2026-12-24T10:00:00.123456Z",
     });
+    // The canonical form of a time has no fraction when it is zero.
+    let mut unchanged = collection.clone();
+    unchanged["updated_at"] = json!("2026-12-24T10:00:00Z");
     let item = json!({
         "position": 0,
         "analysis_id": ANALYSIS,
@@ -343,7 +346,7 @@ async fn a_list_is_a_minimized_page_of_the_caller() {
     let page = |items: Value| (200, json!({"items": items, "has_more": true}));
     let harness = Harness::start(vec![
         page(json!([tag])),
-        page(json!([collection])),
+        page(json!([collection, unchanged])),
         page(json!([stored(item.clone()), stored(source.clone())])),
     ])
     .await;
@@ -353,7 +356,7 @@ async fn a_list_is_a_minimized_page_of_the_caller() {
         (
             "collections".to_owned(),
             "collections?",
-            json!([collection]),
+            json!([collection, unchanged]),
         ),
         (
             format!("collections/{COLLECTION}"),

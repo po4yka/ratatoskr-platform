@@ -42,7 +42,7 @@ they show the same parameters, response type and errors.
 - The shapes of `result` belong to `ratatoskr-knowledge`: the table in its `docs/specs/analysis-read.md` names each
   `contract_version`. The OpenAPI document lists their fields. A client escapes every text of a result.
 - `tags` is a list of `{tag_id, name}` by name. `tags`, `read_state` and `favorite` are what the caller set on this
-  analysis. No public route sets the favorite.
+  analysis.
 - A citation is `{path, block_id}`: a JSON Pointer into `result` and a block of the document.
 - Edge leaves out the owner context and the versions of the prompt and of the context builder.
 
@@ -68,6 +68,14 @@ Both answers have `Cache-Control: no-store`. An id that is not a UUID, an unknow
 
 - The JSON body holds exactly one member, `read_state`. The answer returns the state that Knowledge stored.
 - Repeating the same replacement is safe and changes no favorite or other user content.
+- The analysis of another user and a missing id get the same `404`.
+
+## Favorite
+
+`PUT /v1/library/items/{analysis_id}/favorite` needs a session.
+
+- The JSON body holds exactly one member, `favorite`, a boolean. The answer returns the flag that Knowledge stored.
+- Repeating the same replacement is safe and changes no read state or other user content.
 - The analysis of another user and a missing id get the same `404`.
 
 ## Tags and collections
