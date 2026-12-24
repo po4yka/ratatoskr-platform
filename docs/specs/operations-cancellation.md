@@ -32,9 +32,11 @@ the service that does the work. It never claims an outcome that the service did 
   payload `PlatformOperationCancelRequested`, which names the operation.
 - The aggregate and the correlation of the envelope are `operation:<id>`, and the tenant is `user:<owner>`. The
   outbox row has the id of the command.
-- Edge provisions one durable for each service that can stop work: `ratatoskr_extractor_operation_cancels` and
-  `ratatoskr_knowledge_operation_cancels`. Each durable gets every cancellation, so a service acknowledges and
-  ignores a command for an operation that it does not run.
+- Edge provisions one durable for each service that reads the command: `ratatoskr_extractor_operation_cancels`,
+  `ratatoskr_knowledge_operation_cancels`, `ratatoskr_chatgpt_operation_cancels` and
+  `ratatoskr_claude_operation_cancels`. Each durable gets every cancellation, so a service acknowledges and
+  ignores a command for an operation that it does not run. The durables of the two archive importers do not make an
+  import cancellable: that is the table in `crates/operations/src/cancel.rs`.
 - The recorded request, the audit record (`platform.operation.cancel_requested`) and the outbox row commit
   together. A rollback leaves none of them. The audit record keeps the correlation id of the original acceptance.
 - A service that runs the operation stops on its own terms and reports the result as usual.

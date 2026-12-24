@@ -67,7 +67,7 @@ pub mod stream;
 pub use crate::auth::Principal;
 
 /// What every handler needs.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ApiState {
     /// The pool. `identity` and `operations` only.
     pub database: Database,
@@ -121,6 +121,8 @@ pub struct ApiState {
     pub archive_staging_root: Arc<PathBuf>,
     /// The largest archive a device may prepare, in bytes (`archive_staging.max_archive_bytes`).
     pub archive_max_bytes: u64,
+    /// How the free space of the staging volume is measured.
+    pub archive_free_bytes: Arc<archives::staging::FreeBytes>,
     /// The typed client for the channel-digests read API, absent when the deployment has none.
     pub channel_digests: Option<Arc<channel_digests::ChannelDigestsClient>>,
     /// The client and site buckets of the `public` route class (ADR-0017).
@@ -132,6 +134,16 @@ pub struct ApiState {
     pub site_events: Arc<site_events::SiteEventHub>,
     /// The bounds of the anonymous connections of the site event stream.
     pub site_stream_limits: site_events::SiteStreamLimits,
+}
+
+impl core::fmt::Debug for ApiState {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter
+            .debug_struct("ApiState")
+            .field("audience", &self.audience)
+            .field("gateway", &self.gateway)
+            .finish_non_exhaustive()
+    }
 }
 
 impl ApiState {
@@ -168,6 +180,7 @@ impl ApiState {
                 "/tmp/ratatoskr-platform-ai-archive-staging",
             )),
             archive_max_bytes: platform_core::config::DEFAULT_MAX_ARCHIVE_BYTES,
+            archive_free_bytes: Arc::new(archives::staging::volume_free_bytes),
             channel_digests: None,
             site_limits: Arc::new(sites::PublicLimits::default()),
             sites_gateway_peer: platform_core::config::DEFAULT_SITES_GATEWAY_PEER,

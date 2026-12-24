@@ -35,9 +35,11 @@ All paths start with `/v1/ai-archives/{provider}`, and the provider is `chatgpt`
 - An `Idempotency-Key` header of 1 to 255 bytes is required. A repeat with the same body returns the original
   operation. The same key with another body is a `409` conflict.
 - The declared size must be above zero, and the digest is 64 lowercase hex characters.
-- `archive_staging.max_archive_bytes` bounds the declared size: default `2147483648`, allowed range `1048576`
+- `archive_staging.max_archive_bytes` bounds the declared size: default `10737418240`, allowed range `1048576`
   to `10737418240`. A larger declaration is `413` (`platform.request.payload_too_large`). This ceiling does not
   depend on the body budget of one request, so an archive above that budget and below the ceiling is accepted.
+- An archive that has no [room](#room-on-the-host) is `503` (`platform.ai_archive.storage_full`), retryable, and
+  creates nothing. A repeat of an accepted preparation gets its answer without this check.
 - The reservation of the key, the operation, the binding and the audit record commit together.
 
 ## Open and resume
@@ -47,6 +49,9 @@ All paths start with `/v1/ai-archives/{provider}`, and the provider is `chatgpt`
 - A session lasts 24 hours, and one operation has at most one session.
 - An identical open returns the stored token while the session is open and not expired, or `finalized`. A
   different declaration for that session is a conflict.
+- A new session needs [room](#room-on-the-host). Without it the answer is the same `503`, and the operation stays,
+  so a later open can succeed. One open at a time checks the room and takes it.
+- A session has at most 10000 chunks, so an archive above 10485760000 bytes needs chunks larger than 1 MiB.
 - A `failed` or expired session is replaced under the same operation: `201` with a new token, the old directory
   is removed, and the old token answers `404`. Recovery never creates a second operation.
 - After a restart the device reads the transfer status and sends only the missing chunks.
@@ -80,6 +85,21 @@ All paths start with `/v1/ai-archives/{provider}`, and the provider is `chatgpt`
 
 The stored error of a refused delivery is generic and holds nothing from the importer's answer.
 
+## Room on the host
+
+Edge keeps the chunks of an archive and its assembled copy until the importer has the bytes. The free space of the
+staging volume must hold, in bytes:
+
+- two times the declared size of the archive;
+- for each other live transfer, two times its declared size without the chunks that are stored already;
+- a reserve of `1073741824`, because the database, the bus and the other services write to the same volume.
+
+A volume that cannot be measured has no room. The host therefore needs about 21 GiB free for one archive of 10 GiB, and
+about 31 GiB when the importer keeps its copy on the same volume, plus what the importer extracts. A smaller disk still
+takes smaller archives.
+
+Tests: `crates/public-api/tests/archive_staging_room.rs`.
+
 ## Staging and the reaper
 
 - `archive_staging.root` is an absolute, private directory. Edge writes nothing outside it.
@@ -92,5 +112,5 @@ The stored error of a refused delivery is generic and holds nothing from the imp
 - It removes a directory named `rst_*` without a row, and a `.readiness-*` file, when older than 3600 seconds.
 - It never follows a symbolic link, never leaves the root, and never touches an unexpired `open` transfer of an
   operation that is not terminal.
-- Every sweep checks readiness again. Staging is ready only while the root is writable and the volume has at
-  least twice `archive_staging.max_archive_bytes` free.
+- Every sweep checks readiness again. Staging is ready only while the root is writable and the volume has the
+  reserve free. The size of one archive does not decide the readiness.

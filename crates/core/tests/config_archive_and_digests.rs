@@ -31,13 +31,13 @@ fn names(found: &[Violation], key: &str) -> bool {
     found.iter().any(|violation| violation.key == key)
 }
 
-/// V21. The ceiling is its own setting: two gibibytes unless configured, and a value outside
+/// V21. The ceiling is its own setting: ten gibibytes unless configured, and a value outside
 /// one mebibyte to ten gibibytes is a startup error that names the key.
 #[test]
-fn archive_ceiling_defaults_to_two_gibibytes_and_rejects_out_of_range() {
+fn archive_ceiling_defaults_to_ten_gibibytes_and_rejects_out_of_range() {
     Jail::expect_with(|_jail| {
         let loaded = config::load(RuntimeRole::Edge).expect("defaults alone must be valid");
-        assert_eq!(loaded.archive_staging.max_archive_bytes, 2_147_483_648);
+        assert_eq!(loaded.archive_staging.max_archive_bytes, 10_737_418_240);
         Ok(())
     });
 

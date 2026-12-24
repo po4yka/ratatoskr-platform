@@ -221,6 +221,9 @@ pub enum FailureKind {
     /// because a queue on a host with four shared cores converts a load spike into a timeout for
     /// every request instead of a refusal for some.
     Overloaded,
+    /// The staging volume has no room for this archive now. It has room again when a delivered or an
+    /// abandoned archive is removed.
+    ArchiveStorageFull,
     /// A configured domain-service listener could not be reached.
     UpstreamUnavailable,
     /// A domain service answered an error that is not a Ratatoskr contract envelope.
@@ -232,7 +235,7 @@ pub enum FailureKind {
 impl FailureKind {
     /// Every kind, in status order. The array length is the documented count, so adding a variant
     /// without updating it does not compile.
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::RouteNotFound,
         Self::MethodNotAllowed,
         Self::PayloadTooLarge,
@@ -253,6 +256,7 @@ impl FailureKind {
         Self::OperationNotCancellable,
         Self::RateLimited,
         Self::Overloaded,
+        Self::ArchiveStorageFull,
         Self::UpstreamUnavailable,
         Self::UpstreamInvalidResponse,
         Self::UpstreamTimeout,
@@ -300,6 +304,7 @@ impl FailureKind {
             Self::OperationNotCancellable => &OPERATION_NOT_CANCELLABLE,
             Self::RateLimited => &RATE_LIMITED,
             Self::Overloaded => &OVERLOADED,
+            Self::ArchiveStorageFull => &ARCHIVE_STORAGE_FULL,
             Self::UpstreamUnavailable => &UPSTREAM_UNAVAILABLE,
             Self::UpstreamInvalidResponse => &UPSTREAM_INVALID_RESPONSE,
             Self::UpstreamTimeout => &UPSTREAM_TIMEOUT,
@@ -364,6 +369,16 @@ static OVERLOADED: LazyLock<PublicFault> = LazyLock::new(|| {
         StatusCode::SERVICE_UNAVAILABLE,
         "platform.limit.overloaded",
         "The service is busy. Try again shortly.",
+        true,
+    )
+});
+
+/// `platform.ai_archive.storage_full` — 503. Retryable: the reaper and every delivery free space.
+static ARCHIVE_STORAGE_FULL: LazyLock<PublicFault> = LazyLock::new(|| {
+    entry(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "platform.ai_archive.storage_full",
+        "There is no room for this archive now. Try again later.",
         true,
     )
 });

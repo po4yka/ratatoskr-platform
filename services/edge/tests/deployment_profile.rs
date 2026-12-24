@@ -303,16 +303,21 @@ fn edge_profile_declares_the_canonical_domain_gateway_table() {
         setting(&text, "RATATOSKR__PUBLIC__REQUEST_TIMEOUT_SECONDS").as_deref(),
         Some("300")
     );
+    assert_eq!(
+        setting(&text, "RATATOSKR__ARCHIVE_STAGING__MAX_ARCHIVE_BYTES").as_deref(),
+        Some("10737418240")
+    );
     for (service, prefix, listener, class) in [
         ("KNOWLEDGE", "/v1/k", "127.0.0.1:8091", "stream"),
         ("GITHUB", "/v1/gh", "127.0.0.1:8092", "control"),
         ("VAULT", "/v1/vault", "127.0.0.1:8093", "transfer"),
-        ("SOCIAL", "/v1/social", "127.0.0.1:8094", "stream"),
-        ("AI", "/v1/ai", "127.0.0.1:8095", "stream"),
+        ("X", "/v1/x", "127.0.0.1:8094", "control"),
+        ("INSTAGRAM", "/v1/instagram", "127.0.0.1:8095", "control"),
         ("CHATGPT", "/v1/chatgpt", "127.0.0.1:8096", "transfer"),
         ("CLAUDE", "/v1/claude", "127.0.0.1:8097", "transfer"),
         ("NOTES", "/v1/notes", "127.0.0.1:8099", "control"),
         ("SITES", "/v1/sites", "127.0.0.1:8100", "control"),
+        ("THREADS", "/v1/threads", "127.0.0.1:8101", "control"),
     ] {
         let root = format!("RATATOSKR__GATEWAY__ROUTES__{service}");
         assert_eq!(
@@ -334,6 +339,33 @@ fn edge_profile_declares_the_canonical_domain_gateway_table() {
             );
         }
     }
+}
+
+/// Every gateway route of the example is one that the validation knows, so the example starts an
+/// Edge, and a route that was removed does not come back.
+#[test]
+fn edge_profile_has_exactly_the_gateway_routes_of_the_specification() {
+    let text = environment(RuntimeRole::Edge);
+    let services: std::collections::BTreeSet<&str> = text
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("RATATOSKR__GATEWAY__ROUTES__"))
+        .filter_map(|line| line.split("__").next())
+        .collect();
+    assert_eq!(
+        services.into_iter().collect::<Vec<_>>(),
+        [
+            "CHATGPT",
+            "CLAUDE",
+            "GITHUB",
+            "INSTAGRAM",
+            "KNOWLEDGE",
+            "NOTES",
+            "SITES",
+            "THREADS",
+            "VAULT",
+            "X",
+        ]
+    );
 }
 
 /// The value of the first ACTIVE (uncommented) `KEY=value` line of `text`.
@@ -584,6 +616,8 @@ fn every_fixed_consumer_has_exactly_one_owner_identity() {
         ("GITHUB", CMD, "ratatoskr_github_sync_requests"),
         ("EXTRACTOR", CMD, "ratatoskr_extractor_operation_cancels"),
         ("KNOWLEDGE", CMD, "ratatoskr_knowledge_operation_cancels"),
+        ("CHATGPT", CMD, "ratatoskr_chatgpt_operation_cancels"),
+        ("CLAUDE", CMD, "ratatoskr_claude_operation_cancels"),
         ("GITHUB", EVT, "ratatoskr_github_analysis_completed"),
         ("GITHUB", EVT, "ratatoskr_github_analysis_failed"),
         ("GITHUB", EVT, "ratatoskr_github_policy_acknowledged"),
@@ -655,9 +689,9 @@ fn every_fixed_consumer_has_exactly_one_owner_identity() {
     }
     assert_eq!(
         platform_eventing::DOMAIN_CONSUMERS.len(),
-        33,
-        "S04 has twelve command durables (seven, the notes write durable of OBS-024, the sites \
-         build durable of SITE-025, the GitHub sync durable and the two cancellation durables) and twenty-one event durables (eleven, the five \
+        35,
+        "S04 has fourteen command durables (seven, the notes write durable of OBS-024, the sites \
+         build durable of SITE-025, the GitHub sync durable and the four cancellation durables) and twenty-one event durables (eleven, the five \
          deletion-acknowledgement durables of R5-11, the two note durables of OBS-023 and the \
          three sites event durables of SITE-025)"
     );

@@ -10,13 +10,21 @@ use sqlx::PgPool;
 
 use super::reaper::{SweepLimits, sweep_once};
 
+/// The free space that archives never use: 1 GiB. The database, the bus and the other services write
+/// to the same volume, so an upload stops before the volume is full.
+pub const STAGING_RESERVE_BYTES: u64 = 1_073_741_824;
+
+/// The advisory-lock key that one opening transfer holds while it checks the room and takes it.
+const ROOM_LOCK_KEY: i64 = 0x5241_5441_524F_4F4D;
+
+/// How Edge measures the free space of a volume. A test puts its own numbers here.
+pub type FreeBytes = dyn Fn(&Path) -> std::io::Result<u64> + Send + Sync;
+
 /// What the staging loop needs to know.
 #[derive(Debug, Clone)]
 pub struct StagingSettings {
     /// The staging root.
     pub root: PathBuf,
-    /// The archive ceiling; the volume must hold twice this much to be ready.
-    pub max_archive_bytes: u64,
     /// The time between two sweeps.
     pub interval: Duration,
     /// The bounds of one sweep.
@@ -54,10 +62,9 @@ pub async fn root_is_writable(root: &Path) -> bool {
     }
 }
 
-/// Whether Edge may accept archive bytes into `root`: it is writable and the volume has at least
-/// twice `max_archive_bytes` available, because Edge keeps the chunks and the assembled copy of an
-/// archive until its receiver has the bytes. A volume that cannot be measured is not ready.
-pub async fn staging_is_ready<F>(root: &Path, max_archive_bytes: u64, free_bytes: &F) -> bool
+/// Whether Edge may accept archive bytes into `root`: it is writable and the volume has more than its
+/// reserve. [`has_room`] decides about one archive. A volume that cannot be measured is not ready.
+pub async fn staging_is_ready<F>(root: &Path, free_bytes: &F) -> bool
 where
     F: Fn(&Path) -> std::io::Result<u64> + Send + Sync,
 {
@@ -65,10 +72,76 @@ where
         return false;
     }
     match free_bytes(root) {
-        Ok(free) => free >= max_archive_bytes.saturating_mul(2),
+        Ok(free) => free >= STAGING_RESERVE_BYTES,
         Err(error) => {
             tracing::warn!(%error, "the free space of the archive staging volume could not be read");
             false
+        }
+    }
+}
+
+/// Let one transfer at a time check the room and take it. The lock ends with the transaction.
+///
+/// # Errors
+///
+/// The error of the database.
+pub(super) async fn lock_room(connection: &mut sqlx::PgConnection) -> Result<(), sqlx::Error> {
+    sqlx::query("select pg_advisory_xact_lock($1)")
+        .bind(ROOM_LOCK_KEY)
+        .execute(connection)
+        .await
+        .map(|_| ())
+}
+
+/// Whether the staging volume holds an archive of `declared_bytes` for `operation_id`.
+///
+/// Edge keeps the chunks and the assembled copy, so an archive needs twice its size. The live
+/// transfers of other operations keep what they still need: twice their size without the chunks that
+/// are on the volume already. A volume that cannot be measured has no room.
+///
+/// # Errors
+///
+/// The error of the database.
+pub(super) async fn has_room(
+    connection: &mut sqlx::PgConnection,
+    root: &Path,
+    free_bytes: &FreeBytes,
+    operation_id: Option<uuid::Uuid>,
+    declared_bytes: u64,
+) -> Result<bool, sqlx::Error> {
+    let promised: i64 = sqlx::query_scalar(
+        "select coalesce(sum(2 * t.declared_size_bytes - coalesce(c.stored, 0)), 0)::bigint
+           from operations.ai_archive_transfers t
+           left join lateral (
+                select sum(byte_size) as stored from operations.ai_archive_transfer_chunks
+                 where resumption_token = t.resumption_token) c on true
+          where t.session_state = 'open' and t.expires_at > now()
+            and t.operation_id is distinct from $1",
+    )
+    .bind(operation_id)
+    .fetch_one(connection)
+    .await?;
+    let needed = declared_bytes
+        .saturating_mul(2)
+        .saturating_add(u64::try_from(promised).unwrap_or(0))
+        .saturating_add(STAGING_RESERVE_BYTES);
+    if let Err(error) = tokio::fs::create_dir_all(root).await {
+        tracing::warn!(%error, "the archive staging root could not be created");
+        return Ok(false);
+    }
+    match free_bytes(root) {
+        Ok(free) if free >= needed => Ok(true),
+        Ok(free) => {
+            tracing::warn!(
+                free,
+                needed,
+                "the archive staging volume has no room for an archive"
+            );
+            Ok(false)
+        }
+        Err(error) => {
+            tracing::warn!(%error, "the free space of the archive staging volume could not be read");
+            Ok(false)
         }
     }
 }
@@ -90,9 +163,7 @@ pub async fn run<F>(
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         ticker.tick().await;
-        health.set_archive_staging_ready(
-            staging_is_ready(&settings.root, settings.max_archive_bytes, &free_bytes).await,
-        );
+        health.set_archive_staging_ready(staging_is_ready(&settings.root, &free_bytes).await);
         match sweep_once(
             &pool,
             &settings.root,

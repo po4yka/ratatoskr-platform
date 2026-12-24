@@ -76,6 +76,44 @@ fn gateway_rejects_unknown_service_colliding_prefix_and_missing_budget_class() {
     assert!(names(&found, "gateway.routes.class"));
 }
 
+/// Each provider of posts has one route of its own. The two routes that no service ever served are
+/// unknown, so a configuration that still has them does not start.
+#[test]
+fn gateway_routes_each_provider_of_posts_to_its_own_service() {
+    let route = |prefix: &str, port: u16| GatewayRouteConfig {
+        prefix: prefix.to_owned(),
+        listener: std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+        class: Some(GatewayRouteClass::Control),
+        capabilities_path: "/v1/capabilities".to_owned(),
+        archive_receipt_path: "/v1/ai-archives/receipt".to_owned(),
+    };
+    let load = |service: &str, prefix: &str, port: u16| {
+        let mut configured = PlatformConfig::defaults(RuntimeRole::Edge);
+        configured
+            .gateway
+            .routes
+            .insert(service.to_owned(), route(prefix, port));
+        config::load_from(
+            RuntimeRole::Edge,
+            Figment::from(Serialized::defaults(configured)),
+        )
+    };
+    for (service, prefix, port) in [
+        ("x", "/v1/x", 8094),
+        ("instagram", "/v1/instagram", 8095),
+        ("threads", "/v1/threads", 8101),
+    ] {
+        load(service, prefix, port).unwrap_or_else(|error| panic!("{service}: {error:?}"));
+        assert!(
+            load(service, prefix, port + 100).is_err(),
+            "{service} has one port"
+        );
+    }
+    for (service, prefix, port) in [("social", "/v1/social", 8094), ("ai", "/v1/ai", 8095)] {
+        assert!(load(service, prefix, port).is_err(), "{service} is gone");
+    }
+}
+
 #[test]
 fn gateway_accepts_configured_chatgpt_and_claude_transfer_receivers() {
     let mut configured = PlatformConfig::defaults(RuntimeRole::Edge);

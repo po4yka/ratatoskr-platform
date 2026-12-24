@@ -216,8 +216,8 @@ const fn notes_write_row() -> Expected {
     )
 }
 
-/// The durables of the two services that stop an operation on request.
-const fn operation_cancel_rows() -> [Expected; 2] {
+/// The durables of the four services that stop an operation on request.
+const fn operation_cancel_rows() -> [Expected; 4] {
     [
         command(
             "ratatoskr_extractor_operation_cancels",
@@ -227,6 +227,18 @@ const fn operation_cancel_rows() -> [Expected; 2] {
         ),
         command(
             "ratatoskr_knowledge_operation_cancels",
+            "cmd.platform.operation.cancel_requested.v1",
+            30,
+            -1,
+        ),
+        command(
+            "ratatoskr_chatgpt_operation_cancels",
+            "cmd.platform.operation.cancel_requested.v1",
+            30,
+            -1,
+        ),
+        command(
+            "ratatoskr_claude_operation_cancels",
             "cmd.platform.operation.cancel_requested.v1",
             30,
             -1,

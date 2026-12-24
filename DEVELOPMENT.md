@@ -100,8 +100,8 @@ must do for each:
   for that one route; the public listener's `RATATOSKR__PUBLIC__MAX_BODY_BYTES` must still be at
   least the chunk size, and a deployment left on the compiled 1 MiB default cannot take chunks
   above 1 MiB). The archive ceiling is `RATATOSKR__ARCHIVE_STAGING__MAX_ARCHIVE_BYTES` (default
-  2 GiB, rule V21); a larger declaration is `413`, and staging needs about twice the ceiling in free
-  space per in-flight archive. Opening a session with a media type other than `application/zip` is
+  10 GiB, rule V21); a larger declaration is `413`, and an archive is `503` when the volume does not
+  hold twice its declared size and 1 GiB of reserve. Opening a session with a media type other than `application/zip` is
   `400`. Finalize forwards `POST` with `Content-Type: application/zip`, streamed from the verified
   file in 64 KiB frames, and removes the staging directory once the receiver has the bytes. An
   archive route is open only while the receiver's capability document says it serves

@@ -142,7 +142,6 @@ impl platform_http::PublicRoutes for EdgeRoutes {
             .any(|provider| state.gateway.has_archive_receiver(provider));
         let staging = archives::staging::StagingSettings {
             root: config.archive_staging.root.clone(),
-            max_archive_bytes: config.archive_staging.max_archive_bytes,
             interval: Duration::from_secs(config.archive_staging.sweep_interval_seconds),
             limits: archives::reaper::SweepLimits::default(),
         };
@@ -150,7 +149,6 @@ impl platform_http::PublicRoutes for EdgeRoutes {
             health.set_archive_staging_ready(
                 archives::staging::staging_is_ready(
                     &staging.root,
-                    staging.max_archive_bytes,
                     &archives::staging::volume_free_bytes,
                 )
                 .await,

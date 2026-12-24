@@ -67,6 +67,8 @@ or a filter here stops matching them.
 | `ratatoskr_github_sync_requests` | `ratatoskr_commands` | `cmd.github.sync.requested.v1` | 300 s | -1 | `GITHUB` |
 | `ratatoskr_extractor_operation_cancels` | `ratatoskr_commands` | `cmd.platform.operation.cancel_requested.v1` | 30 s | -1 | `EXTRACTOR` |
 | `ratatoskr_knowledge_operation_cancels` | `ratatoskr_commands` | `cmd.platform.operation.cancel_requested.v1` | 30 s | -1 | `KNOWLEDGE` |
+| `ratatoskr_chatgpt_operation_cancels` | `ratatoskr_commands` | `cmd.platform.operation.cancel_requested.v1` | 30 s | -1 | `CHATGPT` |
+| `ratatoskr_claude_operation_cancels` | `ratatoskr_commands` | `cmd.platform.operation.cancel_requested.v1` | 30 s | -1 | `CLAUDE` |
 | `ratatoskr_knowledge_documents` | `ratatoskr_events` | `evt.content.document.extracted.v1` | 120 s | -1 | `KNOWLEDGE` |
 | `ratatoskr_knowledge_social_sources` | `ratatoskr_events` | `evt.social.source.>` | 120 s | -1 | `KNOWLEDGE` |
 | `ratatoskr_knowledge_ai_archive` | `ratatoskr_events` | `evt.ai_archive.>` | 120 s | -1 | `KNOWLEDGE` |
@@ -92,7 +94,7 @@ or a filter here stops matching them.
 
 The five `*_deletion_acks` durables (XR-021 R5-11) carry Knowledge's acknowledgement of a deletion fact. `ratatoskr_events` drops its oldest message at 7 days or 1 GiB, so a tombstone that Knowledge did not consume in time would be lost silently, and the producer marks it published at the PubAck. Knowledge therefore publishes `evt.knowledge.deletion.acknowledged.v1` (only `KNOWLEDGE` may), each of the five producers reads it on a cursor of its own and re-sends its deletion fact until the acknowledgement for it arrives. Every producer sees every acknowledgement: event ids, tenant references and a subject reference, no content. An acknowledgement that names no row of the reader is acknowledged and ignored.
 
-The durable `ratatoskr_telegram_notifications` is provisioned by Edge and consumed by the Telegram dispatcher, and only `KNOWLEDGE`, `SITES` and `VAULT` may publish `evt.platform.notification.raised.v1`. A dispatcher that is ready and idle with zero pending messages is healthy: it means that no service raised a notification. Another producer needs its own publish grant in `ratatoskr.conf`.
+The durable `ratatoskr_telegram_notifications` is provisioned by Edge and consumed by the Telegram dispatcher, and only `EDGE`, `KNOWLEDGE`, `SITES`, `VAULT`, `X`, `GITHUB` and `CHANNEL_DIGESTS` may publish `evt.platform.notification.raised.v1`. A dispatcher that is ready and idle with zero pending messages is healthy: it means that no service raised a notification. Another producer needs its own publish grant in `ratatoskr.conf`.
 
 `platform_schedule_registration` (filter `cmd.platform.schedule.registration_requested.v1`),
 `platform_stream_erasure` (filter `cmd.platform.stream_erasure.requested.v1`, explicit

@@ -27,7 +27,7 @@ fn subjects(list: &[&str]) -> Vec<String> {
     list.iter().map(|subject| (*subject).to_owned()).collect()
 }
 
-fn ai_archive(report: &str, acks: &str) -> Vec<String> {
+fn ai_archive(report: &str, acks: &str, cancels: &str) -> Vec<String> {
     let mut allow = subjects(&[
         report,
         "evt.ai_archive.archive.imported.v1",
@@ -41,6 +41,8 @@ fn ai_archive(report: &str, acks: &str) -> Vec<String> {
     ]);
     // R5-11 rule 3: the trio of the producer's own deletion-acknowledgement durable.
     allow.extend(trio(EVT, acks));
+    // The cancellations of the imports that this importer runs.
+    allow.extend(trio(CMD, cancels));
     // R5-12 rule 5: the one command that asks Edge to erase what this producer published.
     allow.push("cmd.platform.stream_erasure.requested.v1".to_owned());
     allow.sort();
@@ -85,6 +87,7 @@ fn expected_platform_and_social() -> Vec<(&'static str, Vec<String>)> {
             ai_archive(
                 "evt.ai-archive.chatgpt.operation.reported.v1",
                 "ratatoskr_chatgpt_deletion_acks",
+                "ratatoskr_chatgpt_operation_cancels",
             ),
         ),
         (
@@ -92,6 +95,7 @@ fn expected_platform_and_social() -> Vec<(&'static str, Vec<String>)> {
             ai_archive(
                 "evt.ai-archive.claude.operation.reported.v1",
                 "ratatoskr_claude_deletion_acks",
+                "ratatoskr_claude_operation_cancels",
             ),
         ),
         (
@@ -101,7 +105,10 @@ fn expected_platform_and_social() -> Vec<(&'static str, Vec<String>)> {
                 trio(EVT, "ratatoskr_x_extractor_reports"),
                 trio(EVT, "ratatoskr_x_deletion_acks"),
                 subjects(&social_facts()),
-                subjects(&["cmd.content.capture.requested.v1"]),
+                subjects(&[
+                    "cmd.content.capture.requested.v1",
+                    "evt.platform.notification.raised.v1",
+                ]),
             ]),
         ),
         (
@@ -188,6 +195,7 @@ fn expected_domain_services() -> Vec<(&'static str, Vec<String>)> {
                     "evt.knowledge.repository_analysis.requested.v1",
                     "cmd.vault.backup_policy.apply_requested.v1",
                     "evt.platform.operation.reported.v1",
+                    "evt.platform.notification.raised.v1",
                 ]),
                 trio(CMD, "ratatoskr_github_sync_requests"),
                 trio(EVT, "ratatoskr_github_analysis_completed"),
@@ -211,6 +219,7 @@ fn expected_domain_services() -> Vec<(&'static str, Vec<String>)> {
                 subjects(&[
                     "cmd.knowledge.channel_digest_recap.requested.v1",
                     "evt.platform.operation.reported.v1",
+                    "evt.platform.notification.raised.v1",
                     "cmd.platform.schedule.registration_requested.v1",
                 ]),
                 trio(CMD, "ratatoskr_channel_digest_subscriptions"),

@@ -236,6 +236,14 @@ fn the_status_and_retryability_table_is_pinned() {
             "Too many requests. Slow down and try again.",
         ),
         (
+            // Retryable: the space comes back when a delivered or an abandoned archive is removed.
+            FailureKind::ArchiveStorageFull,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "platform.ai_archive.storage_full",
+            true,
+            "There is no room for this archive now. Try again later.",
+        ),
+        (
             // Retryable for a different reason: nothing about THIS caller is wrong, the process is
             // simply at its concurrency bound, and shedding is how it stays inside one.
             FailureKind::Overloaded,
