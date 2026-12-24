@@ -395,7 +395,7 @@ async fn operation_transfer_is_idempotent_and_owner_device_provider_scoped() {
         .expect("a revoked request");
     assert_eq!(send(&api, revoked).await.0, StatusCode::UNAUTHORIZED);
     let chunks: i64 = sqlx::query_scalar(
-        "select count(*) from operations.ai_archive_transfer_chunks where resumption_token = $1",
+        "select count(*) from operations.upload_transfer_chunks where resumption_token = $1",
     )
     .bind(&token)
     .fetch_one(harness.pool())
@@ -585,7 +585,7 @@ async fn opening_a_transfer_with_a_non_zip_media_type_is_refused() {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
     assert_eq!(refused["code"], "platform.request.invalid");
-    let sessions: i64 = sqlx::query_scalar("select count(*) from operations.ai_archive_transfers")
+    let sessions: i64 = sqlx::query_scalar("select count(*) from operations.upload_transfers")
         .fetch_one(harness.pool())
         .await
         .expect("the transfer count");

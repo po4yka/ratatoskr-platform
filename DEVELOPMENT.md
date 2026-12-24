@@ -96,6 +96,10 @@ must do for each:
   session kind, and any blob not owned by `ratatoskr-telegram`, is `403`. The blob store is
   content-addressed and shared across users, so the session kind, the owner check and the
   unguessable 256-bit digest are what stand between a caller and someone else's bytes.
+- File capture. `POST /v1/captures/files` and the three routes below it take a PDF file of at most 50
+  MiB in chunks from a browser or a device session, with the code of the archive transfer
+  (`crates/public-api/src/uploads.rs`). They answer `503` until `RATATOSKR__CAPTURES__FILE_ROOT` names
+  the blob root that the extractor reads (`docs/specs/file-capture.md`).
 - AI archives. A chunk may be up to 16 MiB (`PUT .../chunks/{index}` raises axum's 2 MiB default
   for that one route; the public listener's `RATATOSKR__PUBLIC__MAX_BODY_BYTES` must still be at
   least the chunk size, and a deployment left on the compiled 1 MiB default cannot take chunks

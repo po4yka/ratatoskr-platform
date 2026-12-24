@@ -118,7 +118,8 @@ volume. An archive that Edge can stage and the importer cannot store would fail 
 for both at the start. The free space of the staging volume must hold, in bytes:
 
 - two times the declared size of the archive;
-- for each other live transfer, two times its declared size without the chunks that are stored already;
+- for each other live transfer, two times its declared size without the chunks that are stored already.
+  A [file to capture](file-capture.md) is such a transfer too;
 - a reserve of `1073741824`, because the database, the bus and the other services write to the same volume.
 
 A volume that cannot be measured has no room. The host therefore needs about 21 GiB free for one archive of 10 GiB, plus
@@ -129,8 +130,8 @@ Tests: `crates/public-api/tests/archive_staging_room.rs`.
 ## Staging and the reaper
 
 - `archive_staging.root` is an absolute, private directory. Edge writes nothing outside it.
-- Edge runs the reaper only when an archive receiver is configured, every
-  `archive_staging.sweep_interval_seconds`: default 300, allowed range 30 to 3600 (rule V23).
+- Edge runs the reaper only when an archive receiver or a [root for captured files](file-capture.md) is
+  configured, every `archive_staging.sweep_interval_seconds`: default 300, allowed range 30 to 3600 (rule V23).
 - One sweep handles at most 200 sessions and 200 orphans, oldest first.
 - It reaps a transfer that is expired, `failed`, or `open` for an operation that has been terminal for more than 600
   seconds, and never one whose delivery runs. A `finalized` one keeps its row until it expires. It removes the token directory first and the row second, so a

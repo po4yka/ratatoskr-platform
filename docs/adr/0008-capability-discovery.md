@@ -66,7 +66,8 @@ The initial milestone shipped only `content.submit`. The library façade later a
 last background Knowledge observation to name service `knowledge` and declare both library
 capabilities. A reachable endpoint with a partial or unrelated document fails closed.
 `telegram.mini_app` names the implemented assertion-exchange route and requires its verification
-key. The vocabulary remains short and true.
+key. `content.submit_file` names the routes that take a file, and requires the configured root for
+such files. The vocabulary remains short and true.
 
 ### The endpoint is authenticated
 

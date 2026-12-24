@@ -20,6 +20,8 @@
 pub enum Capability {
     /// `content.submit` — submitting an address for capture, at `POST /v1/captures`.
     ContentSubmit,
+    /// `content.submit_file` — sending a file for capture, starting at `POST /v1/captures/files`.
+    ContentSubmitFile,
     /// `library.read_state` — replacing one caller-owned analysis read state.
     LibraryReadState,
     /// `library.search` — searching or browsing the caller-owned library.
@@ -42,8 +44,9 @@ impl Capability {
     /// Every capability, in wire order — sorted, so two consecutive responses from an unchanged
     /// deployment are byte-identical. The array length is the documented count, so adding a variant
     /// without extending this does not compile.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::ContentSubmit,
+        Self::ContentSubmitFile,
         Self::LibraryReadState,
         Self::LibrarySearch,
         Self::NotesVaults,
@@ -57,6 +60,7 @@ impl Capability {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::ContentSubmit => "content.submit",
+            Self::ContentSubmitFile => "content.submit_file",
             Self::LibraryReadState => "library.read_state",
             Self::LibrarySearch => "library.search",
             Self::NotesVaults => "notes.vaults",
@@ -75,6 +79,7 @@ impl Capability {
             // outbox is the durable half — but the command is then never published and the
             // operation never progresses. From the client's side that is not a working feature.
             Self::ContentSubmit => Requirement::DatabaseAndBus,
+            Self::ContentSubmitFile => Requirement::DatabaseBusAndFileRoot,
             Self::LibraryReadState | Self::LibrarySearch => Requirement::DatabaseAndKnowledge,
             // Not a sample of notes: the notes service serves no capability document. The route
             // is what Edge needs to serve the connect and every other notes path.
@@ -109,6 +114,8 @@ pub enum Requirement {
     Database,
     /// A reachable database and a configured bus.
     DatabaseAndBus,
+    /// A reachable database, a configured bus and a configured root for captured files.
+    DatabaseBusAndFileRoot,
     /// A reachable database and a configured assertion key.
     DatabaseAndAssertionKey,
     /// A reachable database and a healthy last background observation of Knowledge.
@@ -128,6 +135,11 @@ impl Requirement {
         match self {
             Self::Database => deployment.database_reachable,
             Self::DatabaseAndBus => deployment.database_reachable && deployment.bus_configured,
+            Self::DatabaseBusAndFileRoot => {
+                deployment.database_reachable
+                    && deployment.bus_configured
+                    && deployment.file_root_configured
+            }
             Self::DatabaseAndAssertionKey => {
                 deployment.database_reachable && deployment.assertion_key_configured
             }
@@ -176,6 +188,8 @@ pub struct Deployment {
     /// and briefly unreachable still publishes the outbox when it returns, whereas a deployment
     /// with none never will.
     pub bus_configured: bool,
+    /// Whether a root for captured files is configured.
+    pub file_root_configured: bool,
     /// Whether an assertion verification key is configured.
     pub assertion_key_configured: bool,
     /// The last background Knowledge capability observation.

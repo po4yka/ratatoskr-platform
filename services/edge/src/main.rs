@@ -144,8 +144,10 @@ impl platform_http::PublicRoutes for EdgeRoutes {
             root: config.archive_staging.root.clone(),
             interval: Duration::from_secs(config.archive_staging.sweep_interval_seconds),
             limits: archives::reaper::SweepLimits::default(),
+            files: state.capture_files.clone(),
         };
-        if archive_enabled {
+        let uploads_enabled = archive_enabled || state.capture_files.is_some();
+        if uploads_enabled {
             health.set_archive_staging_ready(
                 archives::staging::staging_is_ready(
                     &staging.root,
@@ -184,9 +186,9 @@ impl platform_http::PublicRoutes for EdgeRoutes {
                 config.operations.stale_after_seconds,
             ),
         ];
-        // The reaper and the periodic staging readiness exist only where archives can arrive: a
-        // deployment with no receiver never writes under the root, so there is nothing to reap.
-        if archive_enabled {
+        // The reaper and the periodic staging readiness exist only where an archive or a file can arrive:
+        // any other deployment never writes under the root, so there is nothing to reap.
+        if uploads_enabled {
             tasks.push(tokio::spawn(archives::staging::run(
                 database.pool().clone(),
                 Arc::clone(health),
@@ -252,6 +254,11 @@ fn configure_state(
     // ADR-0017: a site route without a class has no decided caller, so Edge does not start.
     platform_public_api::sites::check_routes(platform_public_api::sites::ROUTES)?;
     state.archive_staging_root = Arc::new(config.archive_staging.root.clone());
+    state.capture_files = config.captures.file_root.clone().map(|root| {
+        Arc::new(platform_public_api::capture_files::store::FileStore::new(
+            root,
+        ))
+    });
     state.archive_max_bytes = config.archive_staging.max_archive_bytes;
     state.channel_digests = config.channel_digests.as_ref().map(|digests| {
         Arc::new(

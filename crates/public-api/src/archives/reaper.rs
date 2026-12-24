@@ -10,7 +10,7 @@ use platform_telemetry::metrics::{
 use sqlx::{PgPool, Row as _};
 
 use super::deliveries::Deliveries;
-use super::to_offset;
+use crate::uploads::to_offset;
 
 /// The bounds of one sweep.
 #[derive(Debug, Clone, Copy)]
@@ -87,8 +87,8 @@ const CANDIDATES: &str = "
                 when t.session_state = 'finalized' then 'finalized'
                 when t.expires_at <= $1 then 'expired'
                 else 'terminal' end as reason
-      from operations.ai_archive_transfers t
-      join operations.operations o using (operation_id)
+      from operations.upload_transfers t
+      left join operations.operations o using (operation_id)
      where t.session_state = 'failed'
         or t.expires_at <= $1
         or (t.session_state = 'open' and o.terminated_at <= $2)
@@ -155,7 +155,7 @@ fn remove_entry(path: &Path) -> std::io::Result<Option<u64>> {
 }
 
 /// The modification time of `metadata` as an instant.
-fn modified(metadata: &std::fs::Metadata) -> jiff::Timestamp {
+pub(crate) fn modified(metadata: &std::fs::Metadata) -> jiff::Timestamp {
     jiff::Timestamp::new(metadata.mtime(), 0).unwrap_or(jiff::Timestamp::UNIX_EPOCH)
 }
 
@@ -237,7 +237,7 @@ async fn reap_sessions(
                 continue;
             }
         }
-        sqlx::query("delete from operations.ai_archive_transfers where resumption_token = $1")
+        sqlx::query("delete from operations.upload_transfers where resumption_token = $1")
             .bind(&token)
             .execute(pool)
             .await?;
@@ -308,7 +308,7 @@ async fn reap_orphans(
         .map(|orphan| orphan.name.clone())
         .collect();
     let owned: Vec<String> = sqlx::query_scalar(
-        "select resumption_token from operations.ai_archive_transfers
+        "select resumption_token from operations.upload_transfers
           where resumption_token = any($1) and session_state <> 'finalized'",
     )
     .bind(&names)

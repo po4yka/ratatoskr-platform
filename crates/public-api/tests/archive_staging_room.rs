@@ -192,7 +192,7 @@ async fn two_simultaneous_opens_do_not_share_one_room() {
         .filter(|(status, _)| *status == StatusCode::CREATED)
         .count();
     assert_eq!(opened, 1, "{answers:?}");
-    assert_eq!(edge.count("ai_archive_transfers").await, 1);
+    assert_eq!(edge.count("upload_transfers").await, 1);
 
     edge.harness.cleanup().await.expect("cleanup");
 }
@@ -207,7 +207,7 @@ async fn a_dead_transfer_holds_no_room() {
     assert_eq!(edge.open(&first).await.0, StatusCode::CREATED);
     assert_storage_full(&edge.open(&second).await);
 
-    sqlx::query("update operations.ai_archive_transfers set session_state = 'failed'")
+    sqlx::query("update operations.upload_transfers set session_state = 'failed'")
         .execute(edge.harness.pool())
         .await
         .expect("a failed transfer");
@@ -215,7 +215,7 @@ async fn a_dead_transfer_holds_no_room() {
     assert_storage_full(&edge.open(&third).await);
 
     sqlx::query(
-        "update operations.ai_archive_transfers
+        "update operations.upload_transfers
             set opened_at = now() - interval '2 days', expires_at = now() - interval '1 day'",
     )
     .execute(edge.harness.pool())

@@ -3,7 +3,7 @@
 //! Edge reads the chunks twice and keeps no second copy: once to prove the digest of the whole
 //! archive before the importer gets a byte, and once to send them.
 
-use std::path::{Path as FilePath, PathBuf};
+use std::path::Path as FilePath;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,16 +16,12 @@ use ratatoskr_blob_transfer_contracts::{
     DigestHex, UploadCompletionOutcome, UploadFinalizeRequest, chunk_digest_hex,
 };
 use sha2::{Digest as _, Sha256};
-use sqlx::Row as _;
-use tokio::io::AsyncReadExt as _;
 use uuid::Uuid;
 
 use super::deliveries::{Ended, Key};
-use super::{TransferBinding, hex_encode, is_export_agent, transfer_binding};
+use super::{is_export_agent, transfer_binding};
+use crate::uploads::{self, Chunk, Transfer, changed, frames, hex_encode, stored_chunks};
 use crate::{ApiState, Principal};
-
-/// The size of one frame of the forwarded body.
-const FRAME_BYTES: usize = 64 * 1024;
 
 /// The slowest delivery that Edge accepts: 10 MiB each second. The importer writes and hashes the
 /// archive on the same disk while Edge reads it, and a solid-state disk that cannot do that is
@@ -44,51 +40,6 @@ fn time_limit(declared_bytes: u64) -> Duration {
     SHORTEST_LIMIT.saturating_add(Duration::from_secs(
         declared_bytes / SLOWEST_BYTES_PER_SECOND,
     ))
-}
-
-/// One stored chunk, as the ledger records it.
-struct Chunk {
-    path: PathBuf,
-    sha256: String,
-    byte_size: u64,
-}
-
-fn changed() -> std::io::Error {
-    std::io::Error::other("a stored chunk is not the one that was acknowledged")
-}
-
-/// The chunks as one stream of frames, read as the receiver consumes them. A chunk that no longer
-/// has its recorded size is an error, and that breaks the request off: its body never reads as
-/// complete at the receiver.
-fn frames(
-    chunks: Arc<Vec<Chunk>>,
-) -> impl futures_util::Stream<Item = Result<Bytes, std::io::Error>> {
-    async_stream::try_stream! {
-        let mut buffer = vec![0_u8; FRAME_BYTES];
-        for chunk in chunks.iter() {
-            let mut file = tokio::fs::File::open(&chunk.path).await?;
-            // Before its first byte goes out: a body with too many bytes ends at its declared length,
-            // so an error after the last chunk would come too late.
-            if file.metadata().await?.len() != chunk.byte_size {
-                Err(changed())?;
-            }
-            let mut left = chunk.byte_size;
-            loop {
-                let read = file.read(&mut buffer).await?;
-                let Some(frame) = buffer.get(..read).filter(|frame| !frame.is_empty()) else {
-                    break;
-                };
-                left = u64::try_from(read)
-                    .ok()
-                    .and_then(|read| left.checked_sub(read))
-                    .ok_or_else(changed)?;
-                yield Bytes::copy_from_slice(frame);
-            }
-            if left != 0 {
-                Err(changed())?;
-            }
-        }
-    }
 }
 
 /// The SHA-256 of all chunks in their order, after each one passed its own digest and size.
@@ -160,47 +111,17 @@ pub async fn finalize_transfer(
     state.archive_deliveries.run(key, work).await
 }
 
-/// The stored chunks in their order, or `None` when one is missing.
-async fn stored_chunks(
-    state: &ApiState,
-    binding: &TransferBinding,
-    directory: &FilePath,
-) -> Result<Option<Vec<Chunk>>, sqlx::Error> {
-    let rows = sqlx::query(
-        "select chunk_index, sha256, byte_size
-           from operations.ai_archive_transfer_chunks
-          where resumption_token = $1 order by chunk_index",
-    )
-    .bind(binding.token.as_str())
-    .fetch_all(state.database.pool())
-    .await?;
-    let mut chunks = Vec::with_capacity(rows.len());
-    for (expected, row) in rows.iter().enumerate() {
-        let index: i32 = row.try_get("chunk_index")?;
-        if usize::try_from(index).ok() != Some(expected) {
-            return Ok(None);
-        }
-        chunks.push(Chunk {
-            path: directory.join(format!("{index}.chunk")),
-            sha256: row.try_get("sha256")?,
-            byte_size: u64::try_from(row.try_get::<i32, _>("byte_size")?).unwrap_or(0),
-        });
-    }
-    let complete = u32::try_from(chunks.len()).ok() == Some(binding.expected_chunks);
-    Ok(complete.then_some(chunks))
-}
-
 /// Give the session enough time for its delivery and for the next try after it, but not more than a
 /// day above the longest upload, so that a device cannot hold the disk for good. `false` when the
 /// session ended before the delivery began.
 async fn keep_session(
     state: &ApiState,
-    binding: &TransferBinding,
+    binding: &Transfer,
     limit: Duration,
 ) -> Result<bool, sqlx::Error> {
     let time = limit.saturating_mul(2).saturating_add(SESSION_REST);
     sqlx::query(
-        "update operations.ai_archive_transfers
+        "update operations.upload_transfers
             set expires_at = greatest(expires_at,
                     least(now() + make_interval(secs => $2), opened_at + interval '8 days'))
           where resumption_token = $1 and session_state = 'open' and expires_at > now()",
@@ -217,10 +138,10 @@ async fn deliver(
     state: Arc<ApiState>,
     key: Key,
     principal: Principal,
-    binding: TransferBinding,
+    binding: Transfer,
     correlation: String,
 ) -> Ended {
-    let directory = state.archive_staging_root.join(binding.token.as_str());
+    let directory = binding.directory(&state);
     let chunks = match stored_chunks(&state, &binding, &directory).await {
         Ok(Some(chunks)) => Arc::new(chunks),
         Ok(None) => return platform_http::reject(FailureKind::InvalidRequest).into(),
@@ -277,14 +198,9 @@ fn unreadable(key: &Key, error: &dyn core::fmt::Display) -> Ended {
 
 /// The importer has the archive. The session lives on for a day without its chunks, so a device that
 /// asks later gets the result and does not send the archive again.
-async fn finalized(
-    state: &ApiState,
-    key: &Key,
-    binding: &TransferBinding,
-    directory: &FilePath,
-) -> Ended {
+async fn finalized(state: &ApiState, key: &Key, binding: &Transfer, directory: &FilePath) -> Ended {
     let updated = sqlx::query(
-        "update operations.ai_archive_transfers
+        "update operations.upload_transfers
             set session_state = 'finalized', expires_at = now() + interval '1 day'
           where resumption_token = $1 and session_state = 'open'",
     )
@@ -304,30 +220,10 @@ async fn finalized(
 }
 
 /// The chunks are not the archive that the device declared. The importer gets no request.
-async fn mismatch(state: &ApiState, binding: &TransferBinding, computed: &str) -> Ended {
-    if let Err(error) = sqlx::query(
-        "update operations.ai_archive_transfers set session_state = 'failed'
-          where resumption_token = $1 and session_state = 'open'",
-    )
-    .bind(binding.token.as_str())
-    .execute(state.database.pool())
-    .await
-    {
-        tracing::error!(%error, "a transfer with another digest could not be marked failed");
-    }
-    let (Ok(declared), Ok(computed)) = (
-        DigestHex::parse(&binding.digest_sha256),
-        DigestHex::parse(computed),
-    ) else {
-        return platform_http::reject(FailureKind::RequestTimeout).into();
-    };
+async fn mismatch(state: &ApiState, binding: &Transfer, computed: &str) -> Ended {
+    uploads::fail(state, &binding.token).await;
     Ended {
-        response: Json(UploadCompletionOutcome::DigestMismatch {
-            declared_sha256_hex: declared,
-            computed_sha256_hex: computed,
-            extensions: ratatoskr_identifiers::Extensions::new(),
-        })
-        .into_response(),
+        response: uploads::digest_mismatch(binding, computed),
         is_final_refusal: true,
     }
 }
@@ -350,20 +246,11 @@ fn is_permanent_refusal(status: http::StatusCode) -> bool {
 /// session on its next sweep.
 async fn end_delivery(
     state: &ApiState,
-    binding: &TransferBinding,
+    binding: &Transfer,
     operation_id: Uuid,
     directory: &std::path::Path,
 ) {
-    if let Err(error) = sqlx::query(
-        "update operations.ai_archive_transfers set session_state = 'failed'
-          where resumption_token = $1 and session_state = 'open'",
-    )
-    .bind(binding.token.as_str())
-    .execute(state.database.pool())
-    .await
-    {
-        tracing::error!(%error, "a refused archive transfer could not be marked failed");
-    }
+    uploads::fail(state, &binding.token).await;
     if let Err(error) = platform_operations::fail_ai_archive_delivery(
         state.database.pool(),
         operation_id,
@@ -378,7 +265,7 @@ async fn end_delivery(
     }
 }
 
-fn stored_completion(binding: &TransferBinding, provider: &str) -> Response {
+fn stored_completion(binding: &Transfer, provider: &str) -> Response {
     let owner = match provider {
         "chatgpt" => "ratatoskr-chatgpt",
         "claude" => "ratatoskr-claude-archive",

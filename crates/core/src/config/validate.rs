@@ -156,6 +156,7 @@ pub(crate) fn validate(role: RuntimeRole, config: &PlatformConfig) -> Vec<Violat
     found.extend(channel_digests_violations(role, config));
     found.extend(sites::gateway_peer_violations(config));
     found.extend(captures::sent_link_violations(config));
+    found.extend(captures::file_root_violations(config));
 
     found
 }

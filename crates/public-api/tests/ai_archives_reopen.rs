@@ -208,7 +208,7 @@ async fn an_expired_session_is_replaced() {
     let edge = Edge::start().await;
     let (uploads_path, old) = edge.upload("reopen-expired", WRONG_DIGEST).await;
     sqlx::query(
-        "update operations.ai_archive_transfers
+        "update operations.upload_transfers
             set opened_at = now() - interval '25 hours', expires_at = now() - interval '1 hour'
           where resumption_token = $1",
     )
@@ -244,7 +244,7 @@ async fn an_accepted_chunk_extends_its_session_up_to_a_week() {
         )
         .await;
         sqlx::query(
-            "update operations.ai_archive_transfers
+            "update operations.upload_transfers
                 set opened_at = now() - $2::text::interval, expires_at = now() + interval '10 minutes'
               where resumption_token = $1",
         )
@@ -268,7 +268,7 @@ async fn an_accepted_chunk_extends_its_session_up_to_a_week() {
         }
         let hours: f64 = sqlx::query_scalar(
             "select (extract(epoch from expires_at - now()) / 3600)::float8
-               from operations.ai_archive_transfers where resumption_token = $1",
+               from operations.upload_transfers where resumption_token = $1",
         )
         .bind(&token)
         .fetch_one(edge.harness.pool())

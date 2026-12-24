@@ -47,3 +47,28 @@ fn a_service_for_sent_links_needs_its_route() {
         Ok(())
     });
 }
+
+#[test]
+fn the_file_root_is_absolute_and_apart_from_the_staging() {
+    const ROOT: &str = "RATATOSKR__CAPTURES__FILE_ROOT";
+    Jail::expect_with(|jail| {
+        jail.set_env("RATATOSKR__ARCHIVE_STAGING__ROOT", "/srv/edge/staging");
+        let loaded = config::load(RuntimeRole::Edge).expect("no file root is a valid choice");
+        assert_eq!(loaded.captures.file_root, None);
+
+        jail.set_env(ROOT, "/srv/blobs/ratatoskr-platform");
+        config::load(RuntimeRole::Edge).expect("a directory of its own");
+
+        for refused in ["blobs", "/srv/edge/staging/files", "/srv/edge"] {
+            jail.set_env(ROOT, refused);
+            let Err(ConfigError::Invalid(found)) = config::load(RuntimeRole::Edge) else {
+                panic!("{refused} is no usable file root");
+            };
+            let [violation] = found.as_slice() else {
+                panic!("one violation, got {found:?}");
+            };
+            assert_eq!(violation.env_var, ROOT);
+        }
+        Ok(())
+    });
+}

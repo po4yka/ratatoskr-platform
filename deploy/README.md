@@ -26,11 +26,15 @@ which is host state no repository owns and which a reflash resets to the boot de
 | Local Borg copy | `/mnt/backup/borg` | a second volume on the SAME machine, never an off-host replica |
 | Off-host copies | configured S3-compatible bucket | age-encrypted dump, Borg export, and configuration recovery set |
 | AI archive staging | `/mnt/nvme/ratatoskr/archive-staging` | `ratatoskr-edge`, mode `0700`, provisioned by `deploy/tmpfiles.d/ratatoskr-platform.conf` |
+| Files to capture | `/mnt/nvme/ratatoskr/blobs/ratatoskr-platform` | `ratatoskr-edge`, group `ratatoskr-platform-blobs`, mode `2750`, provisioned by the same file |
 
 Install `tmpfiles.d/ratatoskr-platform.conf` as
 `/etc/tmpfiles.d/ratatoskr-platform.conf` and run
 `systemd-tmpfiles --create /etc/tmpfiles.d/ratatoskr-platform.conf` before starting
-`ratatoskr-edge`.
+`ratatoskr-edge`. The group `ratatoskr-platform-blobs` must exist before that and before the units of
+Edge and of the extractor are installed, on every host: systemd refuses to start a unit whose
+supplementary group does not exist (`216/GROUP`), and one whose `ReadWritePaths=` does not exist
+(`226/NAMESPACE`).
 
 **PostgreSQL and `JetStream` must never write to the boot device.** Their pattern is small
 synchronous fsyncs, which is the worst case for flash wear, and the SD card that wears out takes the
@@ -81,6 +85,7 @@ for role in edge ingest scheduler; do
   sudo usermod -aG ratatoskr "ratatoskr-$role"
 done
 sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin ratatoskr-nats
+sudo getent group ratatoskr-platform-blobs > /dev/null || sudo groupadd --system ratatoskr-platform-blobs
 sudo install -d -m 0750 -o root -g ratatoskr /etc/ratatoskr
 sudo install -d -m 0770 -o root -g ratatoskr /mnt/nvme/ratatoskr/logs
 sudo install -d -m 0700 -o ratatoskr-nats -g ratatoskr-nats /mnt/nvme/ratatoskr/nats
@@ -307,6 +312,9 @@ something is republishing an occurrence that already happened.
   with `503` when the staging mount does not hold twice its declared size and 1 GiB of reserve, so
   one archive of 10 GiB needs 21 GiB free there: the chunks, and the copy that the importer stores
   on the same mount. What the importer extracts comes on top.
+- PDF files from clients. `RATATOSKR__CAPTURES__FILE_ROOT` turns on `/v1/captures/files`. Install the
+  extractor that reads this root first, then Edge, then the clients. Edge refuses a file with `503`
+  under the same rule for free space, and removes it ten minutes after its last capture has ended.
 - The bus carries the owner's stream policy (XR-021 R5-11 to R5-13). `ratatoskr_events` keeps
   dropping its oldest message at seven days or 1 GiB, and three things make that safe to run:
   Knowledge acknowledges every deletion fact on `evt.knowledge.deletion.acknowledged.v1`, read by the

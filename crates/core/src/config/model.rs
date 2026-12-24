@@ -393,6 +393,13 @@ pub struct CapturesConfig {
     /// does not would leave each such capture without an end. It needs its gateway route (rule V27).
     #[serde(default)]
     pub sent_link_services: BTreeSet<SocialService>,
+    /// The blob root for the files that clients send, `RATATOSKR__CAPTURES__FILE_ROOT`. Absent means
+    /// that this deployment takes no files.
+    ///
+    /// The extractor reads the same directory as its `blobs.platform_root`, through the group of the
+    /// directory, so the operator creates it (rule V28).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_root: Option<PathBuf>,
 }
 
 /// The interim admission policy for schedule-registration commands.

@@ -191,7 +191,7 @@ impl Edge {
 
     async fn session_state(&self, upload: &Upload) -> String {
         sqlx::query_scalar(
-            "select session_state from operations.ai_archive_transfers where resumption_token = $1",
+            "select session_state from operations.upload_transfers where resumption_token = $1",
         )
         .bind(&upload.token)
         .fetch_one(self.harness.pool())
@@ -402,17 +402,15 @@ async fn the_reaper_leaves_a_running_delivery_alone() {
     let edge = Edge::start(&importer, Duration::from_millis(50)).await;
     let bytes = archive(CHUNK + 5);
     let upload = edge.upload("expired", &bytes, CHUNK).await;
-    sqlx::query(
-        "update operations.ai_archive_transfers set expires_at = now() + interval '1 minute'",
-    )
-    .execute(edge.harness.pool())
-    .await
-    .expect("a session at its end");
+    sqlx::query("update operations.upload_transfers set expires_at = now() + interval '1 minute'")
+        .execute(edge.harness.pool())
+        .await
+        .expect("a session at its end");
 
     assert_running(&edge.finalize(&upload).await);
     importer.wait_until_it_began().await;
     let left: f64 = sqlx::query_scalar(
-        "select extract(epoch from expires_at - now())::float8 from operations.ai_archive_transfers",
+        "select extract(epoch from expires_at - now())::float8 from operations.upload_transfers",
     )
     .fetch_one(edge.harness.pool())
     .await
@@ -420,7 +418,7 @@ async fn the_reaper_leaves_a_running_delivery_alone() {
     assert!(left > 3600.0, "a delivery gives its session time: {left} s");
 
     sqlx::query(
-        "update operations.ai_archive_transfers
+        "update operations.upload_transfers
             set opened_at = now() - interval '2 days', expires_at = now() - interval '1 day'",
     )
     .execute(edge.harness.pool())
