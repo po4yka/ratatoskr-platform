@@ -19,10 +19,10 @@ use platform_core::RuntimeRole;
 use platform_http::RuntimeState;
 use platform_persistence::test_support::TestDatabase;
 use platform_public_api::archives::reaper::SweepLimits;
-use platform_public_api::archives::staging::{StagingSettings, run, staging_is_ready};
+use platform_public_api::archives::staging::{
+    STAGING_RESERVE_BYTES, StagingSettings, run, staging_is_ready,
+};
 use uuid::Uuid;
-
-const CEILING: u64 = 1_048_576;
 
 fn health() -> Arc<RuntimeState> {
     let health = Arc::new(RuntimeState::new(RuntimeRole::Edge));
@@ -35,7 +35,6 @@ fn health() -> Arc<RuntimeState> {
 fn settings(root: &Path) -> StagingSettings {
     StagingSettings {
         root: root.to_owned(),
-        max_archive_bytes: CEILING,
         // The sweep interval of the configuration is bounded below by rule V23; this constructor is
         // the test seam that lets the real loop be observed in seconds.
         interval: Duration::from_secs(1),
@@ -55,23 +54,23 @@ async fn eventually(what: &str, check: impl Fn() -> bool) {
 }
 
 #[tokio::test]
-async fn readiness_is_false_below_twice_the_ceiling_and_true_at_it() {
+async fn readiness_is_false_below_the_reserve_and_true_at_it() {
     let root = tempfile::tempdir().expect("a root");
-    let free = AtomicU64::new(2 * CEILING - 1);
+    let free = AtomicU64::new(STAGING_RESERVE_BYTES - 1);
     let probe = |_: &Path| Ok(free.load(Ordering::Acquire));
 
     assert!(
-        !staging_is_ready(root.path(), CEILING, &probe).await,
-        "one byte short of twice the ceiling is not ready"
+        !staging_is_ready(root.path(), &probe).await,
+        "one byte short of the reserve is not ready"
     );
-    free.store(2 * CEILING, Ordering::Release);
+    free.store(STAGING_RESERVE_BYTES, Ordering::Release);
     assert!(
-        staging_is_ready(root.path(), CEILING, &probe).await,
-        "exactly twice the ceiling is ready"
+        staging_is_ready(root.path(), &probe).await,
+        "exactly the reserve is ready"
     );
     let failing = |_: &Path| Err(std::io::Error::other("statvfs failed"));
     assert!(
-        !staging_is_ready(root.path(), CEILING, &failing).await,
+        !staging_is_ready(root.path(), &failing).await,
         "a volume that cannot be measured is not ready"
     );
 }
@@ -109,12 +108,12 @@ async fn the_loop_flips_readiness_with_the_root_and_the_volume() {
     })
     .await;
 
-    free.store(2 * CEILING - 1, Ordering::Release);
+    free.store(STAGING_RESERVE_BYTES - 1, Ordering::Release);
     eventually("a nearly full volume turns readiness false", || {
         !health.archive_provider_ready("chatgpt")
     })
     .await;
-    free.store(2 * CEILING, Ordering::Release);
+    free.store(STAGING_RESERVE_BYTES, Ordering::Release);
     eventually("a volume with room turns readiness true", || {
         health.archive_provider_ready("chatgpt")
     })

@@ -113,9 +113,9 @@ pub struct ArchiveStagingConfig {
     /// The largest archive Edge accepts for preparation, in bytes (rule V21).
     ///
     /// Its own limit, not the transfer budget's: the budget bounds one request body, and an archive
-    /// arrives as many chunk requests, so the two have nothing to do with each other. Staging needs
-    /// about twice this much free space per in-flight archive, because Edge keeps the chunks and
-    /// the assembled copy until the receiver has the bytes.
+    /// arrives as many chunk requests, so the two have nothing to do with each other. An archive needs
+    /// about twice its own size in free space, because Edge keeps the chunks and the assembled copy
+    /// until the receiver has the bytes; Edge checks that for each archive and not for this limit.
     #[serde(default = "default_max_archive_bytes")]
     pub max_archive_bytes: u64,
     /// Seconds between two sweeps of the staging reaper (rule V23).
@@ -135,8 +135,8 @@ const fn default_sweep_interval_seconds() -> u64 {
     DEFAULT_STAGING_SWEEP_INTERVAL_SECONDS
 }
 
-/// The default archive ceiling: 2 GiB, equal to the Export Agent's own default.
-pub const DEFAULT_MAX_ARCHIVE_BYTES: u64 = 2_147_483_648;
+/// The default archive ceiling: 10 GiB, the smaller of the limits of the two importers.
+pub const DEFAULT_MAX_ARCHIVE_BYTES: u64 = 10_737_418_240;
 
 const fn default_max_archive_bytes() -> u64 {
     DEFAULT_MAX_ARCHIVE_BYTES

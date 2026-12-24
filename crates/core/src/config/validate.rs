@@ -161,8 +161,8 @@ pub(crate) fn validate(role: RuntimeRole, config: &PlatformConfig) -> Vec<Violat
 /// The smallest archive ceiling worth configuring: one mebibyte.
 const ARCHIVE_CEILING_MIN: u64 = 1_048_576;
 
-/// The largest: ten gibibytes. Staging needs about twice the ceiling in free space per in-flight
-/// archive, so a ceiling beyond this is a decision about the disk and not a typo.
+/// The largest: ten gibibytes, the size that both importers take. An archive needs about twice its
+/// size in free space while it is staged, so a ceiling beyond this is a decision about the disk.
 const ARCHIVE_CEILING_MAX: u64 = 10_737_418_240;
 
 /// V21 — the archive ceiling is its own setting, bounded on both sides.
@@ -175,8 +175,8 @@ fn archive_ceiling_violations(config: &PlatformConfig) -> Vec<Violation> {
     vec![Violation {
         key: "archive_staging.max_archive_bytes".into(),
         env_var: "RATATOSKR__ARCHIVE_STAGING__MAX_ARCHIVE_BYTES".into(),
-        rule: "must be 1048576..=10737418240 bytes (V21); staging needs about twice this much \
-               free space per in-flight archive",
+        rule: "must be 1048576..=10737418240 bytes (V21); an archive needs about twice its size \
+               in free space while it is staged",
     }]
 }
 
@@ -439,12 +439,13 @@ fn gateway_service(service: &str) -> Option<(&'static str, u16)> {
         "knowledge" => Some(("/v1/k", 8091)),
         "github" => Some(("/v1/gh", 8092)),
         "vault" => Some(("/v1/vault", 8093)),
-        "social" => Some(("/v1/social", 8094)),
-        "ai" => Some(("/v1/ai", 8095)),
+        "x" => Some(("/v1/x", 8094)),
+        "instagram" => Some(("/v1/instagram", 8095)),
         "chatgpt" => Some(("/v1/chatgpt", 8096)),
         "claude" => Some(("/v1/claude", 8097)),
         "notes" => Some(("/v1/notes", 8099)),
         "sites" => Some(("/v1/sites", 8100)),
+        "threads" => Some(("/v1/threads", 8101)),
         _ => None,
     }
 }

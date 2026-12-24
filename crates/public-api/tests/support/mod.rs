@@ -6,7 +6,8 @@
     clippy::indexing_slicing,
     clippy::panic,
     clippy::unwrap_used,
-    reason = "assertions in a test binary"
+    dead_code,
+    reason = "assertions in a test binary, and each binary uses a part of these helpers"
 )]
 
 use std::collections::BTreeMap;

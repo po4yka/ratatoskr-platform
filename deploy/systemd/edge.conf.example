@@ -27,14 +27,14 @@ RATATOSKR__PUBLIC__MAX_BODY_BYTES=104857600
 RATATOSKR__ARCHIVE_STAGING__ROOT=/mnt/nvme/ratatoskr/archive-staging
 # The largest archive a device may prepare (rule V21: 1048576..=10737418240). Larger declarations
 # are refused with 413. It is not the request-body ceiling above: an archive arrives as many chunk
-# requests of at most 16 MiB each. Staging needs about twice this much free space on the mount above
-# per in-flight archive, because the chunks and the assembled copy coexist until the receiver has
-# the bytes.
-RATATOSKR__ARCHIVE_STAGING__MAX_ARCHIVE_BYTES=2147483648
+# requests of at most 16 MiB each. Edge refuses an archive with 503 when the mount above does not
+# hold twice its declared size (the chunks and the assembled copy) and 1 GiB of reserve, so an
+# archive of 10 GiB needs 21 GiB free.
+RATATOSKR__ARCHIVE_STAGING__MAX_ARCHIVE_BYTES=10737418240
 # How often the staging reaper sweeps (rule V23: 30..=3600 seconds). Each sweep removes the staging
 # of transfers that expired, failed, finalized or whose operation ended ten minutes ago, and
 # unowned `rst_*` directories older than an hour, 200 of each kind at most, and it re-checks that
-# the root is writable and the volume holds twice the ceiling above.
+# the root is writable and the volume has 1 GiB free.
 RATATOSKR__ARCHIVE_STAGING__SWEEP_INTERVAL_SECONDS=300
 
 # Domain APIs are loopback-only. Edge owns the public prefixes, validates the session and mints
@@ -51,9 +51,10 @@ RATATOSKR__ARCHIVE_STAGING__SWEEP_INTERVAL_SECONDS=300
 # limits of notes (16 MiB an upload chunk, 2 MiB a change batch, 32 MiB a manifest), and it handles
 # POST /v1/notes/connections itself: it mints the operation and forwards the body, which holds
 # Obsidian secrets, without keeping any part of it. Only a paired device reaches those three device
-# paths, and a device reaches no other notes path than the connect. Vault 8093, social 8094 and ai 8095 have no implementing
-# service yet, so nothing listens there and Edge reports those capabilities stale on purpose: that is
-# the truthful answer, and a route is not removed to hide it.
+# paths, and a device reaches no other notes path than the connect. The reads of the two
+# archive services are on their receipt listeners. Vault 8093, X 8094, Instagram 8095 and Threads 8101
+# do not listen yet, so Edge reports those capabilities stale on purpose: that is the truthful
+# answer, and a route is not removed to hide it.
 RATATOSKR__GATEWAY__ROUTES__KNOWLEDGE__PREFIX=/v1/k
 RATATOSKR__GATEWAY__ROUTES__KNOWLEDGE__LISTENER=127.0.0.1:8091
 RATATOSKR__GATEWAY__ROUTES__KNOWLEDGE__CLASS=stream
@@ -63,12 +64,15 @@ RATATOSKR__GATEWAY__ROUTES__GITHUB__CLASS=control
 RATATOSKR__GATEWAY__ROUTES__VAULT__PREFIX=/v1/vault
 RATATOSKR__GATEWAY__ROUTES__VAULT__LISTENER=127.0.0.1:8093
 RATATOSKR__GATEWAY__ROUTES__VAULT__CLASS=transfer
-RATATOSKR__GATEWAY__ROUTES__SOCIAL__PREFIX=/v1/social
-RATATOSKR__GATEWAY__ROUTES__SOCIAL__LISTENER=127.0.0.1:8094
-RATATOSKR__GATEWAY__ROUTES__SOCIAL__CLASS=stream
-RATATOSKR__GATEWAY__ROUTES__AI__PREFIX=/v1/ai
-RATATOSKR__GATEWAY__ROUTES__AI__LISTENER=127.0.0.1:8095
-RATATOSKR__GATEWAY__ROUTES__AI__CLASS=stream
+RATATOSKR__GATEWAY__ROUTES__X__PREFIX=/v1/x
+RATATOSKR__GATEWAY__ROUTES__X__LISTENER=127.0.0.1:8094
+RATATOSKR__GATEWAY__ROUTES__X__CLASS=control
+RATATOSKR__GATEWAY__ROUTES__INSTAGRAM__PREFIX=/v1/instagram
+RATATOSKR__GATEWAY__ROUTES__INSTAGRAM__LISTENER=127.0.0.1:8095
+RATATOSKR__GATEWAY__ROUTES__INSTAGRAM__CLASS=control
+RATATOSKR__GATEWAY__ROUTES__THREADS__PREFIX=/v1/threads
+RATATOSKR__GATEWAY__ROUTES__THREADS__LISTENER=127.0.0.1:8101
+RATATOSKR__GATEWAY__ROUTES__THREADS__CLASS=control
 RATATOSKR__GATEWAY__ROUTES__CHATGPT__PREFIX=/v1/chatgpt
 RATATOSKR__GATEWAY__ROUTES__CHATGPT__LISTENER=127.0.0.1:8096
 RATATOSKR__GATEWAY__ROUTES__CHATGPT__CLASS=transfer

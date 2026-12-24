@@ -154,7 +154,7 @@ fn edge_preprovisions_the_telegram_notification_consumer() {
 }
 
 /// Every durable of the domain table (S04, R5-11, OBS-023 and OBS-024), by stream.
-const DOMAIN_DURABLES: [(&str, &str); 29] = [
+const DOMAIN_DURABLES: [(&str, &str); 31] = [
     ("ratatoskr_commands", "ratatoskr_extractor_capture"),
     ("ratatoskr_commands", "ratatoskr_browser_worker"),
     ("ratatoskr_commands", "ratatoskr_knowledge_channel_recap"),
@@ -178,6 +178,8 @@ const DOMAIN_DURABLES: [(&str, &str); 29] = [
         "ratatoskr_commands",
         "ratatoskr_knowledge_operation_cancels",
     ),
+    ("ratatoskr_commands", "ratatoskr_chatgpt_operation_cancels"),
+    ("ratatoskr_commands", "ratatoskr_claude_operation_cancels"),
     ("ratatoskr_events", "ratatoskr_knowledge_documents"),
     ("ratatoskr_events", "ratatoskr_knowledge_social_sources"),
     ("ratatoskr_events", "ratatoskr_knowledge_ai_archive"),

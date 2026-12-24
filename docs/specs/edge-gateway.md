@@ -10,12 +10,13 @@ service behind a route, see this. The decision is in [ADR-0015](../adr/0015-edge
 | `/v1/k` | Knowledge | 8091 |
 | `/v1/gh` | GitHub | 8092 |
 | `/v1/vault` | Vault | 8093 |
-| `/v1/social` | social connectors | 8094 |
-| `/v1/ai` | AI subscriptions | 8095 |
+| `/v1/x` | X | 8094 |
+| `/v1/instagram` | Instagram | 8095 |
 | `/v1/chatgpt` | ChatGPT Archive | 8096 |
 | `/v1/claude` | Claude Archive | 8097 |
 | `/v1/notes` | Notes | 8099 |
 | `/v1/sites` | Sites | 8100 |
+| `/v1/threads` | Threads | 8101 |
 
 - Edge authenticates the principal first. A request without a valid credential gets a contract error envelope,
   and the service is not called. Only the public class of `/v1/sites` is anonymous
@@ -31,6 +32,12 @@ service behind a route, see this. The decision is in [ADR-0015](../adr/0015-edge
   points at the service of the other, or when two routes share a port. When one receiver or its report path is
   unavailable, only that provider is refused. [AI archive acceptance](ai-archive-acceptance.md) holds the rest,
   with the rules for a receiver that refuses a finalize.
+- The same two listeners serve the reads under `/v1/chatgpt` and `/v1/claude`. No public path reaches the receipt
+  path on them: it is outside both prefixes, and a path that would leave its prefix is `404`
+  (tests: `crates/public-api/tests/gateway_archive_services.rs`).
+- Vault, X, Instagram and Threads serve no listener yet. Edge answers `503` on their routes and shows their
+  capabilities as stale.
+- A configuration with a route that is not in the table, or with another prefix or port, is refused.
 - A configuration violation names its route in `key` and `env_var`, one entry for each failed field: a wrong
   ChatGPT port gives `gateway.routes.chatgpt.listener` and
   `RATATOSKR__GATEWAY__ROUTES__CHATGPT__LISTENER`.
@@ -59,6 +66,10 @@ Tests: `crates/public-api/tests/notes_routes.rs`.
 | `control` | 1048576 bytes | 15 s |
 | `stream` | 1048576 bytes | 300 s |
 | `transfer` | 104857600 bytes | 300 s |
+
+- `/v1/x`, `/v1/instagram` and `/v1/threads` have the class `control`, because they answer bounded JSON reads from
+  their own database. `stream` waits 300 s for headers and is for event streams, and `transfer` also takes 100 MiB
+  bodies.
 
 - `public.max_body_bytes` and `public.request_timeout_seconds` must hold the budget of every configured class, and
   the `transfer` budget when a sub-path of the route uses it. Otherwise the configuration is refused.

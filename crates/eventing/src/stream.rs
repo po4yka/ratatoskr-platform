@@ -298,7 +298,7 @@ const DELETION_ACKNOWLEDGED_SUBJECT: &str = "evt.knowledge.deletion.acknowledged
 ///
 /// Each service hard-codes the same name and filter and verifies them at startup; none creates one.
 /// Ingest durables wait 120 seconds because an LLM call sits between delivery and acknowledgement.
-pub const DOMAIN_CONSUMERS: [FixedConsumerSpec; 33] = [
+pub const DOMAIN_CONSUMERS: [FixedConsumerSpec; 35] = [
     FixedConsumerSpec::standard(
         COMMAND_STREAM,
         "ratatoskr_extractor_capture",
@@ -345,7 +345,7 @@ pub const DOMAIN_CONSUMERS: [FixedConsumerSpec; 33] = [
         "cmd.github.sync.requested.v1",
     )
     .with_ack_wait_seconds(300),
-    // The two services that can stop work. The stream keeps a message for every durable, so each
+    // The services that can stop work. The stream keeps a message for every durable, so each
     // one gets every cancellation and ignores those of operations that it does not run.
     FixedConsumerSpec::standard(
         COMMAND_STREAM,
@@ -355,6 +355,16 @@ pub const DOMAIN_CONSUMERS: [FixedConsumerSpec; 33] = [
     FixedConsumerSpec::standard(
         COMMAND_STREAM,
         "ratatoskr_knowledge_operation_cancels",
+        "cmd.platform.operation.cancel_requested.v1",
+    ),
+    FixedConsumerSpec::standard(
+        COMMAND_STREAM,
+        "ratatoskr_chatgpt_operation_cancels",
+        "cmd.platform.operation.cancel_requested.v1",
+    ),
+    FixedConsumerSpec::standard(
+        COMMAND_STREAM,
+        "ratatoskr_claude_operation_cancels",
         "cmd.platform.operation.cancel_requested.v1",
     ),
     // OBS-024: notes reads the write command that Edge publishes for a write or a resolution.

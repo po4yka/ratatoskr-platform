@@ -5128,6 +5128,16 @@
               }
             },
             "description": "The declared archive is larger than this deployment accepts. Permanent for this archive: retrying cannot help."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The host has no room for this archive now, with the code `platform.ai_archive.storage_full`. Nothing was created, so the same request can succeed later."
           }
         },
         "security": [
@@ -5219,6 +5229,16 @@
               }
             },
             "description": "The bound operation is unavailable to this device."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The host has no room for this archive now, with the code `platform.ai_archive.storage_full`. The operation stays, so the same request can succeed later."
           }
         },
         "security": [

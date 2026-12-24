@@ -216,8 +216,8 @@ const fn notes_write_row() -> Expected {
     )
 }
 
-/// The durables of the two services that stop an operation on request.
-const fn operation_cancel_rows() -> [Expected; 2] {
+/// The durables of the four services that stop an operation on request.
+const fn operation_cancel_rows() -> [Expected; 4] {
     [
         command(
             "ratatoskr_extractor_operation_cancels",
@@ -227,6 +227,18 @@ const fn operation_cancel_rows() -> [Expected; 2] {
         ),
         command(
             "ratatoskr_knowledge_operation_cancels",
+            "cmd.platform.operation.cancel_requested.v1",
+            30,
+            -1,
+        ),
+        command(
+            "ratatoskr_chatgpt_operation_cancels",
+            "cmd.platform.operation.cancel_requested.v1",
+            30,
+            -1,
+        ),
+        command(
+            "ratatoskr_claude_operation_cancels",
             "cmd.platform.operation.cancel_requested.v1",
             30,
             -1,
@@ -294,9 +306,9 @@ async fn ensure_domain_topology_creates_every_fixed_consumer_and_the_kv_bucket()
     );
     assert_eq!(
         table().len(),
-        33,
+        35,
         "R5-11 rule 3 takes the table from 18 to 23, OBS-023 to 25, OBS-024 to 26, SITE-025 to 30 and \
-         the GitHub sync and the cancellations to 33"
+         the GitHub sync and the cancellations to 35"
     );
 
     for row in table() {

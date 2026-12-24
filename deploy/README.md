@@ -53,8 +53,8 @@ Edge also forwards to loopback upstreams, whose addresses are allocated in the w
 configured in `systemd/edge.conf.example`. Each is bound by the owning service's own listener rather
 than its operator listener: Knowledge's API listener on 8091, GitHub's on 8092, the ChatGPT and
 Claude receipt listeners on 8096 and 8097, the `ratatoskr-notes` API listener on 8099, and the `ratatoskr-sites` API
-listener on 8100, whose content routes are the anonymous `public` class of ADR-0017. Vault (8093), social (8094) and AI (8095) have no
-implementing service yet, so nothing listens there and Edge reports their capability stale on
+listener on 8100, whose content routes are the anonymous `public` class of ADR-0017. Vault (8093), X (8094), Instagram (8095) and
+Threads (8101) do not listen yet, so Edge reports their capability stale on
 purpose. That is the truthful answer, not a fault to silence.
 
 `8081` is deliberately unused: it is held by another process, which is why `ratatoskr-ingest` carries
@@ -303,8 +303,9 @@ something is republishing an occurrence that already happened.
 - AI archive uploads: chunks up to 16 MiB are accepted, so keep
   `RATATOSKR__PUBLIC__MAX_BODY_BYTES` at least that large (the shipped value is 100 MiB; a deployment
   on the compiled 1 MiB default still cannot take chunks above 1 MiB). The archive ceiling is
-  `RATATOSKR__ARCHIVE_STAGING__MAX_ARCHIVE_BYTES` (default 2 GiB); staging needs about twice that
-  in free space on the staging mount per in-flight archive.
+  `RATATOSKR__ARCHIVE_STAGING__MAX_ARCHIVE_BYTES` (default 10 GiB). Edge refuses an archive
+  with `503` when the staging mount does not hold twice its declared size and 1 GiB of reserve, so
+  one archive of 10 GiB needs 21 GiB free there, and the importer needs room for its own copy.
 - The bus carries the owner's stream policy (XR-021 R5-11 to R5-13). `ratatoskr_events` keeps
   dropping its oldest message at seven days or 1 GiB, and three things make that safe to run:
   Knowledge acknowledges every deletion fact on `evt.knowledge.deletion.acknowledged.v1`, read by the
@@ -326,7 +327,7 @@ something is republishing an occurrence that already happened.
   fails leaves the row for the next sweep. It also removes a directory named `rst_*` that no row
   owns and `.readiness-*` files, once they are older than an hour. It never follows a symbolic link
   and never touches a name outside the token grammar. The same loop re-checks that the root is
-  writable and that the volume has at least twice `MAX_ARCHIVE_BYTES` free, and Edge's
+  writable and that the volume has 1 GiB free, and Edge's
   `ArchiveStaging` readiness follows the answer, so a full or unmounted volume refuses new archives
   within one interval instead of at the next restart. Opening an upload again after a digest
   mismatch, a permanent refusal by the receiver or an expiry returns a new token (`201`); an

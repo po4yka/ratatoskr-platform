@@ -62,6 +62,11 @@ pub const PREPARE_DOC: RouteDoc = RouteDoc {
             description: "The declared archive is larger than this deployment accepts. Permanent for this archive: retrying cannot help.",
             payload: Some(Payload::Json("ErrorEnvelope")),
         },
+        ResponseDoc {
+            status: 503,
+            description: "The host has no room for this archive now, with the code `platform.ai_archive.storage_full`. Nothing was created, so the same request can succeed later.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
     ],
 };
 
@@ -110,6 +115,11 @@ pub const OPEN_DOC: RouteDoc = RouteDoc {
         ResponseDoc {
             status: 404,
             description: "The bound operation is unavailable to this device.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 503,
+            description: "The host has no room for this archive now, with the code `platform.ai_archive.storage_full`. The operation stays, so the same request can succeed later.",
             payload: Some(Payload::Json("ErrorEnvelope")),
         },
     ],

@@ -52,7 +52,7 @@ fn edge_with_the_shipped_route_table_is_ready_without_any_receiver() {
         .map(|(key, value)| (key.to_owned(), value.to_owned()))
         .collect();
     assert!(shipped.len() >= 24, "the shipped route table: {shipped:?}");
-    for port in 8091..=8100 {
+    for port in 8091..=8101 {
         assert!(
             TcpStream::connect(("127.0.0.1", port)).is_err(),
             "port {port} must be free: this test needs every receiver absent"
@@ -79,7 +79,7 @@ fn edge_with_the_shipped_route_table_is_ready_without_any_receiver() {
                 .iter()
                 .map(|(key, value)| (key.as_str(), value.as_str())),
         )
-        .env("RATATOSKR__PUBLIC__BIND", "127.0.0.1:8101")
+        .env("RATATOSKR__PUBLIC__BIND", "127.0.0.1:8121")
         .env("RATATOSKR__ADMIN__BIND", "127.0.0.1:9474")
         .env("RATATOSKR__ARCHIVE_STAGING__ROOT", &staging)
         .env("RATATOSKR__DATABASE__URL", database.url())
@@ -90,7 +90,7 @@ fn edge_with_the_shipped_route_table_is_ready_without_any_receiver() {
 
     let ready = wait_until_ready(9474);
     let readiness = probe_ready(9474).unwrap_or_default();
-    let capabilities = public_get(8101, "/v1/capabilities", BOOT_CREDENTIAL);
+    let capabilities = public_get(8121, "/v1/capabilities", BOOT_CREDENTIAL);
     terminate(&child);
     let status = child.wait().expect("waiting for edge");
     let log = format!(
@@ -117,10 +117,10 @@ fn edge_with_the_shipped_route_table_is_ready_without_any_receiver() {
     let (line, body) = capabilities.expect("the capability document is served");
     assert!(line.contains("200"), "{line}\n{body}");
     // No JSON parser is a dependency of this package, so the document is counted rather than
-    // parsed: nine configured services, each stale and each without a document.
-    assert_eq!(body.matches("\"service\":").count(), 9, "{body}");
-    assert_eq!(body.matches("\"stale\":true").count(), 9, "{body}");
-    assert_eq!(body.matches("\"document\":null").count(), 9, "{body}");
+    // parsed: ten configured services, each stale and each without a document.
+    assert_eq!(body.matches("\"service\":").count(), 10, "{body}");
+    assert_eq!(body.matches("\"stale\":true").count(), 10, "{body}");
+    assert_eq!(body.matches("\"document\":null").count(), 10, "{body}");
 }
 
 /// R3-12. The Edge example ships `RATATOSKR__IDENTITY__ASSERTION_KEY=CHANGE-ME` active. The loader

@@ -154,6 +154,10 @@ async fn accept(
         Outcome::Replay(operation_id) => return accepted(&provider, operation_id),
         Outcome::Refuse => return platform_http::reject(FailureKind::IdempotencyConflict),
     };
+    let declared = u64::try_from(archive.byte_size).unwrap_or(u64::MAX);
+    if let Err(kind) = room(state, &mut transaction, None, declared).await {
+        return platform_http::reject(kind);
+    }
     let operation = match platform_operations::accept(
         &mut *transaction,
         principal.user_id,
@@ -217,6 +221,32 @@ async fn accept(
         return platform_http::reject(FailureKind::RequestTimeout);
     }
     accepted(&provider, operation.operation_id)
+}
+
+/// Whether the staging volume holds an archive of `declared` bytes, or the failure to answer.
+async fn room(
+    state: &ApiState,
+    connection: &mut sqlx::PgConnection,
+    operation_id: Option<Uuid>,
+    declared: u64,
+) -> Result<(), FailureKind> {
+    let root = &state.archive_staging_root;
+    match staging::has_room(
+        connection,
+        root,
+        state.archive_free_bytes.as_ref(),
+        operation_id,
+        declared,
+    )
+    .await
+    {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(FailureKind::ArchiveStorageFull),
+        Err(error) => {
+            tracing::error!(%error, "the room for an archive could not be read");
+            Err(FailureKind::RequestTimeout)
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -346,6 +376,19 @@ pub async fn open_transfer(
         return platform_http::reject(FailureKind::RequestTimeout);
     };
     let expires_at = now + jiff::SignedDuration::from_hours(24);
+    // The lock keeps two transfers from taking the same last room.
+    let Ok(mut transaction) = state.database.pool().begin().await else {
+        tracing::error!("archive transfer transaction could not be started");
+        return platform_http::reject(FailureKind::RequestTimeout);
+    };
+    if let Err(error) = staging::lock_room(&mut transaction).await {
+        tracing::error!(%error, "the room for an archive could not be locked");
+        return platform_http::reject(FailureKind::RequestTimeout);
+    }
+    let declared = request.declared_size_bytes;
+    if let Err(kind) = room(&state, &mut transaction, Some(operation_id), declared).await {
+        return platform_http::reject(kind);
+    }
     let result = sqlx::query(
         "insert into operations.ai_archive_transfers
              (resumption_token, operation_id, declared_size_bytes, media_type, digest_sha256,
@@ -361,9 +404,13 @@ pub async fn open_transfer(
     .bind(i32::try_from(plan.expected_chunk_count()).unwrap_or(i32::MAX))
     .bind(to_offset(expires_at))
     .bind(to_offset(now))
-    .execute(state.database.pool())
+    .execute(&mut *transaction)
     .await;
-    if let Err(error) = result {
+    let committed = match result {
+        Ok(_) => transaction.commit().await,
+        Err(error) => Err(error),
+    };
+    if let Err(error) = committed {
         tracing::error!(%error, "archive transfer could not be opened");
         return platform_http::reject(FailureKind::RequestTimeout);
     }
