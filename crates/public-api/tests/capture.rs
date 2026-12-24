@@ -600,7 +600,7 @@ async fn only_a_capture_that_the_bot_does_not_follow_raises_a_notification() {
             .expect("an operation id");
 
         // Much later nobody has reported, and the reaper ends the operation.
-        let later = jiff::Timestamp::now() + jiff::SignedDuration::from_hours(24);
+        let later = now() + jiff::SignedDuration::from_hours(24);
         platform_operations::reconcile::run_once(
             pool,
             jiff::SignedDuration::from_hours(1),
