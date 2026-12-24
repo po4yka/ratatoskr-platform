@@ -511,3 +511,33 @@ fn the_capture_and_channel_digest_operations_are_documented() {
         );
     }
 }
+
+/// Every name in a path is a required path parameter of each operation there, and no operation
+/// declares one that its path does not have. A client generator refuses a document that breaks this.
+#[test]
+fn the_path_parameters_are_the_names_in_the_path() {
+    let document = generated();
+    let mut wrong = Vec::new();
+    for (path, operations) in document["paths"].as_object().expect("paths") {
+        let mut in_path: Vec<&str> = path
+            .split('{')
+            .skip(1)
+            .filter_map(|rest| rest.split_once('}').map(|(name, _)| name))
+            .collect();
+        in_path.sort_unstable();
+        for (method, operation) in operations.as_object().expect("operations") {
+            let mut declared: Vec<&str> = operation["parameters"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|parameter| parameter["in"] == "path" && parameter["required"] == true)
+                .filter_map(|parameter| parameter["name"].as_str())
+                .collect();
+            declared.sort_unstable();
+            if declared != in_path {
+                wrong.push(format!("{method} {path} declares {declared:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

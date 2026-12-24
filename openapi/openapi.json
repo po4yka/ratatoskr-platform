@@ -12022,6 +12022,15 @@
         "operationId": "searchSiteKnowledge",
         "parameters": [
           {
+            "description": "The site id: 3 to 40 lower-case letters, digits and `-`.",
+            "in": "path",
+            "name": "site",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "description": "Optional search text, at most 512 Unicode scalar values.",
             "in": "query",
             "name": "q",
@@ -12138,6 +12147,15 @@
         "description": "The same items, bounds and read state as `GET /v1/library/search`, for the user of the site owner session; that user is the only tenant, and a tenant parameter is refused. Capability `library.read`, for the site owner session of the site.",
         "operationId": "readSiteLibrary",
         "parameters": [
+          {
+            "description": "The site id: 3 to 40 lower-case letters, digits and `-`.",
+            "in": "path",
+            "name": "site",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "description": "Optional search text, at most 512 Unicode scalar values.",
             "in": "query",

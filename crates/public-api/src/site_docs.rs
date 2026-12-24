@@ -377,6 +377,17 @@ revision. Capability `draft.read`, for the site owner session of the site.",
     ],
 };
 
+/// The site, and then the parameters of the library search.
+const SITE_SEARCH: &[Parameter] = &[
+    SITE,
+    crate::library::SEARCH_PARAMETERS[0],
+    crate::library::SEARCH_PARAMETERS[1],
+    crate::library::SEARCH_PARAMETERS[2],
+    crate::library::SEARCH_PARAMETERS[3],
+    crate::library::SEARCH_PARAMETERS[4],
+];
+const _: () = assert!(SITE_SEARCH.len() == crate::library::SEARCH_PARAMETERS.len() + 1);
+
 /// `GET /v1/sites/{site}/library`.
 pub const LIBRARY_DOC: RouteDoc = RouteDoc {
     method: Method::Get,
@@ -389,7 +400,7 @@ session; that user is the only tenant, and a tenant parameter is refused. Capabi
 `library.read`, for the site owner session of the site.",
     tag: "sites",
     security: Security::SiteSession,
-    parameters: crate::library::SEARCH_PARAMETERS,
+    parameters: SITE_SEARCH,
     request: None,
     responses: &[
         response(200, "One page of the owner's library.", "LibraryPage"),
@@ -417,7 +428,7 @@ through 100. A tenant parameter is refused. Capability `knowledge.search`, for t
 session of the site.",
     tag: "sites",
     security: Security::SiteSession,
-    parameters: crate::library::SEARCH_PARAMETERS,
+    parameters: SITE_SEARCH,
     request: None,
     responses: &[
         response(200, "One page of the owner's items.", "LibraryPage"),
