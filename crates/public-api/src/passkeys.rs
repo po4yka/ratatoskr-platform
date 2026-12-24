@@ -334,8 +334,8 @@ pub async fn challenge(State(state): State<Arc<ApiState>>, headers: HeaderMap) -
         Err(refusal) => return refusal,
     };
     let now = jiff::Timestamp::now();
-    if !state.passkey_challenge_limit.admit(Uuid::nil(), now) {
-        return platform_http::reject(FailureKind::RateLimited);
+    if let Err(refusal) = state.passkey_challenge_limit.check(Uuid::nil(), now) {
+        return refusal;
     }
     match party.start_sign_in(now) {
         Ok((challenge_id, public_key)) => no_store(
@@ -367,11 +367,10 @@ pub async fn sign_in(
     let opened = async {
         let party = relying_party(&state).map_err(Stopped::Refused)?;
         same_origin(&state, &headers).map_err(Stopped::Refused)?;
-        if !state.sign_in_limit.admit(Uuid::nil(), now) {
-            return Err(Stopped::Refused(platform_http::reject(
-                FailureKind::RateLimited,
-            )));
-        }
+        state
+            .sign_in_limit
+            .check(Uuid::nil(), now)
+            .map_err(Stopped::Refused)?;
         let request: OpenPasskeySession = read(&body).map_err(Stopped::Refused)?;
         let answer = answer_of(request.credential).map_err(Stopped::Refused)?;
         let mut transaction = state.database.pool().begin().await?;

@@ -1,7 +1,7 @@
 # Rate-limit telemetry
 
 How the per-actor request allowance shows up on the metrics surface. Operators see it; a refused caller sees
-only the `429` contract fault (`platform.limit.rate_exceeded`).
+only the `429` contract fault (`platform.limit.rate_exceeded`) and `Retry-After`.
 
 - The limiter counts each admission decision once, at the moment it decides. A new caller of the limiter is
   counted without code of its own.

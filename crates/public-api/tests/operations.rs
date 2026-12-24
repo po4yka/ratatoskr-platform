@@ -82,12 +82,21 @@ async fn seed(pool: &sqlx::PgPool, credential: &str, audience: &str) -> Uuid {
     user.user_id
 }
 
-/// One owned operation in the given state, with its own acceptance instant.
+/// One owned operation in the given state, with its own acceptance instant. A capture is dispatched
+/// to a lane, and only that lane may report for it (XR-021 R3-02): here to the extractor.
 async fn seed_operation(pool: &sqlx::PgPool, owner: Uuid, kind: &str, minutes_ago: i64) -> Uuid {
+    let reporter = (kind == KIND).then_some("ratatoskr-extractor");
+    seed_reported_by(pool, owner, kind, reporter, minutes_ago).await
+}
+
+async fn seed_reported_by(
+    pool: &sqlx::PgPool,
+    owner: Uuid,
+    kind: &str,
+    reporter: Option<&str>,
+    minutes_ago: i64,
+) -> Uuid {
     let accepted_at = now() - jiff::SignedDuration::from_secs(60 * minutes_ago);
-    // A capture is dispatched to a lane, and only that lane may report for it (XR-021 R3-02). The
-    // social report fixtures below come from X.
-    let reporter = (kind == KIND).then_some("ratatoskr-x");
     let operation =
         platform_operations::accept(pool, owner, kind, CORRELATION, None, reporter, accepted_at)
             .await
@@ -273,6 +282,74 @@ async fn terminal_operations_answer_with_current_truth() {
         "cancelling an already-cancelled operation is plain truth, not a conflict"
     );
     assert_eq!(outbox_subjects(pool, cancelled).await, vec![]);
+
+    harness.cleanup().await.expect("cleanup");
+}
+
+/// An operation whose service does not obey a cancel says so in every read, and a request to stop it
+/// is refused instead of recorded: nobody would ever answer it.
+#[tokio::test]
+async fn an_operation_that_nothing_can_stop_refuses_the_request() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let pool = harness.pool();
+    let user = seed(pool, CREDENTIAL, AUDIENCE).await;
+    let app = app(state(&harness));
+    let capture = seed_operation(pool, user, KIND, 5).await;
+    let social = seed_reported_by(pool, user, KIND, Some("ratatoskr-x"), 4).await;
+    let write = seed_reported_by(pool, user, "notes.file.write", Some("ratatoskr-notes"), 3).await;
+    let import = seed_operation(pool, user, "ai_archive.import", 2).await;
+
+    for (operation_id, cancellable) in [
+        (capture, true),
+        (social, false),
+        (write, false),
+        (import, false),
+    ] {
+        let id = operation_id.to_string();
+        let (_, body) = send(&app, read_one(Some(CREDENTIAL), &id)).await;
+        assert_eq!(body["cancellable"], cancellable, "{body}");
+        let (status, body) = send(&app, cancel(Some(CREDENTIAL), &id)).await;
+        if cancellable {
+            assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+            assert_eq!(body["cancellable"], true, "{body}");
+        } else {
+            assert_eq!(status, StatusCode::CONFLICT, "{body}");
+            assert_eq!(body["code"], "platform.operation.not_cancellable");
+            assert_eq!(body["retryable"], false);
+            assert_eq!(outbox_subjects(pool, operation_id).await, vec![]);
+        }
+    }
+    let marked: Vec<Uuid> = sqlx::query_scalar(
+        "select operation_id from operations.operations
+          where cancellation_requested_at is not null",
+    )
+    .fetch_all(pool)
+    .await
+    .expect("the markers");
+    assert_eq!(marked, [capture]);
+
+    let (_, page) = send(&app, list(Some(CREDENTIAL), "")).await;
+    let flags: Vec<bool> = page["operations"]
+        .as_array()
+        .expect("a page")
+        .iter()
+        .map(|row| row["cancellable"].as_bool().expect("a flag"))
+        .collect();
+    assert_eq!(flags, [false, false, false, true], "newest first: {page}");
+
+    // A finished operation has nothing to stop, and a request for it keeps its plain answer.
+    for operation_id in [capture, write] {
+        advance(
+            pool,
+            operation_id,
+            ratatoskr_operation_contracts::OperationStatus::Succeeded,
+        )
+        .await;
+        let id = operation_id.to_string();
+        let (status, body) = send(&app, cancel(Some(CREDENTIAL), &id)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["cancellable"], false, "{body}");
+    }
 
     harness.cleanup().await.expect("cleanup");
 }
@@ -565,8 +642,8 @@ async fn social_capture_reports_are_visible_with_the_codes_the_extension_reads()
     let pool = harness.pool();
     let owner = seed(pool, CREDENTIAL, AUDIENCE).await;
     let app = app(state(&harness));
-    let deleted = seed_operation(pool, owner, KIND, 1).await;
-    let preserved = seed_operation(pool, owner, KIND, 1).await;
+    let deleted = seed_reported_by(pool, owner, KIND, Some("ratatoskr-x"), 1).await;
+    let preserved = seed_reported_by(pool, owner, KIND, Some("ratatoskr-x"), 1).await;
 
     deliver_social_report(pool, owner, deleted, "queued").await;
     let (status, queued) = send(&app, read_one(Some(CREDENTIAL), &deleted.to_string())).await;

@@ -7,14 +7,24 @@ the service that does the work. It never claims an outcome that the service did 
 
 | State of the operation | Answer |
 |---|---|
-| `accepted`, `queued` or `running` | `202` with the current snapshot. The status stays what the work has reached. |
+| `accepted`, `queued` or `running`, and `cancellable` | `202` with the current snapshot. The status stays what the work has reached. |
 | `succeeded`, `partially_succeeded`, `failed` or `cancelled` | `200` with the snapshot unchanged. Nothing is recorded or published, and this is never an error. |
+| Running, and `cancellable` is `false` | `409 platform.operation.not_cancellable`. Nothing is recorded or published. |
 | Missing, or owned by another user | `404`, the same answer for both. Nothing is recorded or published. |
 
 - A call without a valid session gets the standard unauthenticated refusal.
 - The route needs no `Idempotency-Key`. A repeat while the operation is still pending answers `202` again and
   queues no second command. Two calls at the same time queue exactly one.
 - The operation becomes `cancelled` only when its owning service reports that status.
+
+## What can be stopped
+
+- `GET /v1/operations/{operation_id}`, the list and the answer of the cancel route carry `cancellable`. It is `true`
+  while the operation is not finished and a service that obeys a cancel does its work.
+- That is a `content.capture.submit` dispatched to `ratatoskr-extractor`: the extractor stops the extraction, and
+  Knowledge stops the analysis. A capture of a social provider, a write to a vault, a site build, a digest, an
+  import and a synchronization cannot be stopped.
+- `cancellable` stays `true` after a request, until the service reports the end.
 
 ## The command
 

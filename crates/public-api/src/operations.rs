@@ -25,8 +25,8 @@ const CANCEL_ACTION: &str = "platform.operation.cancel_requested";
 /// `GET /v1/operations/{operation_id}`.
 ///
 /// Returns the contract `OperationSnapshot`, which is the same shape every other consumer of an
-/// operation sees. Platform does not define a second, API-only projection: `INTERFACES.md` requires
-/// public routes to use the generated contract, and a parallel shape would drift.
+/// operation sees, and one member that only Platform knows ([`OperationView`]). Platform does not
+/// define a second projection of the contract members: a parallel shape would drift.
 ///
 /// An operation belonging to another principal produces the same 404 as one that does not exist.
 /// `ARCHITECTURE.md` S15: authorization before existence is disclosed.
@@ -51,14 +51,43 @@ pub async fn read(
         return platform_http::reject(FailureKind::NotFound);
     }
 
-    match platform_operations::snapshot(pool, operation_id).await {
-        Ok(snapshot) => (http::StatusCode::OK, Json(snapshot)).into_response(),
+    match OperationView::read(pool, operation_id).await {
+        Ok(view) => (http::StatusCode::OK, Json(view)).into_response(),
         Err(error) => {
             // A stored row that cannot be projected is a defect in whatever wrote it, and it must
             // not reach a client as a malformed body.
             tracing::error!(%error, "the operation could not be projected");
             platform_http::reject(FailureKind::RequestTimeout)
         }
+    }
+}
+
+/// One operation: the contract snapshot, and whether its owner can stop it.
+#[derive(Debug, serde::Serialize, schemars::JsonSchema)]
+pub struct OperationView {
+    /// The contract snapshot. Its members are members of this object.
+    #[serde(flatten)]
+    pub snapshot: ratatoskr_operation_contracts::OperationSnapshot,
+    /// Whether `POST /v1/operations/{operation_id}/cancel` can stop the operation: it still runs,
+    /// and the service that does the work obeys a request to stop.
+    pub cancellable: bool,
+}
+
+impl OperationView {
+    async fn read(
+        pool: &sqlx::PgPool,
+        operation_id: Uuid,
+    ) -> Result<Self, platform_operations::OperationError> {
+        let snapshot = platform_operations::snapshot(pool, operation_id).await?;
+        let operation = platform_operations::find(pool, operation_id)
+            .await?
+            .ok_or(platform_operations::OperationError::NotFound)?;
+        Ok(Self {
+            // The two reads can see two statuses, and a finished snapshot has nothing to stop.
+            cancellable: operation.is_cancellable()
+                && !platform_operations::transition::is_terminal(snapshot.status),
+            snapshot,
+        })
     }
 }
 
@@ -103,6 +132,8 @@ pub struct OperationSummary {
     pub progress_percent: Option<i16>,
     /// Whether the client may resubmit this work after a failure.
     pub retryable: bool,
+    /// Whether the client can ask for this work to stop.
+    pub cancellable: bool,
     /// The correlation identifier that ties this operation to its acceptance request.
     pub correlation_id: String,
     /// When it was accepted.
@@ -207,6 +238,7 @@ impl OperationSummary {
             stage: operation.stage.clone(),
             progress_percent: operation.progress_percent,
             retryable: operation.retryable,
+            cancellable: operation.is_cancellable(),
             correlation_id: operation.correlation_id.clone(),
             accepted_at: ratatoskr_identifiers::WireTimestamp::from_jiff(operation.accepted_at),
             status_changed_at: ratatoskr_identifiers::WireTimestamp::from_jiff(
@@ -340,8 +372,8 @@ pub const DOC: RouteDoc = RouteDoc {
     summary: "The current state of one operation",
     description: "\
 Returns the operation as a snapshot: its status, the stage it is in, its progress, and its result \
-or its errors once it has one. The same shape every consumer of an operation sees; there is no \
-second, API-only projection to keep in step.\n\n\
+or its errors once it has one. The same shape every consumer of an operation sees, and \
+`cancellable`, which says whether a request to stop it can have an effect.\n\n\
 Poll this, or subscribe to `GET /v1/operations/{operation_id}/events` to be told instead of \
 asking. An operation you do not own and an operation that does not exist both answer 404, so this \
 route cannot be used to discover which identifiers are real.",
@@ -359,7 +391,7 @@ route cannot be used to discover which identifiers are real.",
         ResponseDoc {
             status: 200,
             description: "The snapshot.",
-            payload: Some(Payload::Json("OperationSnapshot")),
+            payload: Some(Payload::Json("OperationView")),
         },
         ResponseDoc {
             status: 401,
@@ -439,6 +471,9 @@ pub async fn cancel(
         }
     };
 
+    if let platform_operations::Cancellation::NotCancellable(_) = &outcome {
+        return platform_http::reject(FailureKind::OperationNotCancellable);
+    }
     if let platform_operations::Cancellation::Requested(recorded) = &outcome {
         // One command per request recorded. The audit record below keeps the correlation of the
         // original acceptance, which joins it to the request that started the work.
@@ -532,19 +567,19 @@ fn cancel_command(
 /// Read AFTER the commit rather than from the locked row, so the status code reflects the state
 /// the caller will see when they look again instead of the one the lock happened to find.
 async fn truth(pool: &sqlx::PgPool, operation_id: Uuid) -> Response {
-    let snapshot = match platform_operations::snapshot(pool, operation_id).await {
-        Ok(snapshot) => snapshot,
+    let view = match OperationView::read(pool, operation_id).await {
+        Ok(view) => view,
         Err(error) => {
             tracing::error!(%error, "the operation could not be projected");
             return platform_http::reject(FailureKind::RequestTimeout);
         }
     };
-    let code = if platform_operations::transition::is_terminal(snapshot.status) {
+    let code = if platform_operations::transition::is_terminal(view.snapshot.status) {
         http::StatusCode::OK
     } else {
         http::StatusCode::ACCEPTED
     };
-    (code, Json(snapshot)).into_response()
+    (code, Json(view)).into_response()
 }
 
 /// How the cancel route is described in the generated `OpenAPI` document.
@@ -560,7 +595,9 @@ response carries the operation's CURRENT state, never the requested one: between
 the confirmation the operation keeps whatever status its work has actually reached.\n\n\
 The route is idempotent without an `Idempotency-Key`. Cancelling twice queues one stop request, \
 and cancelling an operation that already finished answers with its outcome as plain truth - a \
-`succeeded` capture stays `succeeded`.",
+`succeeded` capture stays `succeeded`.\n\n\
+Not every service can stop its work. Offer this only while the operation says `cancellable`; a \
+request for a running operation that does not answers `409`.",
     tag: "operations",
     security: Security::Session,
     parameters: &[Parameter {
@@ -576,13 +613,13 @@ and cancelling an operation that already finished answers with its outcome as pl
             status: 202,
             description: "The stop request was recorded for a still-running operation. The body \
                           carries its current snapshot.",
-            payload: Some(Payload::Json("OperationSnapshot")),
+            payload: Some(Payload::Json("OperationView")),
         },
         ResponseDoc {
             status: 200,
             description: "Nothing to stop: the operation had already finished, and the body \
                           carries its outcome unchanged.",
-            payload: Some(Payload::Json("OperationSnapshot")),
+            payload: Some(Payload::Json("OperationView")),
         },
         ResponseDoc {
             status: 401,
@@ -598,6 +635,13 @@ and cancelling an operation that already finished answers with its outcome as pl
         ResponseDoc {
             status: 404,
             description: "No such operation, or it belongs to somebody else.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 409,
+            description: "The operation still runs, and no service that does its work can stop it. \
+                          The code is `platform.operation.not_cancellable`, and nothing was \
+                          recorded.",
             payload: Some(Payload::Json("ErrorEnvelope")),
         },
         ResponseDoc {

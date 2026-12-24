@@ -203,6 +203,14 @@ fn the_status_and_retryability_table_is_pinned() {
             "You have the largest number of passkeys. Remove one first.",
         ),
         (
+            // Not retryable: no service would obey the request.
+            FailureKind::OperationNotCancellable,
+            StatusCode::CONFLICT,
+            "platform.operation.not_cancellable",
+            false,
+            "This operation cannot be stopped.",
+        ),
+        (
             // Retryable, and the wait is the point: the allowance refills on its own, so the same
             // request succeeds later with no operator action.
             FailureKind::RateLimited,
