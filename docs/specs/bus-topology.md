@@ -87,6 +87,23 @@ A producer can ask Edge to erase its own facts from `ratatoskr_events`, because 
   content. The inbox absorbs a repeat of the same command id, so it writes no second row.
 - `platform_stream_erasure_total{outcome}` counts the results.
 
+## Projection consumers
+
+Edge turns bus events into what it serves with three consumers: `operation_reports`
+(`EDGE_PROJECTION_CONSUMER`), `notes_conflicts` and `site_events`. Each one runs on its own, so a stop of one
+does not touch the other two.
+
+- A consumer stops when the broker ends its subscription, when it cannot declare its durable, or when it panics.
+  Edge logs `a projection consumer stopped` at once, with `projection`, `error` and `restart_in_seconds`.
+- While a consumer has no open subscription, the check `projections` of `/health/ready` fails with
+  `dependency_unavailable` and the answer is `503`. This is also the state before the first subscription opens.
+- Edge starts the consumer again in the same process after 1 second. Each failure in a row doubles the wait, up to
+  60 seconds. A consumer that ran for 60 seconds or longer starts again at 1 second.
+- A restart creates a durable that is gone. The new durable reads the stream from its start, and the inbox drops
+  what was already applied.
+
+Tests: `services/edge/tests/projection_supervision.rs`, `services/edge/src/projections.rs`.
+
 ## Lag, stream state and alerts
 
 - Edge samples the bus every 15 seconds: each fixed durable, the Telegram, AI-archive report and social-capture

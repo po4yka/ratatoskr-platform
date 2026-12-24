@@ -15,7 +15,7 @@ use http::{HeaderMap, Request, StatusCode, header};
 use http_body_util::BodyExt as _;
 use platform_core::RuntimeRole;
 use platform_core::config::PlatformConfig;
-use platform_http::{HttpState, RuntimeState, admin_router, public_router};
+use platform_http::{CheckName, HttpState, Projection, RuntimeState, admin_router, public_router};
 use platform_telemetry::TelemetryGuard;
 use serde_json::Value;
 use tower::ServiceExt as _;
@@ -342,4 +342,29 @@ fn the_scheduler_builds_no_public_router() {
             .public
             .is_none()
     );
+}
+
+/// A stopped projection consumer makes Edge serve stale state, so it gates readiness, and the check is
+/// absent for a role that has no projection.
+#[tokio::test]
+async fn a_stopped_projection_makes_the_process_unready() {
+    let state = started(RuntimeRole::Edge);
+    assert!(
+        state
+            .checks()
+            .iter()
+            .all(|check| check.name != CheckName::Projections)
+    );
+
+    state.set_projection_running(Projection::OperationReports, true);
+    state.set_projection_running(Projection::SiteEvents, false);
+    let (status, body) = json(admin(&state), "/health/ready").await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        body["checks"][1],
+        serde_json::json!({"name": "projections", "state": "fail", "reason": "dependency_unavailable"})
+    );
+
+    state.set_projection_running(Projection::SiteEvents, true);
+    assert!(state.is_ready());
 }
