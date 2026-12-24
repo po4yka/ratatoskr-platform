@@ -241,6 +241,7 @@ fn configure_state(
         state.actor_limit = Arc::new(platform_http::ActorLimiter::new(
             public.actor_requests_per_minute,
         ));
+        state.sent_link_services = Arc::new(config.captures.sent_link_services.clone());
     }
     state.gateway = platform_public_api::gateway::Gateway::from_config(&config.gateway);
     state.sites_gateway_peer = config.sites.gateway_peer;

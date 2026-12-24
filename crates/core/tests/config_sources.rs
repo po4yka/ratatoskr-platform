@@ -19,7 +19,7 @@ use std::net::SocketAddr;
 
 use figment::Jail;
 use platform_core::RuntimeRole;
-use platform_core::config::{self, ConfigError, LogFormat, PlatformConfig};
+use platform_core::config::{self, ConfigError, LogFormat, PlatformConfig, SocialService};
 
 /// The variables `.env.example` documents, and the probe value each one is given by C-6.
 ///
@@ -29,7 +29,7 @@ use platform_core::config::{self, ConfigError, LogFormat, PlatformConfig};
 /// configuration variable, and milestones 5 to 8 added the database, the bus and the identity keys
 /// without touching it — so the claim had been false for four milestones, and this list is what
 /// makes it checkable again.
-const DOCUMENTED: [(&str, &str); 33] = [
+const DOCUMENTED: [(&str, &str); 34] = [
     ("RATATOSKR__ADMIN__BIND", "127.0.0.1:19464"),
     ("RATATOSKR__PUBLIC__BIND", "127.0.0.1:18080"),
     ("RATATOSKR__PUBLIC__REQUEST_TIMEOUT_SECONDS", "17"),
@@ -80,6 +80,10 @@ const DOCUMENTED: [(&str, &str); 33] = [
     (
         "RATATOSKR__SCHEDULING__ALLOWED_REGISTRARS",
         "[\"ratatoskr-github\",\"ratatoskr-channel-digests\"]",
+    ),
+    (
+        "RATATOSKR__CAPTURES__SENT_LINK_SERVICES",
+        "[\"instagram\",\"x\"]",
     ),
     ("RATATOSKR__SITES__GATEWAY_PEER", "127.0.0.84"),
     ("RATATOSKR__SHUTDOWN__DRAIN_SECONDS", "7"),
@@ -322,6 +326,10 @@ fn every_variable_in_env_example_overrides_its_field() {
         assert_eq!(
             config.scheduling.allowed_registrars,
             ["ratatoskr-github", "ratatoskr-channel-digests"]
+        );
+        assert_eq!(
+            config.captures.sent_link_services,
+            [SocialService::X, SocialService::Instagram].into()
         );
         assert_eq!(config.archive_staging.max_archive_bytes, 3_145_728);
         assert_eq!(config.archive_staging.sweep_interval_seconds, 120);

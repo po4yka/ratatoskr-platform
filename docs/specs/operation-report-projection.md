@@ -31,11 +31,11 @@ leave the status unchanged and write no progress entry.
 
 ## A capture with an analysis
 
-- The extractor reports `running` with the stage `analysis` and the document result (`content.document`). X, Instagram
-  and Threads do the same with the preserved post (`social.post`). Knowledge then reports the terminal status, with
-  the analysis result when it has one. The first result stays, so the last snapshot holds both.
-- The service of the capture may also end the operation itself, for example when the post did not change. The first
-  terminal report stands.
+- The extractor reports `running` with the stage `analysis` and the document result (`content.document`).
+  A social service may do the same with the preserved post (`social.post`). Knowledge then reports the terminal
+  status, with the analysis result when it has one. The first result stays, so the last snapshot holds both.
+- The service of the capture may also end the operation itself, for example when it has no text of the post or the
+  post did not change. The first terminal report stands.
 - The two reports can arrive in either order. When the end comes first, the later `running` report is stale: the
   status stays, and its result is still added. The order of `results` therefore means nothing, and a
   client selects by `result_kind`.
@@ -71,7 +71,7 @@ that the kind does not list, and then records no operation.
 | Intake | Reporter |
 |---|---|
 | URL capture, blob capture, webhook content capture | `ratatoskr-extractor` |
-| Social capture | `ratatoskr-x`, `ratatoskr-instagram` or `ratatoskr-threads`, by provider |
+| Social capture, from the browser extension or a [sent link](content-capture.md#from-a-sent-link) | `ratatoskr-x`, `ratatoskr-instagram` or `ratatoskr-threads`, by provider |
 | Channel-digest routes | `ratatoskr-channel-digests` |
 | Notes connect, write and write-mode routes | `ratatoskr-notes` |
 | Site build | `ratatoskr-sites` |

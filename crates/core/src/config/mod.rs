@@ -29,12 +29,12 @@ use figment::Figment;
 use figment::providers::{Env, Serialized};
 
 pub use crate::config::model::{
-    AdminConfig, ArchiveStagingConfig, BusConfig, ChannelDigestsConfig,
+    AdminConfig, ArchiveStagingConfig, BusConfig, CapturesConfig, ChannelDigestsConfig,
     DEFAULT_ACTOR_REQUESTS_PER_MINUTE, DEFAULT_MAX_ARCHIVE_BYTES, DEFAULT_SITES_GATEWAY_PEER,
     DEFAULT_STALE_AFTER_SECONDS, DatabaseConfig, GATEWAY_TRANSFER_PATHS, GatewayConfig,
     GatewayRouteBudget, GatewayRouteBudgets, GatewayRouteClass, GatewayRouteConfig, IdentityConfig,
     LogFormat, OperationsConfig, OtlpConfig, PlatformConfig, PublicConfig, RetentionConfig,
-    SchedulingConfig, ShutdownConfig, SitesConfig, TelemetryConfig,
+    SchedulingConfig, ShutdownConfig, SitesConfig, SocialService, TelemetryConfig,
 };
 pub use crate::config::validate::{SHUTDOWN_CEILING_SECONDS, Violation};
 use crate::role::RuntimeRole;
@@ -134,6 +134,7 @@ impl PlatformConfig {
             // The reconciliation window is one day by default, and the reaper it feeds is an edge
             // task (ADR-0014); the other roles carry the section so one shape stays one shape.
             operations: OperationsConfig::default(),
+            captures: CapturesConfig::default(),
             scheduling: SchedulingConfig::default(),
             // The default source address of the sites gateway; the gateway's own default is the
             // same address.
