@@ -342,7 +342,7 @@ async fn a_late_report_after_reconciliation_does_not_resurrect() {
     transaction.commit().await.expect("committing");
     assert_eq!(
         outcome,
-        platform_eventing::inbox::Outcome::Stale,
+        platform_eventing::Outcome::Skipped,
         "a late running after a terminal status is stale traffic"
     );
 
@@ -557,4 +557,86 @@ fn reconciliations_are_counted_on_the_metrics_surface() {
                 harness.cleanup().await.expect("cleanup");
             });
     });
+}
+
+/// R-8. The bus was away for longer than the window. The command that waits is not sent after its
+/// operation ended, because the owner may have started the work again. The request to cancel, an event
+/// and the command of another operation stay.
+#[tokio::test]
+async fn the_command_of_an_ended_operation_is_withdrawn() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let pool = harness.pool();
+    let ended = Fixture::silent(Uuid::now_v7(), at(T0));
+    ended.seed(pool).await;
+    let other = Fixture::silent(Uuid::now_v7(), at(T0) + SignedDuration::from_hours(24));
+    other.seed(pool).await;
+
+    for (operation_id, class, event_type) in [
+        (
+            ended.operation_id,
+            MessageClass::Command,
+            "content.capture.requested.v1",
+        ),
+        (
+            ended.operation_id,
+            MessageClass::Command,
+            "platform.operation.cancel_requested.v1",
+        ),
+        (
+            ended.operation_id,
+            MessageClass::Event,
+            "platform.site_approval.changed.v1",
+        ),
+        (
+            other.operation_id,
+            MessageClass::Command,
+            "content.capture.requested.v1",
+        ),
+    ] {
+        platform_eventing::enqueue(
+            pool,
+            Uuid::now_v7(),
+            &Subject::new(class, event_type).expect("a subject"),
+            &serde_json::json!({}),
+            Some(operation_id),
+        )
+        .await
+        .expect("a waiting message");
+    }
+
+    let report = platform_operations::reconcile::run_once(
+        pool,
+        SignedDuration::from_hours(24),
+        100,
+        at(T0) + SignedDuration::from_hours(25),
+    )
+    .await
+    .expect("the pass must run");
+    assert_eq!(report.reconciled, 1);
+
+    let waiting: Vec<(Uuid, String)> = sqlx::query_as(
+        "select operation_id, subject from operations.outbox
+          where subject <> 'evt.platform.notification.raised.v1' order by position",
+    )
+    .fetch_all(pool)
+    .await
+    .expect("the outbox");
+    assert_eq!(
+        waiting,
+        [
+            (
+                ended.operation_id,
+                "cmd.platform.operation.cancel_requested.v1".to_owned()
+            ),
+            (
+                ended.operation_id,
+                "evt.platform.site_approval.changed.v1".to_owned()
+            ),
+            (
+                other.operation_id,
+                "cmd.content.capture.requested.v1".to_owned()
+            ),
+        ]
+    );
+    harness.cleanup().await.expect("the database must drop");
 }

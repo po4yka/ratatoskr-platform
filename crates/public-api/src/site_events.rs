@@ -23,7 +23,7 @@ use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse as _, Response};
 use futures_util::stream::Stream;
 use platform_core::FailureKind;
-use platform_eventing::inbox::Outcome;
+use platform_eventing::Outcome;
 use platform_eventing::{EventingError, Handler, Incoming};
 use ratatoskr_identifiers::{DigestHex, NotesConflictId, OperationId};
 use ratatoskr_sites_contracts::{
@@ -563,8 +563,8 @@ impl Handler for SiteEventProjection {
         std::future::ready(Ok(self.stage(message, now)))
     }
 
-    fn settled(&self, message: &Incoming, committed: bool) {
-        self.hub.settle(message.message_id, committed);
+    fn settled(&self, message_id: uuid::Uuid, committed: bool) {
+        self.hub.settle(message_id, committed);
     }
 }
 
@@ -611,8 +611,8 @@ impl Handler for SiteEditReports {
         Ok(outcome)
     }
 
-    fn settled(&self, message: &Incoming, committed: bool) {
-        self.hub.settle(message.message_id, committed);
+    fn settled(&self, message_id: uuid::Uuid, committed: bool) {
+        self.hub.settle(message_id, committed);
     }
 }
 
@@ -667,8 +667,8 @@ impl Handler for SiteEditConflicts {
         Ok(outcome)
     }
 
-    fn settled(&self, message: &Incoming, committed: bool) {
-        self.hub.settle(message.message_id, committed);
+    fn settled(&self, message_id: uuid::Uuid, committed: bool) {
+        self.hub.settle(message_id, committed);
     }
 }
 

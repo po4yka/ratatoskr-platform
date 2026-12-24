@@ -15,13 +15,13 @@
 //!
 //! The command is written to `operations.outbox` in the same transaction as the occurrence and the
 //! operation, and `ratatoskr-edge` moves it to the broker. That is a decided deployment fact rather
-//! than an omission (ADR-0013): one pump on one host, so a scheduler that cannot reach the broker
+//! than an omission (ADR-0013): one relay on one host, so a scheduler that cannot reach the broker
 //! still records the occurrence durably, and a broker outage becomes a backlog with an operator
 //! signal instead of a lost occurrence. This crate therefore has no NATS dependency at all.
 
 use crate::registration::next_after;
 use jiff::Timestamp;
-use platform_eventing::{MessageClass, Outbox, Subject};
+use platform_eventing::{MessageClass, Subject};
 use platform_persistence::PersistenceError;
 use sqlx::{PgPool, Postgres, Row as _, Transaction};
 use uuid::Uuid;
@@ -366,13 +366,12 @@ async fn publish(
     let envelope =
         command::occurrence_envelope(schedule, occurrence_id, operation.operation_id, now)?;
 
-    Outbox::enqueue(
+    platform_eventing::enqueue(
         &mut **transaction,
         occurrence_id,
         &subject,
         &envelope,
         Some(operation.operation_id),
-        now,
     )
     .await?;
 

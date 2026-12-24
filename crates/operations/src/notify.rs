@@ -8,7 +8,7 @@
 //! [`fail_notes_forward`](crate::fail_notes_forward)) is known already.
 
 use jiff::Timestamp;
-use platform_eventing::{EventingError, MessageClass, Outbox, PLATFORM_PRODUCER, Subject};
+use platform_eventing::{EventingError, MessageClass, PLATFORM_PRODUCER, Subject};
 use platform_persistence::PersistenceError;
 use ratatoskr_event_envelope::{
     EnvelopeSchemaVersion, EventEnvelope, EventPayload as _, ProducerName,
@@ -130,13 +130,12 @@ pub(crate) async fn operation_ended_badly(
         payload,
         extensions: Extensions::new(),
     };
-    Outbox::enqueue(
+    platform_eventing::enqueue(
         &mut **transaction,
         event_id,
         &Subject::new(MessageClass::Event, NotificationRaised::EVENT_TYPE).map_err(violation)?,
         &serde_json::to_value(envelope).map_err(violation)?,
         Some(operation.operation_id),
-        now,
     )
     .await
     .map_err(|error| match error {

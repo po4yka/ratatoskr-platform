@@ -10,8 +10,9 @@
     reason = "assertions in a test binary"
 )]
 
-use platform_eventing::inbox::Outcome;
-use platform_eventing::{Incoming, Subject, deliver};
+use platform_eventing::Outcome;
+use platform_eventing::consumer::test_support::deliver;
+use platform_eventing::{Incoming, Subject};
 use platform_operations::NotesConflictProjection;
 use platform_persistence::test_support::TestDatabase;
 use uuid::Uuid;
@@ -123,7 +124,7 @@ async fn a_conflict_is_a_result_of_its_write_and_of_its_resolution() {
         OWNER,
         raised(write, conflict),
     );
-    assert_eq!(delivered(pool, &again).await, Some(Outcome::Duplicate));
+    assert_eq!(delivered(pool, &again).await, Some(Outcome::Skipped));
     assert_eq!(
         results(pool, write).await,
         [("notes.conflict.raised".to_owned(), target.clone())]
@@ -226,7 +227,7 @@ async fn a_group_conflict_with_stale_paths_is_applied() {
         OWNER,
         payload,
     );
-    assert_eq!(delivered(pool, &again).await, Some(Outcome::Duplicate));
+    assert_eq!(delivered(pool, &again).await, Some(Outcome::Skipped));
     assert_eq!(results(pool, write).await.len(), 1);
     harness.cleanup().await.expect("cleanup");
 }

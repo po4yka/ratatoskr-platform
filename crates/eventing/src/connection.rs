@@ -1,22 +1,17 @@
-//! Moving claimed outbox rows onto the bus.
-//!
-//! The [`Publisher`] trait exists so the outbox is testable without a broker and so a future
-//! transport is a new implementation rather than a rewrite. It is not speculative indirection: the
-//! outbox's retry, backoff and dead-letter behaviour must be exercised against a publisher that
-//! fails on demand, and no real broker can be made to fail deterministically.
+//! The connection of Edge to the bus, and the streams that it declares on it.
 
 use async_nats::jetstream;
 
+use crate::StreamSpec;
 use crate::stream::StreamState;
-use crate::{StreamSpec, Subject};
 
-/// Why a publication did not happen.
+/// Why the bus cannot be used.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
-pub enum PublishError {
+pub enum ConnectionError {
     /// The broker refused, was unreachable, or did not acknowledge.
-    #[error("the message was not acknowledged by the bus")]
-    NotAcknowledged(#[source] Box<dyn std::error::Error + Send + Sync + 'static>),
+    #[error("the bus refused or did not answer")]
+    Refused(#[source] Box<dyn std::error::Error + Send + Sync + 'static>),
 
     /// The nkey seed file could not be read. Its path is deliberately absent from the message: the
     /// `source` carries what the operating system said, and the configured path is already in the
@@ -25,29 +20,14 @@ pub enum PublishError {
     Credential(#[source] std::io::Error),
 }
 
-/// Something that can put a message on the bus.
-pub trait Publisher: Send + Sync {
-    /// Publish and wait for the broker to take responsibility for the message.
-    ///
-    /// Waiting for the acknowledgement is the whole contract: a fire-and-forget publish would let
-    /// the outbox mark a row published that the broker never stored, which converts at-least-once
-    /// into at-most-once silently.
-    fn publish(
-        &self,
-        subject: &Subject,
-        payload: &[u8],
-        message_id: &str,
-    ) -> impl Future<Output = Result<(), PublishError>> + Send;
-}
-
-/// A `JetStream` publisher.
+/// A connection to NATS with its `JetStream` context.
 #[derive(Debug, Clone)]
-pub struct NatsPublisher {
+pub struct BusConnection {
     client: async_nats::Client,
     context: jetstream::Context,
 }
 
-impl NatsPublisher {
+impl BusConnection {
     /// Wrap a connected client.
     ///
     /// The client is kept beside the context it produced, because `jetstream::Context` does not
@@ -84,11 +64,11 @@ impl NatsPublisher {
     ///
     /// # Errors
     ///
-    /// [`PublishError::NotAcknowledged`] if the server is unreachable.
-    pub async fn connect(url: &str) -> Result<Self, PublishError> {
+    /// [`ConnectionError::Refused`] if the server is unreachable.
+    pub async fn connect(url: &str) -> Result<Self, ConnectionError> {
         let client = async_nats::connect(url)
             .await
-            .map_err(|error| PublishError::NotAcknowledged(Box::new(error)))?;
+            .map_err(|error| ConnectionError::Refused(Box::new(error)))?;
         Ok(Self::new(client))
     }
 
@@ -105,18 +85,24 @@ impl NatsPublisher {
     ///
     /// # Errors
     ///
-    /// [`PublishError::Credential`] if the seed file cannot be read, and
-    /// [`PublishError::NotAcknowledged`] if the server is unreachable or rejects the identity.
+    /// [`ConnectionError::Credential`] if the seed file cannot be read, and
+    /// [`ConnectionError::Refused`] if the server is unreachable or rejects the identity.
     pub async fn connect_with_nkey(
         url: &str,
         seed_path: &std::path::Path,
-    ) -> Result<Self, PublishError> {
-        let seed = std::fs::read_to_string(seed_path).map_err(PublishError::Credential)?;
+    ) -> Result<Self, ConnectionError> {
+        let seed = std::fs::read_to_string(seed_path).map_err(ConnectionError::Credential)?;
         let client = async_nats::ConnectOptions::with_nkey(seed.trim().to_owned())
             .connect(url)
             .await
-            .map_err(|error| PublishError::NotAcknowledged(Box::new(error)))?;
+            .map_err(|error| ConnectionError::Refused(Box::new(error)))?;
         Ok(Self::new(client))
+    }
+
+    /// The client, for the relay and the consumers of the runtime crate.
+    #[must_use]
+    pub const fn client(&self) -> &async_nats::Client {
+        &self.client
     }
 
     /// The `JetStream` context, for stream and consumer management.
@@ -129,8 +115,8 @@ impl NatsPublisher {
     ///
     /// `JetStream` does not acknowledge a publish to a subject no stream is bound to, and the
     /// publisher treats an unacknowledged publish as a failure — correctly, since the message was
-    /// not stored. Without a stream the outbox therefore retries, backs off and eventually
-    /// dead-letters perfectly good commands, with a diagnosis ("not acknowledged") that does not
+    /// not stored. Without a stream the outbox therefore tries perfectly good
+    /// commands again for ever, with a diagnosis ("not acknowledged") that does not
     /// name the cause.
     ///
     /// Idempotent. There is one publisher on one host, so this process is the right owner of the
@@ -144,39 +130,10 @@ impl NatsPublisher {
     ///
     /// # Errors
     ///
-    /// [`PublishError::NotAcknowledged`] if the stream cannot be created.
-    pub async fn ensure_stream(&self, spec: &StreamSpec) -> Result<StreamState, PublishError> {
+    /// [`ConnectionError::Refused`] if the stream cannot be created.
+    pub async fn ensure_stream(&self, spec: &StreamSpec) -> Result<StreamState, ConnectionError> {
         crate::stream::ensure(&self.context, spec)
             .await
-            .map_err(|error| PublishError::NotAcknowledged(Box::new(error)))
-    }
-}
-
-impl Publisher for NatsPublisher {
-    async fn publish(
-        &self,
-        subject: &Subject,
-        payload: &[u8],
-        message_id: &str,
-    ) -> Result<(), PublishError> {
-        // `Nats-Msg-Id` is what makes JetStream's own duplicate window work: a redelivery of the
-        // same outbox row inside the window is collapsed by the server, so the consumer's inbox is
-        // the second line of defence rather than the only one.
-        let mut headers = async_nats::HeaderMap::new();
-        headers.insert("Nats-Msg-Id", message_id);
-
-        let ack = self
-            .context
-            .publish_with_headers(
-                subject.as_str().to_owned(),
-                headers,
-                payload.to_vec().into(),
-            )
-            .await
-            .map_err(|error| PublishError::NotAcknowledged(Box::new(error)))?;
-
-        ack.await
-            .map_err(|error| PublishError::NotAcknowledged(Box::new(error)))?;
-        Ok(())
+            .map_err(|error| ConnectionError::Refused(Box::new(error)))
     }
 }

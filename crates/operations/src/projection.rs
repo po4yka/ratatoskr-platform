@@ -5,7 +5,7 @@
 //! members it needs — S11.2: "Platform consumes only the fields required to maintain public
 //! projections. It does not duplicate complete domain records."
 
-use platform_eventing::inbox::Outcome;
+use platform_eventing::Outcome;
 use platform_eventing::{EventingError, Handler, Incoming};
 use ratatoskr_error_contracts::{ErrorEnvelope, WarningEnvelope};
 use ratatoskr_operation_contracts::{OperationReported, OperationResultRef, OperationStatus};
@@ -99,8 +99,7 @@ impl Handler for ProgressProjection {
 
         Ok(match transition {
             Transition::Advance(_) => Outcome::Applied,
-            Transition::Duplicate => Outcome::Duplicate,
-            Transition::Stale => Outcome::Stale,
+            Transition::Duplicate | Transition::Stale => Outcome::Skipped,
             // `record_status` cannot return `Conflict` here; it is handled above.
             Transition::Conflict => Outcome::Rejected,
         })

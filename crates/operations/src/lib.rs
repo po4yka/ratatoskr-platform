@@ -307,6 +307,9 @@ where
 /// The database trigger refuses the same backward and terminal moves, which is what protects the
 /// invariant from a writer that does not come through here.
 ///
+/// The end of an operation withdraws its commands that did not go out
+/// ([`platform_eventing::withdraw_commands`]).
+///
 /// The row of the operation stays locked until the caller's transaction ends, so the caller must
 /// keep that transaction short.
 ///
@@ -384,6 +387,18 @@ pub async fn record_status(
     .execute(&mut **transaction)
     .await
     .map_err(PersistenceError::Query)?;
+
+    if terminated_at.is_some() {
+        let withdrawn = platform_eventing::withdraw_commands(&mut **transaction, operation_id)
+            .await
+            .map_err(|error| match error {
+                platform_eventing::EventingError::Persistence(error) => error.into(),
+                other => OperationError::ContractViolation(other.to_string()),
+            })?;
+        if withdrawn > 0 {
+            tracing::warn!(%operation_id, withdrawn, "an operation ended before its command went out");
+        }
+    }
 
     let updated = find(&mut **transaction, operation_id)
         .await?

@@ -8,7 +8,8 @@
     reason = "assertions in a test binary"
 )]
 
-use platform_eventing::{Incoming, Subject, deliver};
+use platform_eventing::consumer::test_support::deliver;
+use platform_eventing::{Incoming, Subject};
 use platform_operations::ProgressProjection;
 use platform_persistence::test_support::TestDatabase;
 use ratatoskr_event_envelope::EventEnvelope;

@@ -12,7 +12,7 @@
 //! authority would accept a report from the event's producer and tenant for it: the producer is
 //! `ratatoskr-notes`, the lane recorded on the operation, and the tenant is its owner.
 
-use platform_eventing::inbox::Outcome;
+use platform_eventing::Outcome;
 use platform_eventing::{EventingError, Handler, Incoming};
 use ratatoskr_identifiers::{Extensions, NotesConflictId, OperationId};
 use ratatoskr_notes_contracts::{ConflictRaised, ConflictResolved};
@@ -79,7 +79,7 @@ impl Handler for NotesConflictProjection {
             EventingError::Persistence(platform_persistence::PersistenceError::Query(error))
         })?;
         if recorded {
-            return Ok(Outcome::Duplicate);
+            return Ok(Outcome::Skipped);
         }
         let result = OperationResultRef {
             result_kind: OperationResultKind::parse(result_kind)

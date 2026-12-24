@@ -139,7 +139,6 @@ pub(crate) fn validate(role: RuntimeRole, config: &PlatformConfig) -> Vec<Violat
     found.extend(database_violations(config));
     found.extend(bus_violations(config));
     found.extend(identity_violations(config));
-    found.extend(retention_violations(config));
     found.extend(limit_violations(config));
     found.extend(operations_violations(config));
     found.extend(gateway_violations(role, config));
@@ -491,28 +490,6 @@ fn limit_violations(config: &PlatformConfig) -> Vec<Violation> {
             key: "public.actor_requests_per_minute".into(),
             env_var: "RATATOSKR__PUBLIC__ACTOR_REQUESTS_PER_MINUTE".into(),
             rule: "must be 1..=100000; zero refuses every request rather than disabling the limit",
-        });
-    }
-    found
-}
-
-/// V17 — the retention rules.
-///
-/// One rule, and it is a coupling between two subsystems that would otherwise never meet: the inbox
-/// is what stops a redelivered event being applied twice after `JetStream`'s own duplicate window
-/// has passed, so a window that expires BEFORE the stream does deletes the record while the message
-/// it refuses is still redeliverable. The failure is silent and it is a double-applied event.
-///
-/// The other three windows have no such coupling and no rule: a shorter audit window is a policy
-/// choice somebody is entitled to make, and the floor of zero is enforced by the type.
-fn retention_violations(config: &PlatformConfig) -> Vec<Violation> {
-    let mut found = Vec::new();
-    if config.retention.inbox_days < crate::config::model::EVENT_RETENTION_DAYS {
-        found.push(Violation {
-            key: "retention.inbox_days".into(),
-            env_var: "RATATOSKR__RETENTION__INBOX_DAYS".into(),
-            rule: "must be at least as long as the event stream keeps a message, or the inbox \
-                   forgets a message the bus can still redeliver",
         });
     }
     found

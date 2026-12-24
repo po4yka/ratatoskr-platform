@@ -15,12 +15,10 @@
 use std::time::Duration;
 
 use async_nats::jetstream;
-use platform_eventing::inbox::Outcome;
 use platform_eventing::{
     AckMode, COMMAND_STREAM, DOMAIN_CONSUMERS, EDGE_INTERNAL_CONSUMERS, EVENT_STREAM,
-    EventingError, FixedConsumerSpec, Handler, Incoming, StartAt, StreamSpec,
+    FixedConsumerSpec, StartAt, StreamSpec, ensure_fixed_topology,
 };
-use platform_persistence::test_support::TestDatabase;
 
 #[allow(
     dead_code,
@@ -127,22 +125,8 @@ fn sites_durables_are_provisioned() {
     );
 }
 
-/// A handler that applies nothing: the test only needs the durable that the consumer creates.
-struct Nothing;
-
-impl Handler for Nothing {
-    fn handle(
-        &self,
-        _transaction: &mut sqlx::PgTransaction<'_>,
-        _message: &Incoming,
-        _now: jiff::Timestamp,
-    ) -> impl Future<Output = Result<Outcome, EventingError>> {
-        std::future::ready(Ok(Outcome::Applied))
-    }
-}
-
 /// Workspace SITE-027 task 7.3 (spec `fleet-bus-topology`, "The site events durable is
-/// provisioned"): on a fresh broker, Edge's consumer of the site event stream creates
+/// provisioned"): on a fresh broker, Edge creates
 /// `platform_site_events` on the events stream with both filters, an ack wait of 30 seconds and
 /// explicit acknowledgement.
 #[tokio::test]
@@ -168,19 +152,18 @@ async fn site_events_durable_is_provisioned() {
         }
     };
     let context = jetstream::new(client);
-    let harness = TestDatabase::create().await.expect("a test database");
-    let filters = spec.filters();
-    let events = StreamSpec::event_stream();
-    let run = platform_eventing::consumer::run_filters(
-        &context,
-        &events,
-        spec.durable_name,
-        &filters,
-        harness.pool(),
-        &Nothing,
-        tokio::time::sleep(Duration::from_secs(1)),
-    );
-    run.await.expect("Edge's consumer runs");
+    for spec in [StreamSpec::command_stream(), StreamSpec::event_stream()] {
+        context
+            .get_or_create_stream(spec.config())
+            .await
+            .expect("Edge declares the streams");
+    }
+    // Twice, because Edge finds its durables at every start but the first.
+    for _ in 0..2 {
+        ensure_fixed_topology(&context)
+            .await
+            .expect("Edge declares the durables");
+    }
 
     let mut consumer = context
         .get_stream(EVENT_STREAM)
@@ -210,6 +193,4 @@ async fn site_events_durable_is_provisioned() {
     );
     assert_eq!(spec.ack_wait_seconds, 30);
     assert_eq!(spec.ack, AckMode::Explicit);
-
-    harness.cleanup().await.expect("cleanup");
 }

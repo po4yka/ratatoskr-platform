@@ -212,7 +212,7 @@ async fn approvals(pool: &sqlx::PgPool) -> Vec<(String, String, Vec<String>, Str
 /// The envelope of every approval event in the outbox, in the order they were written.
 async fn announced(pool: &sqlx::PgPool) -> Vec<Value> {
     sqlx::query_scalar::<_, Value>(
-        "select payload from operations.outbox where subject = $1 order by enqueued_at, outbox_id",
+        "select payload from operations.outbox where subject = $1 order by position",
     )
     .bind(SUBJECT)
     .fetch_all(pool)

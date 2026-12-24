@@ -4,47 +4,47 @@
 //! over a whole table, so computing it on each enqueue would put a full scan on the request path to
 //! keep a gauge fresh between scrapes that are fifteen seconds apart.
 //!
-//! Separated from [`crate::outbox`] because the split is real: `Outbox::stats` answers a question,
+//! Separated from [`crate::outbox`] because the split is real: `stats` answers a question,
 //! and this decides that the answer is worth publishing under a name a dashboard depends on.
 
 use async_nats::jetstream;
+use platform_persistence::PersistenceError;
 use sqlx::PgPool;
 
 use platform_telemetry::metrics::{
     PLATFORM_BUS_CONSUMER_ACK_PENDING, PLATFORM_BUS_CONSUMER_OLDEST_UNACKED_AGE_SECONDS,
     PLATFORM_BUS_CONSUMER_PENDING, PLATFORM_BUS_CONSUMER_REDELIVERED, PLATFORM_BUS_STREAM_BYTES,
     PLATFORM_BUS_STREAM_MAX_BYTES, PLATFORM_BUS_STREAM_MESSAGES,
-    PLATFORM_BUS_STREAM_OLDEST_MESSAGE_AGE_SECONDS, PLATFORM_INBOX_UNPROCESSED,
-    PLATFORM_OUTBOX_DEAD_LETTERED, PLATFORM_OUTBOX_OLDEST_PENDING_AGE_SECONDS,
-    PLATFORM_OUTBOX_PENDING,
+    PLATFORM_BUS_STREAM_OLDEST_MESSAGE_AGE_SECONDS, PLATFORM_OUTBOX_DEAD_LETTERED,
+    PLATFORM_OUTBOX_OLDEST_PENDING_AGE_SECONDS, PLATFORM_OUTBOX_PENDING,
 };
 
-use crate::{COMMAND_STREAM, EVENT_STREAM, EventingError, FixedConsumerSpec, Inbox, Outbox};
+use crate::{COMMAND_STREAM, EVENT_STREAM, EventingError, FixedConsumerSpec, outbox};
 
-/// Sample the outbox and the inbox and publish their gauges.
+/// Sample the outbox and publish its gauges.
 ///
-/// One call per tick from the process that owns the publisher. It runs two aggregates and nothing
-/// else, so it is safe to call while the pump is working: neither statement takes a lock the pump
-/// would wait on.
+/// One call per tick from the process that owns the publisher. It runs one aggregate, which
+/// takes no lock that the relay would wait on.
 ///
 /// # Errors
 ///
-/// [`EventingError::Persistence`] if either aggregate fails. The caller logs it and tries again on
+/// [`EventingError::Persistence`] if the aggregate fails. The caller logs it and tries again on
 /// the next tick — a failed sample is a missing point in a series, not a reason to stop.
 #[expect(
     clippy::cast_precision_loss,
     reason = "queue depths and an age in seconds, exported as f64 gauges; both are exact well past \
               any value that is not already an incident"
 )]
-pub async fn sample(pool: &PgPool, now: jiff::Timestamp) -> Result<(), EventingError> {
-    let stats = Outbox::stats(pool, now).await?;
+pub async fn sample(pool: &PgPool) -> Result<(), EventingError> {
+    let mut connection = pool.acquire().await.map_err(PersistenceError::Query)?;
+    let stats = outbox()
+        .stats(&mut connection)
+        .await
+        .map_err(PersistenceError::Query)?;
     metrics::gauge!(PLATFORM_OUTBOX_PENDING).set(stats.pending as f64);
-    metrics::gauge!(PLATFORM_OUTBOX_DEAD_LETTERED).set(stats.dead_lettered as f64);
+    metrics::gauge!(PLATFORM_OUTBOX_DEAD_LETTERED).set(stats.undeliverable as f64);
     metrics::gauge!(PLATFORM_OUTBOX_OLDEST_PENDING_AGE_SECONDS)
-        .set(stats.oldest_pending_age_seconds as f64);
-
-    let unprocessed = Inbox::unprocessed(pool).await?;
-    metrics::gauge!(PLATFORM_INBOX_UNPROCESSED).set(unprocessed as f64);
+        .set(stats.oldest_pending_seconds.unwrap_or(0) as f64);
 
     Ok(())
 }

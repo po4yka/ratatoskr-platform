@@ -14,19 +14,14 @@ use std::time::Duration;
 use jiff::SignedDuration;
 use platform_core::RuntimeRole;
 use platform_core::config::{PlatformConfig, RetentionConfig};
-use platform_eventing::stream_erasure::StreamErasureHandler;
-use platform_eventing::{
-    AI_ARCHIVE_REPORT_CONSUMERS, COMMAND_STREAM, NatsPublisher, StreamSpec, ensure_fixed_topology,
-    pump,
-};
+use platform_eventing::BusConnection;
 use platform_http::{RuntimeState, Serving};
-use platform_operations::ProgressProjection;
 use platform_persistence::Database;
 use platform_public_api::archives;
 use platform_scheduling::RegistrationHandler;
 use sqlx::PgPool;
 
-mod projections;
+mod bus;
 
 const ROLE: RuntimeRole = RuntimeRole::Edge;
 
@@ -35,22 +30,6 @@ const ROLE: RuntimeRole = RuntimeRole::Edge;
 /// Fixed by the binary, not read from configuration: an operator who could retarget the audience
 /// could make a token minted for another surface valid at this one.
 const AUDIENCE: &str = "edge";
-
-/// How often the publisher looks for due outbox rows.
-///
-/// `ARCHITECTURE.md` S8.2 expresses backoff by moving a row's next attempt forward, so this is only
-/// how often the queue is inspected, not how fast a failed message is retried.
-///
-/// One second, raised from 250 ms with the deployment profile. The four-fold reduction is not the
-/// point — the point is that this loop runs forever on four shared cores next to `PostgreSQL`, NATS
-/// and a metrics stack, and a quarter-second poll of an empty queue is the shape of default that
-/// `AGENTS.md` calls a bug on this host. What it costs is up to a second of latency between
-/// accepting a capture and putting it on the bus, on a path whose whole contract is that the API
-/// acknowledges durable ACCEPTANCE and not completion.
-const PUMP_INTERVAL: Duration = Duration::from_secs(1);
-
-/// How many rows one pass claims. A bound, so one slow broker cannot make one pass unbounded.
-const PUMP_BATCH: i64 = 64;
 
 /// How often the gauges that are properties of a SET rather than of an event are sampled.
 ///
@@ -80,8 +59,7 @@ const RECONCILE_INTERVAL: Duration = Duration::from_mins(1);
 
 /// How many operations one reaper pass may terminate.
 ///
-/// A bound rather than a target — the same reason [`RETENTION_BATCH`] and the pump's batch are
-/// bounds. An operation is terminated in one short transaction, so a hundred per minute drains any
+/// A bound rather than a target — the same reason [`RETENTION_BATCH`] is one. An operation is terminated in one short transaction, so a hundred per minute drains any
 /// backlog this deployment can produce without ever holding a lock set worth naming.
 const RECONCILE_BATCH: i64 = 100;
 
@@ -92,13 +70,6 @@ const RECONCILE_BATCH: i64 = 100;
 /// A backlog therefore drains over successive hours; the sweep logs what it removed, so a count
 /// pinned at this number is the signal that it is still draining.
 const RETENTION_BATCH: i64 = 10_000;
-
-/// How often the bus connection state is copied into readiness.
-///
-/// Five seconds, matching the database prober. The read itself is free — `async-nats` tracks its
-/// own connection and this asks it — so the interval is chosen to bound how stale `/health/ready`
-/// can be, not to bound cost.
-const BUS_PROBE_INTERVAL: Duration = Duration::from_secs(5);
 
 /// Edge's contribution to its public listener.
 struct EdgeRoutes;
@@ -150,11 +121,11 @@ impl platform_http::PublicRoutes for EdgeRoutes {
         // file is there, so reaching the error path here means it went away between validation and
         // now.
         let publisher = match bus.nkey_seed_path.as_deref() {
-            Some(seed) => NatsPublisher::connect_with_nkey(bus.url.as_str(), seed).await,
-            None => NatsPublisher::connect(bus.url.as_str()).await,
+            Some(seed) => BusConnection::connect_with_nkey(bus.url.as_str(), seed).await,
+            None => BusConnection::connect(bus.url.as_str()).await,
         }
         .map_err(|error| format!("the bus could not be reached: {error}"))?;
-        ensure_fixed_bus_topology(&publisher).await?;
+        bus::ensure_topology(&publisher).await?;
         let mut state = platform_public_api::ApiState::new(
             database.clone(),
             AUDIENCE,
@@ -188,7 +159,6 @@ impl platform_http::PublicRoutes for EdgeRoutes {
         for provider in ["chatgpt", "claude"] {
             if state.gateway.has_archive_receiver(provider) {
                 health.set_archive_receipt_ready(provider, false);
-                health.set_archive_report_ready(provider, true);
             }
         }
 
@@ -196,21 +166,15 @@ impl platform_http::PublicRoutes for EdgeRoutes {
         // computed from the SAME state the route reports (ADR-0008: one source for that fact, or
         // the two disagree and one of them is wrong).
         let state = Arc::new(state);
-        let mut tasks = projections::spawn(database.pool(), &publisher, &state);
-        tasks.extend([
-            spawn_publisher(database.pool().clone(), publisher.clone()),
-            spawn_archive_projections(
-                database.pool().clone(),
-                publisher.clone(),
-                Arc::clone(health),
-            ),
-            spawn_schedule_registration(
-                database.pool().clone(),
-                publisher.clone(),
-                RegistrationHandler::new(config.scheduling.allowed_registrars.clone()),
-            ),
-            spawn_stream_erasure(database.pool().clone(), publisher.clone()),
-            spawn_bus_prober(publisher.clone(), Arc::clone(health)),
+        let (watcher, finish) = bus::spawn(
+            database.pool(),
+            &publisher,
+            &state,
+            RegistrationHandler::new(config.scheduling.allowed_registrars.clone()),
+            Duration::from_secs(config.retention.outbox_days.saturating_mul(24 * 60 * 60)),
+        );
+        let mut tasks = vec![
+            watcher,
             spawn_observer(
                 database.pool().clone(),
                 publisher.clone(),
@@ -221,7 +185,7 @@ impl platform_http::PublicRoutes for EdgeRoutes {
                 database.pool().clone(),
                 config.operations.stale_after_seconds,
             ),
-        ]);
+        ];
         // The reaper and the periodic staging readiness exist only where archives can arrive: a
         // deployment with no receiver never writes under the root, so there is nothing to reap.
         if archive_enabled {
@@ -237,6 +201,7 @@ impl platform_http::PublicRoutes for EdgeRoutes {
             routes: platform_public_api::routes(state),
             database: Some(database),
             tasks,
+            finish: Some(finish),
         })
     }
 }
@@ -296,105 +261,6 @@ fn configure_state(
     Ok(())
 }
 
-async fn ensure_fixed_bus_topology(publisher: &NatsPublisher) -> Result<(), String> {
-    // The names and limits are stated once in `platform_eventing::stream`, so this process, the
-    // NATS permission file, and the operator commands cannot disagree about them.
-    let command_stream = StreamSpec::command_stream();
-    let state = publisher
-        .ensure_stream(&command_stream)
-        .await
-        .map_err(|error| format!("the command stream could not be declared: {error}"))?;
-    // Existing streams are deliberately reported, not reconciled: changing or deleting one is an
-    // operator action because it can discard work or change retention.
-    if let platform_eventing::StreamState::Existing { mismatches } = state
-        && !mismatches.is_empty()
-    {
-        tracing::warn!(
-            stream = COMMAND_STREAM,
-            mismatches = ?mismatches,
-            "the command stream on the broker was created with different limits and was NOT \
-             reconciled; update or delete it on the broker"
-        );
-    }
-
-    let event_stream = StreamSpec::event_stream();
-    let event_state = publisher
-        .ensure_stream(&event_stream)
-        .await
-        .map_err(|error| format!("the event stream could not be declared: {error}"))?;
-    if let platform_eventing::StreamState::Existing { mismatches } = event_state
-        && !mismatches.is_empty()
-    {
-        tracing::warn!(
-            stream = platform_eventing::EVENT_STREAM,
-            mismatches = ?mismatches,
-            "the event stream on the broker was created with different limits and was NOT reconciled"
-        );
-    }
-
-    // Both streams exist, so every durable and the browser-worker completion bucket can be created
-    // in one place. A service verifies its durable at startup and never creates it (CONTRACTS.md
-    // S02 rule 6), so a durable missing here is a service that never becomes ready, and a durable
-    // that differs from its spec stops this process rather than being modified.
-    ensure_fixed_topology(publisher.context())
-        .await
-        .map_err(|error| {
-            format!("the fixed consumers and KV bucket could not be declared: {error}")
-        })
-}
-
-/// Move due outbox rows onto the bus, forever.
-fn spawn_publisher(pool: PgPool, publisher: NatsPublisher) -> tokio::task::JoinHandle<()> {
-    let name = format!("edge-{}", uuid::Uuid::now_v7());
-    tokio::spawn(async move {
-        let mut ticker = tokio::time::interval(PUMP_INTERVAL);
-        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        loop {
-            ticker.tick().await;
-            match pump::run_once(&pool, &publisher, &name, PUMP_BATCH, jiff::Timestamp::now()).await
-            {
-                Ok(report) if report.claimed > 0 => {
-                    tracing::debug!(
-                        published = report.published,
-                        failed = report.failed,
-                        dead_lettered = report.dead_lettered,
-                        "outbox pass",
-                    );
-                }
-                Ok(_) => {}
-                // Claiming failed, which means the database did. The readiness prober is what
-                // reports that; this loop simply tries again on the next tick.
-                Err(error) => tracing::warn!(%error, "an outbox pass failed"),
-            }
-        }
-    })
-}
-
-/// Copy the bus connection state into readiness, forever.
-///
-/// A separate loop from the observer because it answers a different question and at a different
-/// cadence: this one is a free read that keeps `/health/ready` honest, and the observer runs
-/// aggregates against the database.
-///
-/// Like the database check, a failing bus check is REPORTED and does not by itself make the process
-/// unready — `RuntimeState::is_ready` is startup and drain. That is the existing convention rather
-/// than a new decision: a dependency that flaps would otherwise flap the readiness of a process
-/// that is still accepting work correctly, because the outbox is the durable half and a capture is
-/// accepted with the broker down.
-fn spawn_bus_prober(
-    publisher: NatsPublisher,
-    health: Arc<RuntimeState>,
-) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(async move {
-        let mut ticker = tokio::time::interval(BUS_PROBE_INTERVAL);
-        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        loop {
-            ticker.tick().await;
-            health.set_bus_reachable(publisher.is_connected());
-        }
-    })
-}
-
 /// Sample the gauges that are properties of a set, forever.
 ///
 /// Every failure here is logged and the tick continues. A sample that could not be taken is a gap
@@ -402,7 +268,7 @@ fn spawn_bus_prober(
 /// permanent silence, which reads on a dashboard exactly like a healthy zero.
 fn spawn_observer(
     pool: PgPool,
-    bus: NatsPublisher,
+    bus: BusConnection,
     state: Arc<platform_public_api::ApiState>,
 ) -> tokio::task::JoinHandle<()> {
     let durables = platform_eventing::sampled_consumers();
@@ -422,8 +288,8 @@ fn spawn_observer(
                     );
                 }
             }
-            if let Err(error) = platform_eventing::observe::sample(&pool, now).await {
-                tracing::warn!(%error, "the outbox and inbox gauges could not be sampled");
+            if let Err(error) = platform_eventing::observe::sample(&pool).await {
+                tracing::warn!(%error, "the outbox gauges could not be sampled");
             }
             if let Err(error) = platform_operations::sample(&pool, now).await {
                 tracing::warn!(%error, "the operation gauges could not be sampled");
@@ -483,14 +349,16 @@ fn spawn_reconciler(pool: PgPool, stale_after_seconds: u64) -> tokio::task::Join
 /// each other's rows on three schedules.
 ///
 /// **`operations.operations` is deliberately untouched.** Everything this removes is a record the
-/// SYSTEM wrote for its own correctness — a deduplication marker, a delivered message, a security
-/// decision, an occurrence — and removing one changes nothing a person can see. Operation history
+/// SYSTEM wrote for its own correctness — a deduplication marker, a security decision, an
+/// occurrence — and removing one changes nothing a person can see. Operation history
 /// is the opposite: it is what a user reads at `GET /v1/operations/{id}`, so how long it is kept is
 /// a product decision with somebody on the other end of it, and no milestone owns that decision.
 /// `DEVELOPMENT.md` records it as open rather than leaving it to be discovered.
 ///
+/// The relay and the consumers delete the old rows of the outbox and of the inbox themselves.
+///
 /// A failure in one table does not stop the others. They are independent windows over independent
-/// tables, and a sweep that abandoned the rest because the audit table was locked would let four
+/// tables, and a sweep that abandoned the rest because the audit table was locked would let three
 /// tables grow to fix one.
 fn spawn_retention(pool: PgPool, windows: RetentionConfig) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
@@ -531,26 +399,6 @@ async fn sweep(pool: &PgPool, windows: &RetentionConfig) {
             0
         });
 
-    let inbox = platform_eventing::Inbox::collect_processed(
-        pool,
-        before(windows.inbox_days),
-        RETENTION_BATCH,
-    )
-    .await
-    .unwrap_or_else(|error| {
-        tracing::warn!(%error, "the inbox could not be collected");
-        0
-    });
-    let outbox = platform_eventing::Outbox::collect_published(
-        pool,
-        before(windows.outbox_days),
-        RETENTION_BATCH,
-    )
-    .await
-    .unwrap_or_else(|error| {
-        tracing::warn!(%error, "the outbox could not be collected");
-        0
-    });
     let audit =
         platform_identity::audit::collect_before(pool, before(windows.audit_days), RETENTION_BATCH)
             .await
@@ -569,113 +417,10 @@ async fn sweep(pool: &PgPool, windows: &RetentionConfig) {
         0
     });
 
-    let removed = idempotency + relays + inbox + outbox + audit + occurrences;
+    let removed = idempotency + relays + audit + occurrences;
     if removed > 0 {
-        tracing::info!(
-            idempotency,
-            relays,
-            inbox,
-            outbox,
-            audit,
-            occurrences,
-            "retention sweep",
-        );
+        tracing::info!(idempotency, relays, audit, occurrences, "retention sweep",);
     }
-}
-
-/// Apply provider-scoped archive progress reports to their operation projection.
-fn spawn_archive_projections(
-    pool: PgPool,
-    publisher: NatsPublisher,
-    health: Arc<RuntimeState>,
-) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(async move {
-        let mut tasks = tokio::task::JoinSet::new();
-        for consumer in AI_ARCHIVE_REPORT_CONSUMERS {
-            let pool = pool.clone();
-            let publisher = publisher.clone();
-            let health = Arc::clone(&health);
-            tasks.spawn(async move {
-                let provider = if consumer.filter_subject.contains(".chatgpt.") {
-                    "chatgpt"
-                } else {
-                    "claude"
-                };
-                let outcome = platform_eventing::consumer::run(
-                    publisher.context(),
-                    &StreamSpec::event_stream(),
-                    consumer.durable_name,
-                    consumer.filter_subject,
-                    &pool,
-                    &ProgressProjection,
-                    std::future::pending::<()>(),
-                )
-                .await;
-                health.set_archive_report_ready(provider, false);
-                outcome
-            });
-        }
-        while let Some(result) = tasks.join_next().await {
-            match result {
-                Ok(Ok(_)) => tracing::error!("an AI archive report consumer stopped"),
-                Ok(Err(error)) => {
-                    tracing::error!(%error, "an AI archive report consumer failed");
-                }
-                Err(error) => {
-                    health.set_archive_report_ready("chatgpt", false);
-                    health.set_archive_report_ready("claude", false);
-                    tracing::error!(%error, "an AI archive report task failed");
-                }
-            }
-        }
-    })
-}
-
-/// Receive domain schedule registrations through Edge's sole bus connection.
-fn spawn_schedule_registration(
-    pool: PgPool,
-    publisher: NatsPublisher,
-    handler: RegistrationHandler,
-) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(async move {
-        let outcome = platform_eventing::consumer::run(
-            publisher.context(),
-            &StreamSpec::command_stream(),
-            "platform_schedule_registration",
-            "cmd.platform.schedule.registration_requested.v1",
-            &pool,
-            &handler,
-            std::future::pending::<()>(),
-        )
-        .await;
-        if let Err(error) = outcome {
-            tracing::error!(%error, "the schedule-registration consumer stopped");
-        }
-    })
-}
-
-/// Erase single events-stream messages at the request of the AI archive importers (R5-12).
-///
-/// The durable is created by this consumer, like `platform_schedule_registration`, and the handler
-/// uses Edge's own connection: Edge is the only identity allowed `STREAM.MSG.GET` and
-/// `STREAM.MSG.DELETE`.
-fn spawn_stream_erasure(pool: PgPool, publisher: NatsPublisher) -> tokio::task::JoinHandle<()> {
-    let handler = StreamErasureHandler::new(publisher.context().clone());
-    tokio::spawn(async move {
-        let outcome = platform_eventing::consumer::run(
-            publisher.context(),
-            &StreamSpec::command_stream(),
-            platform_eventing::stream_erasure::DURABLE,
-            platform_eventing::stream_erasure::SUBJECT,
-            &pool,
-            &handler,
-            std::future::pending::<()>(),
-        )
-        .await;
-        if let Err(error) = outcome {
-            tracing::error!(%error, "the stream-erasure consumer stopped");
-        }
-    })
 }
 
 #[tokio::main]
