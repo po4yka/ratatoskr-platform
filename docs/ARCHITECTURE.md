@@ -231,6 +231,7 @@ sessions
 refresh_tokens
 identity_assertions
 browser_sign_in_codes
+passkeys
 revocations
 ```
 
@@ -256,6 +257,8 @@ Its rules:
   it for the session.
 - Lifetime seven days from the last refresh and 30 days from the sign-in. A refresh replaces the
   credential in place.
+- A passkey opens the same session ([specs/passkeys.md](specs/passkeys.md), ADR-0019). Only a browser
+  session that signed in at most ten minutes ago adds one, and the code stays the recovery.
 
 The site owner session is implemented. Its rules:
 
@@ -470,7 +473,7 @@ library capabilities; partial or unrelated documents fail closed. Public request
 Knowledge to decide capability availability.
 `notes.vaults` requires a reachable database and a configured notes route. The notes service serves
 no capability document, so the name follows the route. `sites.manage` follows the sites route by
-the same rule.
+the same rule, and `sessions.passkeys` follows the configured relying party id (ADR-0019).
 The corresponding routes derive tenant `user:<internal-user-uuid>` from the authenticated principal,
 delegate only to fixed loopback paths, and return bounded public projections with `Cache-Control:
 no-store`. Search ranking and read-state persistence remain owned by Knowledge. The fleet-visible

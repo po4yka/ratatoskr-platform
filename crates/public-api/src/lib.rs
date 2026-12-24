@@ -46,6 +46,8 @@ pub mod notes;
 pub mod notes_writes;
 pub mod oauth;
 pub mod operations;
+mod passkey_docs;
+pub mod passkeys;
 pub mod sessions;
 pub mod site_approvals;
 pub mod site_capabilities;
@@ -90,6 +92,11 @@ pub struct ApiState {
     /// The origin of the web client as a browser sends it, `https://app.example.org`. `None` means
     /// that this deployment has no browser sign-in and reads no session cookie (ADR-0018).
     pub web_origin: Option<String>,
+    /// The `WebAuthn` relying party and its waiting challenges. `None` means that this deployment has
+    /// no passkeys (ADR-0019).
+    pub passkeys: Option<Arc<platform_identity::passkey::RelyingParty>>,
+    /// The budget of all callers together for passkey sign-in challenges.
+    pub passkey_challenge_limit: Arc<platform_http::ActorLimiter>,
     /// The per-actor allowance `ARCHITECTURE.md` S14 requires, applied in the [`Principal`]
     /// extractor — so every authenticated route is covered by one check rather than by a line
     /// somebody has to remember to add to the next handler.
@@ -151,6 +158,8 @@ impl ApiState {
             assertion_key: None,
             oauth_completion_url: None,
             web_origin: None,
+            passkeys: None,
+            passkey_challenge_limit: Arc::new(platform_http::ActorLimiter::new(60)),
             gateway: gateway::Gateway::disabled(),
             archive_staging_root: Arc::new(PathBuf::from(
                 "/tmp/ratatoskr-platform-ai-archive-staging",
@@ -177,6 +186,7 @@ impl ApiState {
                 platform_core::DependencyAvailability::Unavailable
             },
             notes_route_configured: self.gateway.routes().contains_key("notes"),
+            passkeys_configured: self.passkeys.is_some(),
             sites_route_configured: self.gateway.routes().contains_key(sites::SERVICE),
         }
     }
@@ -339,6 +349,30 @@ fn table() -> Vec<Endpoint> {
         Endpoint {
             doc: browser_sessions::SIGN_OUT_DOC,
             handler: delete(browser_sessions::sign_out),
+        },
+        Endpoint {
+            doc: passkeys::CHALLENGE_DOC,
+            handler: post(passkeys::challenge),
+        },
+        Endpoint {
+            doc: passkeys::SIGN_IN_DOC,
+            handler: post(passkeys::sign_in),
+        },
+        Endpoint {
+            doc: passkeys::START_DOC,
+            handler: post(passkeys::start),
+        },
+        Endpoint {
+            doc: passkeys::ADD_DOC,
+            handler: post(passkeys::add),
+        },
+        Endpoint {
+            doc: passkeys::LIST_DOC,
+            handler: get(passkeys::list),
+        },
+        Endpoint {
+            doc: passkeys::REMOVE_DOC,
+            handler: delete(passkeys::remove),
         },
         Endpoint {
             doc: sessions::LIST_DOC,
@@ -553,6 +587,12 @@ fn register_schemas(generator: &mut schemars::SchemaGenerator) {
     generator.subschema_for::<browser_sessions::BrowserCodeIssued>();
     generator.subschema_for::<browser_sessions::OpenBrowserSession>();
     generator.subschema_for::<browser_sessions::BrowserSession>();
+    generator.subschema_for::<passkeys::PasskeyRegistrationStarted>();
+    generator.subschema_for::<passkeys::AddPasskey>();
+    generator.subschema_for::<passkeys::PasskeySummary>();
+    generator.subschema_for::<passkeys::PasskeyList>();
+    generator.subschema_for::<passkeys::PasskeyChallenge>();
+    generator.subschema_for::<passkeys::OpenPasskeySession>();
     generator.subschema_for::<sessions::RevokedAll>();
     generator.subschema_for::<site_sessions::RevokeSiteSessions>();
     generator.subschema_for::<site_sessions::RevokedSiteSessions>();

@@ -701,6 +701,41 @@ comment on table identity.browser_sign_in_codes is
 create unique index browser_sign_in_codes_code_hash_key
     on identity.browser_sign_in_codes (code_hash);
 
+-- ---------------------------------------------------------------------------------------------
+-- passkeys: the public keys that sign their owner in to the web client (ADR-0019)
+-- ---------------------------------------------------------------------------------------------
+
+create table identity.passkeys (
+    passkey_id     uuid        primary key,
+    user_id        uuid        not null references identity.users (user_id),
+    -- The identifier that the authenticator made. A credential belongs to one user.
+    credential_id  bytea       not null,
+    -- The public key, the counter and the flags, in the form of the crate that checks them.
+    -- No part of it is a secret.
+    credential     jsonb       not null,
+    name           text        not null,
+    created_at     timestamptz not null,
+    last_used_at   timestamptz,
+
+    constraint passkeys_credential_id_is_bounded
+        check (length(credential_id) between 1 and 1023),
+    constraint passkeys_name_is_bounded
+        check (length(name) between 1 and 120),
+    constraint passkeys_last_used_at_is_not_before_created_at
+        check (last_used_at is null or last_used_at >= created_at)
+);
+
+comment on table identity.passkeys is
+    'WebAuthn credentials of the web client, at most ten for one user. A removal deletes the row, '
+    'and identity.audit_events keeps the fact.';
+
+-- The lookup at a sign-in, and the rule that nobody adds the credential of somebody else.
+create unique index passkeys_credential_id_key
+    on identity.passkeys (credential_id);
+
+create index passkeys_user_id_idx
+    on identity.passkeys (user_id, created_at);
+
 -- =================================================================================================
 -- operations
 -- =================================================================================================

@@ -38,6 +38,16 @@ allow = [
 # One shared list covers two graphs, so a few entries are unused in either one. That is the price of
 # the lists being identical, and it is not a defect worth a warning on every run.
 unused-allowed-license = "allow"
+# MPL-2.0 is a copyleft for each file: it asks for the source of changed MPL files, and it does not
+# reach the code that uses them. The crates that check passkeys are under it (ADR-0019), and we change
+# none of them. They are named here and not in the shared list, so another MPL crate still fails.
+exceptions = [
+    { crate = "crypto-glue", allow = ["MPL-2.0"] },
+    { crate = "webauthn-attestation-ca", allow = ["MPL-2.0"] },
+    { crate = "webauthn-rs", allow = ["MPL-2.0"] },
+    { crate = "webauthn-rs-core", allow = ["MPL-2.0"] },
+    { crate = "webauthn-rs-proto", allow = ["MPL-2.0"] },
+]
 
 [bans]
 # Two versions of one crate is usually accidental rather than wrong, so this warns rather than fails.

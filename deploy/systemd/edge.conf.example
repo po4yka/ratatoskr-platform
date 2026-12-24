@@ -133,6 +133,9 @@ RATATOSKR__IDENTITY__ASSERTION_KEY=CHANGE-ME
 # no path (rule V25, ADR-0018). It turns on the browser sign-in and its cookie. Absent means that
 # /v1/sessions/browser* answers 404 and no cookie authenticates.
 #RATATOSKR__IDENTITY__WEB_ORIGIN=https://ratatoskr.example
+# The relying party id of passkeys: the host of the web origin or a parent domain of it (rule V26,
+# ADR-0019). Absent means no passkeys. A change makes every stored passkey useless.
+#RATATOSKR__IDENTITY__PASSKEY_RP_ID=ratatoskr.example
 
 # The stale-operation reaper (ADR-0014). The compiled default of one day is what this deployment
 # runs; state it only to move the window.

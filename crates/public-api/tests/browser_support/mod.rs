@@ -10,6 +10,8 @@
     reason = "assertions in a test binary; each test binary uses a part of this module"
 )]
 
+pub(crate) mod authenticator;
+
 use std::sync::Arc;
 
 use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair as _};
