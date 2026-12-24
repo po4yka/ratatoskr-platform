@@ -18,14 +18,14 @@ use std::time::Duration;
 use axum::body::Body;
 use http::{Request, StatusCode};
 use notes_support::{
-    OWNER_CREDENTIAL, app, device_credential, notes_route, now, seed_owner, seed_plugin, send,
-    stub, values,
+    OWNER_CREDENTIAL, app, device_credential, notes_route, seed_owner, seed_plugin, send, stub,
+    values,
 };
 use platform_api_doc::Method;
-use platform_eventing::Subject;
-use platform_eventing::publisher::{PublishError, Publisher};
 use platform_persistence::test_support::TestDatabase;
+use ratatoskr_service_runtime::{PublishError, Publisher, Relay, RelaySettings};
 use sha2::{Digest as _, Sha256};
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 const CONNECTION: &str = "018f0000-0000-7000-8000-0000000000c1";
@@ -91,24 +91,24 @@ async fn outbox_rows(pool: &sqlx::PgPool) -> i64 {
         .expect("count the outbox rows")
 }
 
-/// A publisher that keeps every envelope that the outbox pump hands to the broker.
+/// A publisher that keeps every envelope that the outbox relay hands to the broker.
 #[derive(Default)]
 struct Recorder {
     published: Mutex<Vec<(String, Vec<u8>)>>,
 }
 
-impl Publisher for Recorder {
+impl Publisher for &'static Recorder {
     fn publish(
         &self,
-        subject: &Subject,
-        payload: &[u8],
+        subject: &str,
         _message_id: &str,
-    ) -> impl Future<Output = Result<(), PublishError>> {
+        payload: Vec<u8>,
+    ) -> impl Future<Output = Result<u64, PublishError>> {
         self.published
             .lock()
             .expect("the recorder lock")
-            .push((subject.to_string(), payload.to_vec()));
-        std::future::ready(Ok(()))
+            .push((subject.to_owned(), payload));
+        std::future::ready(Ok(1))
     }
 }
 
@@ -275,18 +275,22 @@ async fn write_command_carries_no_file_bytes() {
             .expect("one outbox row for the write");
     assert!(!row.contains(&marker), "the outbox row holds the note");
 
-    let recorder = Recorder::default();
-    let report = platform_eventing::pump::run_once(
-        harness.pool(),
-        &recorder,
-        "notes-writes-test",
-        10,
-        now(),
+    let recorder: &'static Recorder = Box::leak(Box::default());
+    let report = Relay::new(
+        harness.pool().clone(),
+        platform_eventing::outbox(),
+        recorder,
+        RelaySettings::default(),
     )
+    .pass(&CancellationToken::new())
     .await
-    .expect("the pump runs");
+    .expect("the relay runs");
     assert_eq!(report.published, 1);
-    let published = recorder.published.into_inner().expect("the recorder lock");
+    let published = recorder
+        .published
+        .lock()
+        .expect("the recorder lock")
+        .clone();
     let (subject, envelope) = &published[0];
     assert_eq!(subject, "cmd.notes.file.write_requested.v1");
     assert!(

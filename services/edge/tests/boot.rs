@@ -19,7 +19,7 @@
 use std::sync::Mutex;
 
 use async_nats::jetstream;
-use platform_eventing::{EVENT_STREAM, NatsPublisher, StreamSpec, TELEGRAM_NOTIFICATION_CONSUMER};
+use platform_eventing::{BusConnection, EVENT_STREAM, StreamSpec, TELEGRAM_NOTIFICATION_CONSUMER};
 use platform_persistence::test_support::TestDatabase;
 use std::process::{Command, Stdio};
 use std::thread::sleep;
@@ -98,7 +98,7 @@ fn edge_preprovisions_the_telegram_notification_consumer() {
         .expect("a prepared database");
 
     runtime.block_on(async {
-        let publisher = NatsPublisher::connect(&bus_url())
+        let publisher = BusConnection::connect(&bus_url())
             .await
             .expect("a test JetStream server");
         publisher
@@ -127,7 +127,7 @@ fn edge_preprovisions_the_telegram_notification_consumer() {
     );
 
     runtime.block_on(async {
-        let publisher = NatsPublisher::connect(&bus_url())
+        let publisher = BusConnection::connect(&bus_url())
             .await
             .expect("the test JetStream server remains reachable");
         let stream = publisher
@@ -220,7 +220,7 @@ fn edge_preprovisions_every_domain_durable_and_the_completion_bucket() {
 
     // Remove whatever an earlier test left, so that what is found afterwards was created by Edge.
     runtime.block_on(async {
-        let publisher = NatsPublisher::connect(&bus_url())
+        let publisher = BusConnection::connect(&bus_url())
             .await
             .expect("a test JetStream server");
         for spec in [StreamSpec::command_stream(), StreamSpec::event_stream()] {
@@ -252,7 +252,7 @@ fn edge_preprovisions_every_domain_durable_and_the_completion_bucket() {
     );
 
     runtime.block_on(async {
-        let publisher = NatsPublisher::connect(&bus_url())
+        let publisher = BusConnection::connect(&bus_url())
             .await
             .expect("the test JetStream server remains reachable");
         for (stream_name, durable) in DOMAIN_DURABLES {
@@ -297,7 +297,7 @@ fn edge_refuses_a_mismatched_telegram_notification_consumer() {
         .expect("a prepared database");
 
     runtime.block_on(async {
-        let publisher = NatsPublisher::connect(&bus_url())
+        let publisher = BusConnection::connect(&bus_url())
             .await
             .expect("a test JetStream server");
         publisher
@@ -332,7 +332,7 @@ fn edge_refuses_a_mismatched_telegram_notification_consumer() {
     ]);
 
     runtime.block_on(async {
-        let publisher = NatsPublisher::connect(&bus_url())
+        let publisher = BusConnection::connect(&bus_url())
             .await
             .expect("the test JetStream server remains reachable");
         let stream = publisher

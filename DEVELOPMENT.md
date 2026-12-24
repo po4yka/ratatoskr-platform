@@ -25,7 +25,7 @@ Present since milestone 9: periodic command publication. `ratatoskr-scheduler` r
 `operations.schedules`, mints a deterministic occurrence identifier for each due time, and writes
 the occurrence, an operation and an outbox command in ONE transaction. It requires
 `RATATOSKR__DATABASE__URL`, applies no schema, and reads no `RATATOSKR__BUS__*` variable at
-all: it publishes into the outbox and `ratatoskr-edge` runs the only pump (ADR-0013). The
+all: it publishes into the outbox and `ratatoskr-edge` runs the only relay (ADR-0013). The
 single-host deployment profile is in `deploy/` — three systemd units, two PostgreSQL role files,
 the NATS server configuration with its least-privilege nkey identities, a logrotate file and a
 scrape fragment —
@@ -167,8 +167,8 @@ runbook. Continuous WAL shipping remains deliberately absent: it needs a separat
 continuous remote transport, retention, monitoring, and point-in-time recovery contract.
 
 Present since milestone 4: the transactional outbox and the inbox in `operations`, the NATS subject
-grammar, a `JetStream` publisher, and the pump that moves claimed rows onto the bus. Both routes that
-accept work write their command into the outbox; the pump runs in `ratatoskr-edge` only.
+grammar, and the relay of `ratatoskr-service-runtime` that moves claimed rows onto the bus. Both routes that
+accept work write their command into the outbox; the relay runs in `ratatoskr-edge` only.
 
 Absent: nothing that a milestone owns. Stale-operation reconciliation left this list at ADR-0014: it
 is the reaper pass in `ratatoskr-edge` (ADR-0014), bounded by
@@ -394,7 +394,7 @@ ADR-0004.
 docker compose up -d                 # PostgreSQL and NATS JetStream together
 # Edge declares the stream it publishes to (`cmd.>`) and the one it consumes from (`evt.>`).
 # JetStream does not acknowledge a publish to a subject no stream covers, so without those streams
-# every command would be retried, backed off and eventually dead-lettered.
+# every command would be tried again for ever.
 docker exec ratatoskr-platform-nats wget -q -O- http://127.0.0.1:8222/healthz   # {"status":"ok"}
 ```
 
@@ -403,8 +403,7 @@ unset field of that struct is its zero, and under `RetentionPolicy::Limits` thos
 limit": the stream retains everything until the store fills and then, under `DiscardPolicy::Old`,
 silently deletes the oldest messages — the ones nobody has consumed. The asymmetry between the two
 streams is the decision: a command stream **refuses** a publish when full, because the outbox is the
-durable copy and a refusal becomes a retry, a bounded backoff and a dead-lettered row an operator can
-read; an event stream drops its oldest, because an event is a fact its producer already recorded.
+durable copy and a refusal becomes a retry with a bounded backoff that an operator can see; an event stream drops its oldest, because an event is a fact its producer already recorded.
 
 `get_or_create_stream` does not reconcile. A stream created earlier with different limits keeps them,
 and the client says nothing — so a deployment carrying corrected limits reports success and changes
@@ -434,8 +433,7 @@ edge came up healthy, reported `content.submit` unavailable through `/v1/capabil
 every accepted capture into `operations.outbox` with no publisher and no alert — a service that
 passes its own readiness check while doing nothing.
 
-`platform_eventing::pump::run_once` is one pass, driven by its caller. `ratatoskr-edge` is the only
-caller, and ADR-0013 decides that it stays the only one: `ratatoskr-ingest` and `ratatoskr-scheduler`
+`ratatoskr-edge` runs the only relay, and ADR-0013 decides that it stays the only one: `ratatoskr-ingest` and `ratatoskr-scheduler`
 write commands into the outbox and publish none of them, so with edge down the other two accumulate
 work nobody sends. That is a backlog rather than a loss — the outbox is the durable half — and
 `deploy/README.md` gives the query that shows it. The consequence for the other two roles is that
@@ -514,8 +512,8 @@ before it breaks a dashboard.
 | per-actor rate-limit decisions | `platform_rate_limit_decisions_total{outcome}` | the limiter's `admit`, where each decision is made |
 | operation age and transition counts | `platform_operation_transitions_total{outcome}`, `platform_operations{status}`, `platform_operations_oldest_unterminated_age_seconds` | `record_status` for the counter, the observer for the two gauges |
 | what the reaper terminated | `platform_operations_reconciled_total` | the reaper's pass, beside `record_status`, so "what moved" and "what WE moved" stay separate series (ADR-0014) |
-| outbox and inbox lag | `platform_outbox_pending`, `platform_outbox_oldest_pending_age_seconds`, `platform_outbox_dead_lettered`, `platform_inbox_unprocessed` | the observer |
-| command publication failures | `platform_outbox_publications_total{outcome}` | `pump::run_once`, beside the place each outcome is decided |
+| outbox lag | `platform_outbox_pending`, `platform_outbox_oldest_pending_age_seconds`, `platform_outbox_dead_lettered` | the observer |
+| command publication failures | `platform_outbox_publications_total{outcome}` | the relay, once for each attempt |
 | idempotency hits and conflicts | `platform_idempotency_outcomes_total{outcome}` | `reserve`, the one statement that decides which of the three it is |
 | SSE connection count and delivery lag | `platform_sse_connections`, `platform_sse_delivery_lag_seconds` | a `Drop` guard on the stream, and the frame-building loop |
 | scheduler drift and duplicate suppression | `platform_scheduler_drift_seconds{schedule}`, `platform_scheduler_occurrences_total{schedule,outcome}` | the schedule pass |

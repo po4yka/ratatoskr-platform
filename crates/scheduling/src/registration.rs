@@ -6,7 +6,7 @@ use std::str::FromStr as _;
 use jiff::Timestamp;
 use jiff_cron::Schedule;
 use jiff02::tz::TimeZone;
-use platform_eventing::inbox::Outcome;
+use platform_eventing::Outcome;
 use platform_eventing::{Handler, Incoming};
 use platform_identity::{AuditEvent, AuditOutcome};
 use platform_persistence::PersistenceError;

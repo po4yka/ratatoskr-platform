@@ -7,8 +7,12 @@
     reason = "assertions in a test binary"
 )]
 
-use platform_eventing::inbox::Outcome;
-use platform_eventing::{Incoming, MessageClass, StreamSpec, Subject, deliver};
+use platform_eventing::Outcome;
+use platform_eventing::consumer::test_support::deliver;
+use platform_eventing::{
+    FixedConsumerSpec, Incoming, MessageClass, StreamSpec, Subject, ensure_fixed_consumers,
+    spawn_consumer,
+};
 use platform_operations::ProgressProjection;
 use platform_persistence::test_support::TestDatabase;
 use ratatoskr_error_contracts::{
@@ -22,6 +26,8 @@ use ratatoskr_operation_contracts::{
     OperationReported, OperationResultKind, OperationResultRef, OperationStage, OperationStatus,
     ProgressPercent,
 };
+use ratatoskr_service_runtime::{Readiness, Supervisor};
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 const CORRELATION: &str = "correlation:01a0153f-63e5-7010-a4c9-1fe6c43bcc39";
@@ -502,7 +508,7 @@ async fn the_projection_applies_advances_and_absorbs_redelivery() {
         deliver(pool, &ProgressProjection, &stale, now())
             .await
             .expect("delivering"),
-        Some(Outcome::Stale)
+        Some(Outcome::Skipped)
     );
     assert_eq!(
         platform_operations::find(pool, operation.operation_id)
@@ -565,7 +571,7 @@ async fn an_event_published_to_jetstream_reaches_the_projection() {
     .expect("accepting");
 
     let url = nats_url();
-    let publisher = platform_eventing::NatsPublisher::connect(&url)
+    let publisher = platform_eventing::BusConnection::connect(&url)
         .await
         .expect("a NATS server; start it with `docker compose up -d`");
 
@@ -573,9 +579,11 @@ async fn an_event_published_to_jetstream_reaches_the_projection() {
     // JetStream refuses a second stream whose subjects overlap. The DURABLE CONSUMER is per-test,
     // which is what actually isolates one test's deliveries from another's.
     let stream_name = "ratatoskr_events";
-    let consumer_name = format!("c_{}", Uuid::now_v7().simple());
-    let subject =
-        Subject::new(MessageClass::Event, "platform.operation.reported.v1").expect("a subject");
+    // Leaked, because the name of a durable is static everywhere but here.
+    let consumer_name: &'static str =
+        Box::leak(format!("c_{}", Uuid::now_v7().simple()).into_boxed_str());
+    let subject = "evt.platform.operation.reported.v1";
+    let durable = FixedConsumerSpec::standard("ratatoskr_events", consumer_name, subject);
     // The same spec the service declares. Both declaration sites take one so that a stream cannot
     // be created with one policy by whichever process reached the broker first.
     let spec = StreamSpec::events(stream_name, vec!["evt.>".to_owned()]);
@@ -597,38 +605,25 @@ async fn an_event_published_to_jetstream_reaches_the_projection() {
         .expect("purging");
 
     let message = event(operation.operation_id, OperationStatus::Succeeded);
-    let body = serde_json::to_vec(&message.payload).expect("a body");
-    platform_eventing::Publisher::publish(
-        &publisher,
-        &subject,
-        &body,
-        &message.message_id.to_string(),
-    )
-    .await
-    .expect("publishing");
+    publisher
+        .context()
+        .publish(subject, message.payload.to_string().into())
+        .await
+        .expect("publishing")
+        .await
+        .expect("the acknowledgement");
 
-    // Run the consumer until it has applied one message, then stop it.
-    let (stop_tx, stop_rx) = tokio::sync::oneshot::channel::<()>();
-    let handle = {
-        let pool = pool.clone();
-        let context = publisher.context().clone();
-        let spec = spec.clone();
-        let consumer_name = consumer_name.clone();
-        tokio::spawn(async move {
-            platform_eventing::consumer::run(
-                &context,
-                &spec,
-                &consumer_name,
-                "evt.platform.operation.reported.v1",
-                &pool,
-                &ProgressProjection,
-                async move {
-                    let _ = stop_rx.await;
-                },
-            )
-            .await
-        })
-    };
+    ensure_fixed_consumers(publisher.context(), &[durable])
+        .await
+        .expect("declaring the durable");
+    let mut tasks = Supervisor::new(Readiness::new(), CancellationToken::new());
+    spawn_consumer(
+        &mut tasks,
+        pool.clone(),
+        &publisher,
+        &durable,
+        ProgressProjection,
+    );
 
     // Wait for the projection to move, then stop the consumer.
     let mut moved = false;
@@ -643,15 +638,12 @@ async fn an_event_published_to_jetstream_reaches_the_projection() {
         }
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
-    let _ = stop_tx.send(());
-    let report = handle
+    tasks
+        .drain(std::time::Duration::from_secs(5))
         .await
-        .expect("the consumer task")
-        .expect("the consumer");
+        .expect("the consumer stops");
 
     assert!(moved, "the published event must reach the projection");
-    assert_eq!(report.applied, 1);
-    assert_eq!(report.failed, 0);
 
     // The stream is shared and declared by the service; the per-test durable consumer is what this
     // test owns, so that is what it removes.
@@ -660,7 +652,7 @@ async fn an_event_published_to_jetstream_reaches_the_projection() {
         .get_stream(stream_name)
         .await
         .expect("the event stream")
-        .delete_consumer(&consumer_name)
+        .delete_consumer(consumer_name)
         .await;
     harness.cleanup().await.expect("cleanup");
 }

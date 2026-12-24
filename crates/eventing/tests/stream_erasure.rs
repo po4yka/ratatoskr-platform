@@ -19,10 +19,14 @@ use std::time::Duration;
 
 use async_nats::jetstream::{self, stream::RawMessageErrorKind};
 use platform_eventing::stream_erasure::{DURABLE, SUBJECT, StreamErasureHandler};
-use platform_eventing::{StreamSpec, consumer};
+use platform_eventing::{
+    BusConnection, EDGE_INTERNAL_CONSUMERS, StreamSpec, ensure_fixed_topology, spawn_consumer,
+};
 use platform_persistence::test_support::TestDatabase;
 use ratatoskr_event_envelope::EnvelopeSchemaVersion;
+use ratatoskr_service_runtime::{Readiness, Supervisor};
 use sqlx::Row as _;
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 #[allow(
@@ -61,7 +65,7 @@ struct Harness {
     url: String,
     database: TestDatabase,
     context: jetstream::Context,
-    consumer_task: tokio::task::JoinHandle<()>,
+    tasks: Supervisor,
 }
 
 impl Harness {
@@ -77,7 +81,8 @@ impl Harness {
         let edge = connect(&url, seeds.get("EDGE").expect("EDGE seed"), None)
             .await
             .0;
-        let context = jetstream::new(edge);
+        let bus = BusConnection::new(edge);
+        let context = bus.context().clone();
         for spec in [StreamSpec::command_stream(), StreamSpec::event_stream()] {
             context
                 .get_or_create_stream(spec.config())
@@ -85,29 +90,28 @@ impl Harness {
                 .expect("EDGE declares the streams");
         }
         let database = TestDatabase::create().await.expect("a test database");
-        let pool = database.pool().clone();
-        let handler = StreamErasureHandler::new(context.clone());
-        let consumer_context = context.clone();
-        let consumer_task = tokio::spawn(async move {
-            let outcome = consumer::run(
-                &consumer_context,
-                &StreamSpec::command_stream(),
-                DURABLE,
-                SUBJECT,
-                &pool,
-                &handler,
-                std::future::pending::<()>(),
-            )
-            .await;
-            panic!("the erasure consumer stopped: {outcome:?}");
-        });
+        ensure_fixed_topology(&context)
+            .await
+            .expect("EDGE declares the durables");
+        let spec = EDGE_INTERNAL_CONSUMERS
+            .iter()
+            .find(|spec| spec.durable_name == DURABLE)
+            .expect("the erasure durable is one of Edge's own");
+        let mut tasks = Supervisor::new(Readiness::new(), CancellationToken::new());
+        spawn_consumer(
+            &mut tasks,
+            database.pool().clone(),
+            &bus,
+            spec,
+            StreamErasureHandler::new(context.clone()),
+        );
         Self {
             _container: container,
             seeds,
             url,
             database,
             context,
-            consumer_task,
+            tasks,
         }
     }
 
@@ -184,7 +188,7 @@ impl Harness {
         for _ in 0..100 {
             let outcome: Option<String> = sqlx::query_scalar(
                 "select outcome from operations.inbox
-                  where message_id = $1 and processed_at is not null",
+                  where message_id = $1",
             )
             .bind(command_id)
             .fetch_optional(self.database.pool())
@@ -247,7 +251,10 @@ impl Harness {
     }
 
     async fn finish(self) {
-        self.consumer_task.abort();
+        self.tasks
+            .drain(Duration::from_secs(5))
+            .await
+            .expect("the consumer stops");
         self.database.cleanup().await.expect("cleanup");
     }
 }

@@ -11,7 +11,7 @@
 
 use axum::response::Response;
 use platform_core::FailureKind;
-use platform_eventing::{Outbox, Subject};
+use platform_eventing::Subject;
 use platform_idempotency::{Digest, Outcome};
 use platform_identity::SessionKind;
 use platform_identity::audit::{self, AuditEvent, AuditOutcome};
@@ -179,13 +179,12 @@ where
     let prepared = prepare(&operation, now)?;
 
     if let Some(prepared) = prepared
-        && let Err(error) = Outbox::enqueue(
+        && let Err(error) = platform_eventing::enqueue(
             &mut *transaction,
             prepared.command_id,
             &prepared.subject,
             &prepared.payload,
             Some(operation.operation_id),
-            now,
         )
         .await
     {

@@ -1,6 +1,6 @@
 [package]
 name        = "ratatoskr-platform-eventing"
-description = "The transactional outbox, the inbox, the NATS subject grammar, and the JetStream publisher."
+description = "The outbox, the inbox, the NATS subject grammar, and the JetStream topology."
 version.workspace      = true
 edition.workspace      = true
 rust-version.workspace = true
@@ -19,6 +19,7 @@ ratatoskr-platform-telemetry.workspace  = true
 metrics.workspace    = true
 ratatoskr-identifiers.workspace          = true
 ratatoskr-event-envelope.workspace       = true
+ratatoskr-service-runtime.workspace      = true
 ratatoskr-operation-contracts.workspace  = true
 ratatoskr-document-contracts.workspace   = true
 sha2.workspace       = true
@@ -35,7 +36,12 @@ serde_json.workspace = true
 thiserror.workspace  = true
 tracing.workspace    = true
 
+[features]
+# `consumer::test_support`. Never enabled by a service binary.
+test-support = []
+
 [dev-dependencies]
+tokio-util.workspace = true
 nkeys = "0.6.0"
 serde_norway = "0.9"
 platform-nats-profile.workspace = true

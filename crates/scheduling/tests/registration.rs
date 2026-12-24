@@ -8,7 +8,9 @@
 )]
 
 use jiff::Timestamp;
-use platform_eventing::{Incoming, MessageClass, Subject, consumer::deliver, inbox::Outcome};
+use platform_eventing::{
+    Incoming, MessageClass, Outcome, Subject, consumer::test_support::deliver,
+};
 use platform_identity::user::create_user;
 use platform_persistence::test_support::TestDatabase;
 use platform_scheduling::{RegistrationHandler, ScheduleRegistration, occurrence_id, run_once};

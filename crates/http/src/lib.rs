@@ -29,6 +29,7 @@ pub mod limit;
 pub mod observe;
 mod shutdown;
 
+use std::pin::Pin;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -44,7 +45,7 @@ use tracing::field::Empty;
 pub use crate::admin::admin_router;
 pub use crate::fault::{AuthoredFailure, preserve_contract_error, reject, reject_rate};
 pub use crate::lifecycle::{
-    Check, CheckName, CheckReason, CheckState, HttpState, Projection, RuntimeState,
+    CONSUMER_CHECKS, Check, CheckName, CheckReason, CheckState, HttpState, RuntimeState,
 };
 pub use crate::limit::{ActorLimiter, Concurrency};
 pub use crate::observe::{RequestContext, public_router};
@@ -83,10 +84,28 @@ pub struct Serving {
     /// The pool, when this role has one. `run` probes it for readiness and closes it after the
     /// grace window, so a binary does not have to remember to.
     pub database: Option<Database>,
-    /// Background work that must stop when the process does — the outbox publisher, the event
-    /// consumer. Aborted after the listeners close, never before: a task that is still publishing
-    /// when the listener stops is finishing work a request already committed to.
+    /// Background work that may stop at any point. Aborted after the listeners close.
     pub tasks: Vec<tokio::task::JoinHandle<()>>,
+    /// Background work that finishes what it started: the outbox relay and the consumers of Edge.
+    /// Awaited after the listeners close and before the database does.
+    pub finish: Option<Finish>,
+}
+
+/// Stops the background work of a role in order. It runs when it is awaited, and it must end by
+/// itself: the unit of the process allows 130 seconds for the whole shutdown.
+pub struct Finish(Pin<Box<dyn Future<Output = ()> + Send>>);
+
+impl Finish {
+    /// `work` stops the tasks and ends when they have.
+    pub fn new(work: impl Future<Output = ()> + Send + 'static) -> Self {
+        Self(Box::pin(work))
+    }
+}
+
+impl core::fmt::Debug for Finish {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("Finish")
+    }
 }
 
 /// The contribution of a role that serves no public API.
@@ -165,6 +184,7 @@ pub async fn run<R: PublicRoutes>(role: RuntimeRole, routes: R) -> ExitCode {
         routes: public_routes,
         database,
         tasks,
+        finish,
     } = match routes.build(&config, &runtime).await {
         Ok(built) => built,
         Err(reason) => {
@@ -205,6 +225,9 @@ pub async fn run<R: PublicRoutes>(role: RuntimeRole, routes: R) -> ExitCode {
     )
     .await;
 
+    if let Some(Finish(work)) = finish {
+        work.await;
+    }
     if let Some(prober) = prober {
         prober.abort();
     }

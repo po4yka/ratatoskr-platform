@@ -609,7 +609,8 @@ fn social_report(operation_id: Uuid, name: &str) -> serde_json::Value {
 }
 
 async fn deliver_social_report(pool: &sqlx::PgPool, owner: Uuid, operation_id: Uuid, name: &str) {
-    use platform_eventing::{Incoming, MessageClass, Subject, deliver};
+    use platform_eventing::consumer::test_support::deliver;
+    use platform_eventing::{Incoming, MessageClass, Subject};
     let message = Incoming {
         message_id: Uuid::now_v7(),
         subject: Subject::new(MessageClass::Event, "platform.operation.reported.v1")

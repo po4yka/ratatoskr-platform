@@ -122,7 +122,7 @@ pub const PLATFORM_OUTBOX_PENDING: &str = "platform_outbox_pending";
 
 /// `platform_outbox_dead_lettered` — gauge.
 ///
-/// Rows that exhausted their attempts. Any value above zero is work a client was told had been
+/// Messages that the relay gave up, because they are larger than the bus accepts. Any value above zero is work a client was told had been
 /// accepted and that nobody will retry, so this is an alert rather than a dashboard number.
 pub const PLATFORM_OUTBOX_DEAD_LETTERED: &str = "platform_outbox_dead_lettered";
 
@@ -131,17 +131,10 @@ pub const PLATFORM_OUTBOX_DEAD_LETTERED: &str = "platform_outbox_dead_lettered";
 pub const PLATFORM_OUTBOX_OLDEST_PENDING_AGE_SECONDS: &str =
     "platform_outbox_oldest_pending_age_seconds";
 
-/// `platform_inbox_unprocessed` — gauge. `ARCHITECTURE.md` S16 item 4, the inbox half.
-///
-/// Messages claimed by the consumer and not finished. A non-zero value that does not fall is a
-/// handler that is failing after the inbox row was written, which the consumer's own error log
-/// shows once and this shows continuously.
-pub const PLATFORM_INBOX_UNPROCESSED: &str = "platform_inbox_unprocessed";
-
 /// `platform_outbox_publications_total{outcome}` — counter. `ARCHITECTURE.md` S16 item 5.
 ///
-/// `outcome` is `published`, `failed` or `dead_lettered`. Emitted from `pump::run_once`, beside the
-/// place each number is decided, so a pass cannot report one thing and count another.
+/// `outcome` is `published`, `failed` or `dead_lettered`. Emitted where the relay
+/// publishes, once for each attempt.
 ///
 /// `failed` rising while `published` also rises is a flapping broker; `failed` rising alone is a
 /// broker that is gone — or a NATS publish permission that denies the subject, which arrives at the
@@ -259,7 +252,7 @@ pub const DURATION_BUCKETS: [f64; 11] = [
 
 /// Every metric name this workspace emits. A rename silently breaks every dashboard and every
 /// alert, so it must break test T-4 first.
-pub const ALL: [&str; 32] = [
+pub const ALL: [&str; 31] = [
     HTTP_SERVER_REQUEST_DURATION_SECONDS,
     PLATFORM_READINESS,
     PLATFORM_BUILD_INFO,
@@ -275,7 +268,6 @@ pub const ALL: [&str; 32] = [
     PLATFORM_OUTBOX_PENDING,
     PLATFORM_OUTBOX_DEAD_LETTERED,
     PLATFORM_OUTBOX_OLDEST_PENDING_AGE_SECONDS,
-    PLATFORM_INBOX_UNPROCESSED,
     PLATFORM_OUTBOX_PUBLICATIONS_TOTAL,
     PLATFORM_IDEMPOTENCY_OUTCOMES_TOTAL,
     PLATFORM_SSE_CONNECTIONS,

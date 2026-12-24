@@ -591,7 +591,7 @@ The two roles that publish no NATS message hold no NATS credential, and this dif
 section said before milestone 9. It promised "limited" and "allowlisted" command publish permissions
 for them, which could not have been built: both write into the SHARED `operations.outbox`, and the
 pump that drains it cannot be told which role wrote a row, so a per-role subject allowlist on the
-broker would have constrained the pump rather than the writer. What constrains them instead is the
+broker would have constrained the relay rather than the writer. What constrains them instead is the
 per-role PostgreSQL grants of `deploy/postgres/02-grants.sql` and the subject CHECK on the outbox
 itself. [ADR-0013](adr/0013-single-host-deployment-profile.md) records the trade.
 

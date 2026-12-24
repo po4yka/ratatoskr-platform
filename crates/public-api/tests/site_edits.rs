@@ -292,7 +292,7 @@ async fn report_success(pool: &sqlx::PgPool, edge: &Edge, operation: &str) {
             &json!({"operation_id": operation, "status": status, "results": [], "warnings": []}),
         );
         let now = jiff::Timestamp::now(); // wall-clock: Edge accepted the operation at real time
-        platform_eventing::consumer::deliver(pool, &handler, &report, now)
+        platform_eventing::consumer::test_support::deliver(pool, &handler, &report, now)
             .await
             .expect("the report is applied");
     }
@@ -319,7 +319,7 @@ async fn raise_conflict(pool: &sqlx::PgPool, edge: &Edge, operation: &str) {
         }),
     );
     let now = jiff::Timestamp::now(); // wall-clock: Edge accepted the operation at real time
-    platform_eventing::consumer::deliver(pool, &handler, &raised, now)
+    platform_eventing::consumer::test_support::deliver(pool, &handler, &raised, now)
         .await
         .expect("the conflict is applied");
 }
@@ -621,6 +621,7 @@ async fn automatic_edit_publishes_no_build_command() {
 
     let (status, answer) = post_edit(&edge, &edit_body(SOURCE, 'a', "edit-8")).await;
     assert_eq!(status, 202, "{answer}");
+    assert_eq!(outbox(harness.pool(), WRITE).await.len(), 1);
     report_success(
         harness.pool(),
         &edge,
@@ -631,7 +632,6 @@ async fn automatic_edit_publishes_no_build_command() {
         outbox(harness.pool(), BUILD).await.is_empty(),
         "an edit published a build command"
     );
-    assert_eq!(outbox(harness.pool(), WRITE).await.len(), 1);
 
     harness.cleanup().await.expect("cleanup");
 }

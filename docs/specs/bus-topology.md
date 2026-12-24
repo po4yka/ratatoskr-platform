@@ -89,22 +89,58 @@ A producer can ask Edge to erase its own facts from `ratatoskr_events`, because 
   content. The inbox absorbs a repeat of the same command id, so it writes no second row.
 - `platform_stream_erasure_total{outcome}` counts the results.
 
-## Projection consumers
+## The relay and the consumers of Edge
 
-Edge turns bus events into what it serves with three consumers: `operation_reports`
-(`EDGE_PROJECTION_CONSUMER`), `notes_conflicts` and `site_events`. Each one runs on its own, so a stop of one
-does not touch the other two.
+Edge runs one relay, which publishes the outbox, and seven consumers. `ratatoskr-service-runtime` of
+`ratatoskr-contracts` has the rules that all services share: the lease, the waits between attempts, the deletion of old
+rows, the inbox and the restart of a task. This section says what Platform adds.
 
-- A consumer stops when the broker ends its subscription, when it cannot declare its durable, or when it panics.
-  Edge logs `a projection consumer stopped` at once, with `projection`, `error` and `restart_in_seconds`.
-- While a consumer has no open subscription, the check `projections` of `/health/ready` fails with
-  `dependency_unavailable` and the answer is `503`. This is also the state before the first subscription opens.
-- Edge starts the consumer again in the same process after 1 second. Each failure in a row doubles the wait, up to
-  60 seconds. A consumer that ran for 60 seconds or longer starts again at 1 second.
-- A restart creates a durable that is gone. The new durable reads the stream from its start, and the inbox drops
-  what was already applied.
+| Durable | Check in `/health/ready` | Decides readiness |
+|---|---|---|
+| `platform_edge_projection` | `consumer_operation_reports` | yes |
+| `platform_notes_conflict_projection` | `consumer_note_conflicts` | yes |
+| `platform_schedule_registration` | `consumer_schedule_registrations` | yes |
+| `platform_site_events` | `consumer_site_events` | yes |
+| `platform_stream_erasure` | `consumer_stream_erasures` | yes |
+| `platform_ai_archive_chatgpt_projection` | `archive_chatgpt_report` | no |
+| `platform_ai_archive_claude_projection` | `archive_claude_report` | no |
+| none: the relay | `outbox` | yes |
 
-Tests: `services/edge/tests/projection_supervision.rs`, `services/edge/src/projections.rs`.
+- Each task runs on its own, so a stop of one does not touch the others. Edge logs `a supervised task stopped` at once, with
+  the name and the error, and starts the task again in the same process after 1 second, then after twice as long each
+  time, up to 30 seconds.
+- A check fails with `dependency_unavailable` while its task does not run, also before the first start. The two archive checks
+  exist only when Edge has a receiver for the provider.
+- When a consumer whose check decides readiness is down for 5 seconds while the bus answers, Edge creates the streams, durables and
+  the bucket that are missing, and tries again every 5 seconds. A new durable reads the stream from its start, and the
+  inbox drops what was already applied. A durable that differs from the table is never changed: the check stays failed.
+- The check `outbox` fails while the oldest message that waits has 3 failed attempts, or has failed and is older than 300 seconds.
+- A message is never given up because the bus does not take it. Only a message larger than the bus accepts is
+  undeliverable, at once.
+- The end of an operation, by a report or by the reaper, deletes its commands that did not go out, in the same transaction.
+  Without this rule a command would go out after a long outage, although the operation has ended and the owner may have
+  started the same work again. The request to cancel stays, and so does every event. A command that the relay publishes
+  at that moment still goes out.
+- When the process stops, the relay and the consumers have 8 seconds to finish the message in hand.
+
+Tests: `services/edge/tests/consumer_supervision.rs`, `crates/eventing/tests/outbox.rs`,
+`crates/operations/tests/reconciliation.rs`.
+
+## When the bus does not answer
+
+- `/health/ready` is `503`: the check `bus` fails at once, the consumers fail when they notice the lost connection, and
+  `outbox` fails when a message waits.
+- `/health/live` stays `200`. It does not depend on the bus, so nothing may restart Edge because of NATS. Edge connects
+  again by itself.
+- Edge still answers every request that needs only the database or a service on the same host: sign-in, sessions,
+  capabilities, the library, the lists and states of operations, and the reads of the gateway.
+- Edge still accepts work. The command waits in the outbox and goes out when the bus is back, unless the operation
+  has ended before.
+- Nothing from the bus arrives: the state of an operation, the events of a site and the schedules that a service registers stay
+  as they were. The streams keep a message for 7 days.
+- Edge does not start without the bus, because it creates the streams and durables first.
+
+Test: `services/edge/tests/consumer_supervision.rs`.
 
 ## Lag, stream state and alerts
 
