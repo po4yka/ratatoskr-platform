@@ -47,6 +47,32 @@ pub struct RuntimeState {
     archive_chatgpt_report: AtomicU8,
     archive_claude_receipt: AtomicU8,
     archive_claude_report: AtomicU8,
+    /// One state for each [`Projection`], in declaration order.
+    projections: [AtomicU8; 3],
+}
+
+/// A consumer that turns bus events into something Edge serves. Edge is stale without it, so each one
+/// counts for the `projections` readiness check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Projection {
+    /// Operation reports, applied to `operations.operations`.
+    OperationReports,
+    /// Conflict events of notes.
+    NotesConflicts,
+    /// Site events, for the live event stream of a site.
+    SiteEvents,
+}
+
+impl Projection {
+    /// The name in the log.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::OperationReports => "operation_reports",
+            Self::NotesConflicts => "notes_conflicts",
+            Self::SiteEvents => "site_events",
+        }
+    }
 }
 
 impl RuntimeState {
@@ -66,6 +92,7 @@ impl RuntimeState {
             archive_chatgpt_report: AtomicU8::new(BUS_ABSENT),
             archive_claude_receipt: AtomicU8::new(BUS_ABSENT),
             archive_claude_report: AtomicU8::new(BUS_ABSENT),
+            projections: [const { AtomicU8::new(BUS_ABSENT) }; 3],
         };
         state.publish_readiness();
         state
@@ -154,6 +181,30 @@ impl RuntimeState {
             set_dependency(state, ready);
             self.publish_readiness();
         }
+    }
+
+    /// Record whether one projection consumer holds its subscription.
+    pub fn set_projection_running(&self, projection: Projection, running: bool) {
+        let [reports, conflicts, sites] = &self.projections;
+        let state = match projection {
+            Projection::OperationReports => reports,
+            Projection::NotesConflicts => conflicts,
+            Projection::SiteEvents => sites,
+        };
+        set_dependency(state, running);
+        self.publish_readiness();
+    }
+
+    /// Whether every projection consumer runs, or `None` for a role that has none.
+    fn projections_running(&self) -> Option<bool> {
+        let states = self
+            .projections
+            .each_ref()
+            .map(|state| state.load(Ordering::Acquire));
+        states
+            .iter()
+            .any(|state| *state != BUS_ABSENT)
+            .then(|| !states.contains(&BUS_DOWN))
     }
 
     /// Whether staging, receipt and report paths are all live for one provider.
@@ -287,6 +338,14 @@ impl RuntimeState {
             }
         }
 
+        if let Some(running) = self.projections_running() {
+            checks.push(Check {
+                name: CheckName::Projections,
+                state: CheckState::from_pass(running),
+                reason: (!running).then_some(CheckReason::DependencyUnavailable),
+            });
+        }
+
         checks.sort_unstable_by_key(|check| check.name);
         checks
     }
@@ -297,7 +356,8 @@ impl RuntimeState {
     /// (XR-021 R3-13): Edge serves the public API, captures, sessions and operations without either
     /// importer, and preparation already refuses only the provider whose path is unavailable, so a
     /// receiver that is down, or not started yet, must not take Edge out of rotation. Everything
-    /// else does: startup, drain, the database, the bus and the staging root Edge writes to.
+    /// else does: startup, drain, the database, the bus, the
+    /// projection consumers and the staging root Edge writes to.
     #[must_use]
     pub fn is_ready(&self) -> bool {
         self.startup_complete.load(Ordering::Acquire)
@@ -359,6 +419,8 @@ pub enum CheckName {
     Database,
     /// No shutdown signal has arrived.
     Drain,
+    /// Every projection consumer holds its subscription. Present only for `ratatoskr-edge`.
+    Projections,
     /// Configuration, telemetry and every configured listener are up.
     Startup,
 }
