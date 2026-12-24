@@ -341,3 +341,32 @@ async fn an_answer_outside_the_contract_is_a_safe_502() {
     }
     task.abort();
 }
+
+/// A client opens the address of the source, so only a web address leaves Edge.
+#[tokio::test]
+async fn the_source_address_is_passed_only_when_a_browser_may_open_it() {
+    for (stored, expected) in [
+        (
+            json!("https://example.com/a?b=1"),
+            json!("https://example.com/a?b=1"),
+        ),
+        (json!("http://example.com/"), json!("http://example.com/")),
+        (json!("javascript:alert(1)"), Value::Null),
+        (json!("file:///etc/passwd"), Value::Null),
+        (json!("not an address"), Value::Null),
+        (Value::Null, Value::Null),
+    ] {
+        let (harness, user) = harness().await;
+        let mut analysis = stored_analysis();
+        analysis["source_url"] = stored.clone();
+        let (router, _) = knowledge(user, analysis, stored_page());
+        let (address, task) = stub(router).await;
+        let app = app(&harness, &gateway(address));
+
+        let (status, _, body) = send(&app, read(&format!("/v1/library/items/{ANALYSIS}"))).await;
+        assert_eq!(status, StatusCode::OK, "{stored}: {body}");
+        assert_eq!(body["source_url"], expected, "{stored}");
+        assert_eq!(body.get("source_url").is_some(), !expected.is_null());
+        task.abort();
+    }
+}

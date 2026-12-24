@@ -49,6 +49,9 @@ pub struct LibraryAnalysis {
     pub document_id: String,
     /// The title of the document at the time of the analysis.
     pub title: Option<String>,
+    /// The `http` or `https` address of the source, absent when the source has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_url: Option<String>,
     /// When the analysis was accepted.
     pub analyzed_at: ratatoskr_identifiers::WireTimestamp,
     /// The result, in the shape of `contract_version`.
@@ -92,12 +95,13 @@ pub struct LibraryBlock {
     /// The identity that a citation names. The parts of one block share it.
     pub block_id: String,
     /// `heading` (`level`, `text`), `paragraph`, `quote`, `markdown` (`text`), `message` (`role`,
-    /// `text`), `list` (`ordered`, `items` of `depth` and `text`), `code` (optional `language`,
-    /// `text`) or `table` (`header`, `rows`). A later kind can appear.
+    /// `text`), `list` (`ordered`, `items` of `depth` and `text`), `code` (optional `language`, any
+    /// string that the page declared, `text`) or `table` (`header`, `rows`). A later kind can appear.
     pub kind: String,
     /// Whether the model received the block.
     pub in_context: bool,
-    /// Whether the next entry holds more of the same block.
+    /// Whether the next entry holds more of the same block. Join the `text`, the `items` or the
+    /// `rows` of entries with one `block_id` until this is false; the other fields repeat.
     pub continues: bool,
     /// The fields of the kind.
     #[serde(flatten)]
@@ -115,11 +119,21 @@ pub async fn analysis(
         return platform_http::reject(FailureKind::InvalidRequest);
     };
     let path = format!("/internal/analyses/{analysis_id}");
-    answer::<LibraryAnalysis>(
+    answer(
         KnowledgeClient::new(&state)
             .read(principal.user_id, &path, None)
-            .await,
+            .await
+            .map(|mut analysis: LibraryAnalysis| {
+                analysis.source_url = analysis.source_url.filter(|url| is_web_address(url));
+                analysis
+            }),
     )
+}
+
+/// Whether a client may open `address`. The source chose it, so any other scheme, such as
+/// `javascript`, is dropped.
+fn is_web_address(address: &str) -> bool {
+    url::Url::parse(address).is_ok_and(|url| matches!(url.scheme(), "http" | "https"))
 }
 
 /// `GET /v1/library/items/{analysis_id}/document`.
