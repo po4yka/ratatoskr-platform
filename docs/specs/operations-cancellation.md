@@ -21,9 +21,13 @@ the service that does the work. It never claims an outcome that the service did 
 
 - `GET /v1/operations/{operation_id}`, the list and the answer of the cancel route carry `cancellable`. It is `true`
   while the operation is not finished and a service that obeys a cancel does its work.
-- That is a `content.capture.submit` dispatched to `ratatoskr-extractor`: the extractor stops the extraction, and
-  Knowledge stops the analysis. A capture of a social provider, a write to a vault, a site build, a digest, an
-  import and a synchronization cannot be stopped.
+- A `content.capture.submit` dispatched to `ratatoskr-extractor`: the extractor stops the extraction, and
+  Knowledge stops the analysis.
+- An `ai_archive.import` of the provider `claude`: the importer stops it until the commit of the import, and the raw
+  archive stays. A cancel during the upload does not stop the upload: the importer ends the import when the archive
+  arrives. When it never arrives, the reaper ends the operation as stale.
+- A capture of a social provider, an import of a ChatGPT archive, a write to a vault, a site build, a digest and a
+  synchronization cannot be stopped.
 - `cancellable` stays `true` after a request, until the service reports the end.
 
 ## The command
@@ -35,7 +39,7 @@ the service that does the work. It never claims an outcome that the service did 
 - Edge provisions one durable for each service that reads the command: `ratatoskr_extractor_operation_cancels`,
   `ratatoskr_knowledge_operation_cancels`, `ratatoskr_chatgpt_operation_cancels` and
   `ratatoskr_claude_operation_cancels`. Each durable gets every cancellation, so a service acknowledges and
-  ignores a command for an operation that it does not run. The durables of the two archive importers do not make an
+  ignores a command for an operation that it does not run. The durable of the ChatGPT importer does not make its
   import cancellable: that is the table in `crates/operations/src/cancel.rs`.
 - The recorded request, the audit record (`platform.operation.cancel_requested`) and the outbox row commit
   together. A rollback leaves none of them. The audit record keeps the correlation id of the original acceptance.

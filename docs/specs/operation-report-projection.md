@@ -76,7 +76,7 @@ that the kind does not list, and then records no operation.
 | Notes connect, write and write-mode routes | `ratatoskr-notes` |
 | Site build | `ratatoskr-sites` |
 | Scheduled occurrence | the `service_name` of the schedule, or none when the table does not list it for the kind |
-| AI archive | none |
+| AI archive | `ratatoskr-chatgpt` or `ratatoskr-claude`, by provider |
 
 ### AI archive reports
 

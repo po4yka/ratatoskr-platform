@@ -162,18 +162,9 @@ async fn bound_to_its_operation(
     }
 
     if let Some(binding) = binding {
-        let (expected_subject, expected_producer) = match binding.provider.as_str() {
-            "chatgpt" => (
-                "evt.ai-archive.chatgpt.operation.reported.v1",
-                "ratatoskr-chatgpt",
-            ),
-            "claude" => (
-                "evt.ai-archive.claude.operation.reported.v1",
-                "ratatoskr-claude",
-            ),
-            _ => return Ok(false),
-        };
-        Ok(message.subject.as_str() == expected_subject && message.producer == expected_producer)
+        let expected_subject = format!("evt.ai-archive.{}.operation.reported.v1", binding.provider);
+        Ok(message.subject.as_str() == expected_subject
+            && crate::archive_service(&binding.provider) == Some(message.producer.as_str()))
     } else {
         Ok(!message.subject.as_str().starts_with("evt.ai-archive."))
     }

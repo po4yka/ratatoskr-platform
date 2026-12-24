@@ -14,7 +14,7 @@ use platform_persistence::PersistenceError;
 
 pub use crate::admin::{AdminListScope, AdminPage, InspectedOperation, list_admin_operations};
 pub use crate::archive::{
-    AiArchiveAcceptance, fail_ai_archive_delivery, find_ai_archive_acceptance,
+    AiArchiveAcceptance, archive_service, fail_ai_archive_delivery, find_ai_archive_acceptance,
     record_ai_archive_acceptance,
 };
 pub use crate::cancel::{Cancellation, request_cancellation};
@@ -165,9 +165,9 @@ pub(crate) fn from_offset(value: time::OffsetDateTime) -> jiff::Timestamp {
 /// `202 Accepted` response is allowed to describe, and nothing more.
 ///
 /// `reporter` is the one service the work is dispatched to, recorded as the only producer whose
-/// reports Platform will apply for a kind with a listed set of producers (XR-021 R3-02). It is
-/// `None` for a kind bound some other way, such as an AI archive import, whose acceptance record
-/// binds the provider.
+/// reports Platform will apply for a kind with a listed set of producers (XR-021 R3-02). The
+/// reports of an AI archive import are bound by its acceptance record; there the reporter says only
+/// who runs the import.
 ///
 /// # Errors
 ///
