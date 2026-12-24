@@ -105,6 +105,7 @@ pub(crate) async fn seed_session(
     user.user_id
 }
 
+#[allow(dead_code, reason = "each test binary uses a part of these helpers")]
 pub(crate) async fn send(app: &Router, request: Request<Body>) -> (StatusCode, serde_json::Value) {
     let response = app.clone().oneshot(request).await.expect("a response");
     let status = response.status();

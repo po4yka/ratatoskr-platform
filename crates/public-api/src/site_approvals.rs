@@ -200,7 +200,7 @@ async fn active_manifest(
     });
     state
         .gateway
-        .fetch_json("sites", request, true, MAX_MANIFEST_BYTES)
+        .fetch_json("sites", request, crate::gateway::SCOPED, MAX_MANIFEST_BYTES)
         .await
 }
 

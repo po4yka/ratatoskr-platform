@@ -472,6 +472,7 @@ async fn every_documented_path_is_served() {
             platform_api_doc::Method::Get => "GET",
             platform_api_doc::Method::Post => "POST",
             platform_api_doc::Method::Put => "PUT",
+            platform_api_doc::Method::Patch => "PATCH",
             platform_api_doc::Method::Delete => "DELETE",
         };
         let request = Request::builder()

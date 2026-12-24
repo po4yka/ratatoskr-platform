@@ -26,6 +26,10 @@ mod headers;
 pub(crate) mod paths;
 mod public;
 
+/// The failure of a route that is scoped to the caller: what it does not find is absent for them.
+pub(crate) const SCOPED: &[(http::StatusCode, FailureKind)] =
+    &[(http::StatusCode::NOT_FOUND, FailureKind::NotFound)];
+
 use headers::{archive_headers, forwarded_headers, insert, response_headers};
 
 pub(crate) const MAX_ERROR_ENVELOPE_BYTES: usize = 65_536;
@@ -188,8 +192,8 @@ impl Gateway {
     /// Send one typed control request and read its JSON answer, bounded in time and size.
     ///
     /// The one place a typed client (Knowledge, channel-digests) turns an HTTP answer into a value:
-    /// a `404` is the caller's `NotFound` when `scoped_not_found` says the route is scoped to the
-    /// caller, any other non-2xx answer, an answer above `max_response_bytes` and a body that is not
+    /// a status that `known` lists is the failure beside it ([`SCOPED`] for a route that is scoped to
+    /// the caller), any other non-2xx answer, an answer above `max_response_bytes` and a body that is not
     /// the expected type are all `UpstreamInvalidResponse`, a transport failure is
     /// `UpstreamUnavailable`, and the control budget's deadline is `UpstreamTimeout`. Redirects are
     /// not followed.
@@ -197,7 +201,7 @@ impl Gateway {
         &self,
         dependency: &'static str,
         request: hyper::Request<Body>,
-        scoped_not_found: bool,
+        known: &[(http::StatusCode, FailureKind)],
         max_response_bytes: usize,
     ) -> Result<T, FailureKind> {
         let budget = self.control_budget();
@@ -208,8 +212,11 @@ impl Gateway {
             Duration::from_secs(budget.response_timeout_seconds),
             async {
                 let response = self.request_control(dependency, request).await?;
-                if scoped_not_found && response.status() == http::StatusCode::NOT_FOUND {
-                    return Err(FailureKind::NotFound);
+                if let Some((_, kind)) = known
+                    .iter()
+                    .find(|(status, _)| *status == response.status())
+                {
+                    return Err(*kind);
                 }
                 if !response.status().is_success() {
                     tracing::warn!(

@@ -454,7 +454,9 @@ fn library_routes_are_session_authenticated_and_schema_complete() {
         .collect();
     assert_eq!(
         names,
-        ["limit", "offset", "q", "read_state"].into_iter().collect()
+        ["limit", "offset", "q", "read_state", "tag_id"]
+            .into_iter()
+            .collect()
     );
     assert_eq!(
         search["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],

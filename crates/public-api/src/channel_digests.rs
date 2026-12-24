@@ -319,7 +319,12 @@ impl ChannelDigestsClient {
             .map_err(|_| FailureKind::UpstreamUnavailable)?;
         state
             .gateway
-            .fetch_json("channel_digests", request, true, DIGESTS_RESPONSE_BYTES)
+            .fetch_json(
+                "channel_digests",
+                request,
+                crate::gateway::SCOPED,
+                DIGESTS_RESPONSE_BYTES,
+            )
             .await
     }
 }
