@@ -397,6 +397,21 @@ impl<'a> KnowledgeClient<'a> {
         self.get(&url).await
     }
 
+    /// Find the analysis that the library shows for a source of `user_id`.
+    pub(crate) async fn read_by_source<T: serde::de::DeserializeOwned>(
+        &self,
+        user_id: uuid::Uuid,
+        family: &str,
+        source_id: uuid::Uuid,
+    ) -> Result<T, FailureKind> {
+        let mut url = self.url("/internal/analyses/by-source")?;
+        url.query_pairs_mut()
+            .append_pair("tenant", &format!("user:{user_id}"))
+            .append_pair("family", family)
+            .append_pair("source_id", &source_id.to_string());
+        self.get(&url).await
+    }
+
     async fn get<T: serde::de::DeserializeOwned>(&self, url: &url::Url) -> Result<T, FailureKind> {
         let request = hyper::Request::builder()
             .method(Method::GET)

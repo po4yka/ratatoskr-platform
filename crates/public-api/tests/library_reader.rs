@@ -168,6 +168,31 @@ fn knowledge(owner: Uuid, analysis: Value, page: Value) -> (Router, Calls) {
     (router, calls)
 }
 
+/// A source of `owner` with an analysis.
+const SOURCE: &str = "019d3d22-7631-74b0-beb2-98bf7619e5d1";
+
+/// A Knowledge stub that knows the analysis of one post of `owner`.
+fn sources(owner: Uuid, answer: Value) -> (Router, Calls) {
+    let calls = Calls::default();
+    let seen = Arc::clone(&calls);
+    let known = format!("tenant=user%3A{owner}&family=social&source_id={SOURCE}");
+    let route = get(move |RawQuery(query): RawQuery| async move {
+        let query = query.unwrap_or_default();
+        let found = query == known;
+        seen.lock().expect("the calls").push(query);
+        if found {
+            (StatusCode::OK, Json(answer))
+        } else {
+            (
+                StatusCode::NOT_FOUND,
+                Json(json!({"error": "analysis_waits"})),
+            )
+        }
+    });
+    let router = Router::new().route("/internal/analyses/by-source", route);
+    (router, calls)
+}
+
 /// An analysis in the shape of `docs/specs/analysis-read.md` of the Knowledge service.
 fn stored_analysis() -> Value {
     json!({
@@ -392,4 +417,81 @@ async fn the_source_address_is_passed_only_when_a_browser_may_open_it() {
         assert_eq!(body.get("source_url").is_some(), !expected.is_null());
         task.abort();
     }
+}
+
+/// A client that shows a record of a provider service finds the analysis of that record.
+#[tokio::test]
+async fn the_analysis_of_a_source_is_found_for_the_session_user() {
+    let (harness, user) = harness().await;
+    let found = json!({
+        "analysis_id": ANALYSIS,
+        "title": "A post",
+        "analyzed_at": "2026-12-24T10:00:00Z",
+    });
+    let (router, calls) = sources(user, found.clone());
+    let (address, task) = stub(router).await;
+    let app = app(&harness, &gateway(address));
+    let route = |family: &str, id: &str| format!("/v1/library/sources/{family}/{id}/analysis");
+
+    let (status, headers, body) = send(&app, read(&route("social", SOURCE))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(headers["cache-control"], "no-store");
+    assert_eq!(body, found);
+
+    let families = [
+        "repository",
+        "ai_archive_conversation",
+        "ai_archive_project",
+        "note",
+    ];
+    for family in families {
+        let (status, _, body) = send(&app, read(&route(family, SOURCE))).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        assert_eq!(body["code"], "platform.resource.not_found");
+    }
+    let asked: Vec<String> = ["social"]
+        .iter()
+        .chain(&families)
+        .map(|family| format!("tenant=user%3A{user}&family={family}&source_id={SOURCE}"))
+        .collect();
+    assert_eq!(*calls.lock().expect("the calls"), asked);
+    task.abort();
+}
+
+/// An article has no one identity, so its family is refused like an unknown one.
+#[tokio::test]
+async fn a_wrong_source_never_reaches_knowledge() {
+    let (harness, user) = harness().await;
+    let (router, calls) = sources(user, json!({}));
+    let (address, task) = stub(router).await;
+    let app = app(&harness, &gateway(address));
+
+    for source in [
+        format!("article/{SOURCE}/analysis"),
+        format!("Social/{SOURCE}/analysis"),
+        "social/not-a-uuid/analysis".to_owned(),
+        format!("social/{SOURCE}/analysis?tenant=user:1"),
+    ] {
+        let uri = format!("/v1/library/sources/{source}");
+        let (status, _, body) = send(&app, read(&uri)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}: {body}");
+        assert_eq!(body["code"], "platform.request.invalid", "{uri}");
+    }
+    let anonymous = Request::builder()
+        .uri(format!("/v1/library/sources/social/{SOURCE}/analysis"))
+        .body(Body::empty())
+        .expect("a request");
+    let (status, _, _) = send(&app, anonymous).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert!(calls.lock().expect("the calls").is_empty());
+
+    // An answer without its fields is outside the contract.
+    let (status, _, body) = send(
+        &app,
+        read(&format!("/v1/library/sources/social/{SOURCE}/analysis")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
+    assert_eq!(body["code"], "edge.upstream_invalid_response");
+    task.abort();
 }
