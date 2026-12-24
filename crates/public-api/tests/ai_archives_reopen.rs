@@ -226,3 +226,57 @@ async fn an_expired_session_is_replaced() {
     assert!(edge.staging.join(new).is_dir());
     edge.finish().await;
 }
+
+/// A slow upload keeps its session while chunks arrive, and no session lives longer than a week.
+#[tokio::test]
+async fn an_accepted_chunk_extends_its_session_up_to_a_week() {
+    let edge = Edge::start().await;
+    let bytes = archive();
+    let mut left = Vec::new();
+    for (key, age) in [("slow", "23 hours 50 minutes"), ("week", "6 days 23 hours")] {
+        let (_, path, token) = prepare_and_open(
+            &edge.api,
+            &edge.credential,
+            key,
+            WRONG_DIGEST,
+            bytes.len(),
+            65_536,
+        )
+        .await;
+        sqlx::query(
+            "update operations.ai_archive_transfers
+                set opened_at = now() - $2::text::interval, expires_at = now() + interval '10 minutes'
+              where resumption_token = $1",
+        )
+        .bind(&token)
+        .bind(age)
+        .execute(edge.harness.pool())
+        .await
+        .expect("an old session");
+        // The same chunk again is no progress, so it adds nothing.
+        for _ in 0..2 {
+            let status = put_chunk(
+                &edge.api,
+                &edge.credential,
+                &path,
+                &token,
+                0,
+                bytes[..65_536].to_vec(),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK);
+        }
+        let hours: f64 = sqlx::query_scalar(
+            "select (extract(epoch from expires_at - now()) / 3600)::float8
+               from operations.ai_archive_transfers where resumption_token = $1",
+        )
+        .bind(&token)
+        .fetch_one(edge.harness.pool())
+        .await
+        .expect("the expiry");
+        left.push(hours.round());
+    }
+
+    assert_eq!(left, [24.0, 1.0], "hours that are left");
+    edge.finish().await;
+}

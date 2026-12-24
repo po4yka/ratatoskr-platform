@@ -64,7 +64,8 @@ pub(crate) async fn ensure_topology(bus: &BusConnection) -> Result<(), String> {
     })
 }
 
-/// Start the relay and the consumers. Returns the loop that watches them, and what ends them.
+/// Start the relay and the consumers. Returns the loop that watches them, and what ends them and the
+/// archive deliveries.
 pub(crate) fn spawn(
     pool: &PgPool,
     bus: &BusConnection,
@@ -127,8 +128,10 @@ pub(crate) fn spawn(
     };
     // Before the listeners open, so a process that never read its durables was never ready.
     watched.report();
+    let deliveries = Arc::clone(&state.archive_deliveries);
     let finish = Finish::new(async move {
-        if let Err(error) = tasks.drain(FINISH_LIMIT).await {
+        let ((), drained) = tokio::join!(deliveries.stop(), tasks.drain(FINISH_LIMIT));
+        if let Err(error) = drained {
             tracing::warn!(%error, "bus tasks were cut off; their messages are delivered again");
         }
     });

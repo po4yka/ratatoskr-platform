@@ -8,6 +8,7 @@ use std::time::Duration;
 use platform_http::RuntimeState;
 use sqlx::PgPool;
 
+use super::deliveries::Deliveries;
 use super::reaper::{SweepLimits, sweep_once};
 
 /// The free space that archives never use: 1 GiB. The database, the bus and the other services write
@@ -95,9 +96,10 @@ pub(super) async fn lock_room(connection: &mut sqlx::PgConnection) -> Result<(),
 
 /// Whether the staging volume holds an archive of `declared_bytes` for `operation_id`.
 ///
-/// Edge keeps the chunks and the assembled copy, so an archive needs twice its size. The live
-/// transfers of other operations keep what they still need: twice their size without the chunks that
-/// are on the volume already. A volume that cannot be measured has no room.
+/// An archive needs twice its size: the chunks, and the copy that the importer stores on the same
+/// volume while the chunks are still there. The live transfers of other operations keep what they
+/// still need: twice their size without the chunks that are on the volume already. A volume that
+/// cannot be measured has no room.
 ///
 /// # Errors
 ///
@@ -156,6 +158,7 @@ pub async fn run<F>(
     health: Arc<RuntimeState>,
     settings: StagingSettings,
     free_bytes: F,
+    deliveries: Arc<Deliveries>,
 ) where
     F: Fn(&Path) -> std::io::Result<u64> + Send + Sync + 'static,
 {
@@ -169,6 +172,7 @@ pub async fn run<F>(
             &settings.root,
             jiff::Timestamp::now(),
             &settings.limits,
+            &deliveries,
         )
         .await
         {

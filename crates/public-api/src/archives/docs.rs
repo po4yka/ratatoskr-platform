@@ -242,7 +242,8 @@ pub const FINALIZE_DOC: RouteDoc = RouteDoc {
     path: FINALIZE_ROUTE,
     operation_id: "finalizeAiArchiveTransfer",
     summary: "Finalize an AI archive transfer",
-    description: "Verifies ordered staged bytes and delivers them only to the operation-bound provider receipt.",
+    description: "Verifies ordered staged bytes and delivers them only to the operation-bound provider receipt. \
+                  The delivery does not end with the request: a repeat joins it or returns its result.",
     tag: "ai-archives",
     security: Security::Session,
     parameters: &[
@@ -297,6 +298,13 @@ pub const FINALIZE_DOC: RouteDoc = RouteDoc {
             status: 502,
             description: "The receiver answered something Edge cannot relay, including an \
                           authentication challenge. Nothing has ended: finalize may be retried.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 503,
+            description: "The delivery goes on after this request, with the code \
+                          `platform.ai_archive.finalize_running`, or the receiver is not available. \
+                          Finalize may be repeated.",
             payload: Some(Payload::Json("ErrorEnvelope")),
         },
     ],
