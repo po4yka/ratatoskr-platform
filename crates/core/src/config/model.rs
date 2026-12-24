@@ -3,7 +3,7 @@
 //! One shape for all three roles. Role-specific requirements are validation rules
 //! (`crate::config::validate`), not separate types.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
@@ -71,6 +71,10 @@ pub struct PlatformConfig {
     /// Always present; every member has a default (ADR-0014).
     #[serde(default)]
     pub operations: OperationsConfig,
+
+    /// Where captures go. Always present; every member has a default.
+    #[serde(default)]
+    pub captures: CapturesConfig,
 
     /// Domain-service identities allowed to register recurring schedules.
     #[serde(default)]
@@ -362,6 +366,33 @@ pub const DEFAULT_SITES_GATEWAY_PEER: std::net::IpAddr =
 
 pub(super) const fn default_sites_gateway_peer() -> std::net::IpAddr {
     DEFAULT_SITES_GATEWAY_PEER
+}
+
+/// A service that captures the posts of one social provider.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum SocialService {
+    /// `ratatoskr-x`.
+    X,
+    /// `ratatoskr-instagram`.
+    Instagram,
+    /// `ratatoskr-threads`.
+    Threads,
+}
+
+/// Which service captures a link that a user sent.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct CapturesConfig {
+    /// The social services that get the links to their posts.
+    /// `RATATOSKR__CAPTURES__SENT_LINK_SERVICES`. Default empty: the extractor gets every link.
+    ///
+    /// A service is named here only when it runs and accepts the acquisition `sent_link`. One that
+    /// does not would leave each such capture without an end. It needs its gateway route (rule V27).
+    #[serde(default)]
+    pub sent_link_services: BTreeSet<SocialService>,
 }
 
 /// The interim admission policy for schedule-registration commands.

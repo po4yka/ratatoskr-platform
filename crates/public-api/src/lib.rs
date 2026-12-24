@@ -51,6 +51,7 @@ pub mod oauth;
 pub mod operations;
 mod passkey_docs;
 pub mod passkeys;
+mod sent_links;
 pub mod sessions;
 pub mod site_approvals;
 pub mod site_capabilities;
@@ -123,6 +124,8 @@ pub struct ApiState {
     pub archive_max_bytes: u64,
     /// How the free space of the staging volume is measured.
     pub archive_free_bytes: Arc<archives::staging::FreeBytes>,
+    /// The social services that get the links to their posts.
+    pub sent_link_services: Arc<std::collections::BTreeSet<platform_core::config::SocialService>>,
     /// The archives that are on their way to an importer.
     pub archive_deliveries: Arc<archives::deliveries::Deliveries>,
     /// The typed client for the channel-digests read API, absent when the deployment has none.
@@ -183,6 +186,7 @@ impl ApiState {
             )),
             archive_max_bytes: platform_core::config::DEFAULT_MAX_ARCHIVE_BYTES,
             archive_free_bytes: Arc::new(archives::staging::volume_free_bytes),
+            sent_link_services: Arc::default(),
             archive_deliveries: Arc::new(archives::deliveries::Deliveries::new(
                 archives::deliveries::request_wait(std::time::Duration::from_secs(300)),
             )),

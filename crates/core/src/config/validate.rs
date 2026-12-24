@@ -18,6 +18,7 @@ use secrecy::ExposeSecret;
 
 use crate::role::RuntimeRole;
 
+mod captures;
 mod sites;
 mod web_origin;
 
@@ -154,6 +155,7 @@ pub(crate) fn validate(role: RuntimeRole, config: &PlatformConfig) -> Vec<Violat
     found.extend(staging_sweep_violations(config));
     found.extend(channel_digests_violations(role, config));
     found.extend(sites::gateway_peer_violations(config));
+    found.extend(captures::sent_link_violations(config));
 
     found
 }

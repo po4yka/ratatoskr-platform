@@ -19,7 +19,7 @@ use std::net::SocketAddr;
 
 use figment::Jail;
 use platform_core::RuntimeRole;
-use platform_core::config::{self, ConfigError, LogFormat, PlatformConfig};
+use platform_core::config::{self, ConfigError, LogFormat, PlatformConfig, SocialService};
 
 /// The variables `.env.example` documents, and the probe value each one is given by C-6.
 ///
@@ -29,7 +29,7 @@ use platform_core::config::{self, ConfigError, LogFormat, PlatformConfig};
 /// configuration variable, and milestones 5 to 8 added the database, the bus and the identity keys
 /// without touching it — so the claim had been false for four milestones, and this list is what
 /// makes it checkable again.
-const DOCUMENTED: [(&str, &str); 33] = [
+const DOCUMENTED: [(&str, &str); 34] = [
     ("RATATOSKR__ADMIN__BIND", "127.0.0.1:19464"),
     ("RATATOSKR__PUBLIC__BIND", "127.0.0.1:18080"),
     ("RATATOSKR__PUBLIC__REQUEST_TIMEOUT_SECONDS", "17"),
@@ -81,6 +81,7 @@ const DOCUMENTED: [(&str, &str); 33] = [
         "RATATOSKR__SCHEDULING__ALLOWED_REGISTRARS",
         "[\"ratatoskr-github\",\"ratatoskr-channel-digests\"]",
     ),
+    ("RATATOSKR__CAPTURES__SENT_LINK_SERVICES", "[\"x\"]"),
     ("RATATOSKR__SITES__GATEWAY_PEER", "127.0.0.84"),
     ("RATATOSKR__SHUTDOWN__DRAIN_SECONDS", "7"),
     ("RATATOSKR__SHUTDOWN__GRACE_SECONDS", "11"),
@@ -94,6 +95,17 @@ const DOCUMENTED: [(&str, &str); 33] = [
     (
         "RATATOSKR__TELEMETRY__OTLP__HEADERS__AUTHORIZATION",
         "probe-value",
+    ),
+];
+
+/// The gateway route of X, without which rule V27 refuses the documented service for sent links.
+const X_ROUTE: [(&str, &str); 4] = [
+    ("RATATOSKR__GATEWAY__ROUTES__X__PREFIX", "/v1/x"),
+    ("RATATOSKR__GATEWAY__ROUTES__X__LISTENER", "127.0.0.1:8094"),
+    ("RATATOSKR__GATEWAY__ROUTES__X__CLASS", "control"),
+    (
+        "RATATOSKR__GATEWAY__BUDGETS__CONTROL__MAX_BODY_BYTES",
+        "2048",
     ),
 ];
 
@@ -272,7 +284,7 @@ fn every_variable_in_env_example_overrides_its_field() {
         jail.create_file("edge.nkey", "SUAOCTHSSJR6T33K5ANSWQZ73VAX4LPTXSMYVOXSWEZ")?;
         let seed = jail.directory().join("edge.nkey");
 
-        for (name, value) in DOCUMENTED {
+        for (name, value) in DOCUMENTED.into_iter().chain(X_ROUTE) {
             if value == NKEY_SEED_PLACEHOLDER {
                 jail.set_env(name, seed.display());
             } else {
@@ -322,6 +334,10 @@ fn every_variable_in_env_example_overrides_its_field() {
         assert_eq!(
             config.scheduling.allowed_registrars,
             ["ratatoskr-github", "ratatoskr-channel-digests"]
+        );
+        assert_eq!(
+            config.captures.sent_link_services,
+            [SocialService::X].into()
         );
         assert_eq!(config.archive_staging.max_archive_bytes, 3_145_728);
         assert_eq!(config.archive_staging.sweep_interval_seconds, 120);

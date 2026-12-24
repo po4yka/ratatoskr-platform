@@ -13,11 +13,47 @@ How Platform accepts a request to capture content and hands it on as a typed com
 
 ## Social captures
 
-- A URL capture can name a social provider. Then the command goes to that provider's lane instead of the
-  extractor.
+A capture of a post goes to the service of its provider and not to the extractor. The command is
+`docs/specs/social-browser-capture-command.md` of `ratatoskr-contracts`.
+
+### From the browser extension
+
+- `POST /v1/captures` with a `social` member names the provider, the time of the capture and the acquisition
+  `browser_extension`. Any other acquisition is `400`, also `sent_link`, which only Platform sets.
 - The URL must be an `https` permalink on a host of that provider. For `threads` these are `threads.net`,
   `www.threads.net`, `threads.com` and `www.threads.com`. `http` and any other host, such as
   `threads.com.evil.example`, are `400`.
+
+### From a sent link
+
+- `POST /v1/captures` without a `social` member, from the bot, the web client or a phone, is a sent link. When it
+  leads to a post, the command goes to the service of that provider with the acquisition `sent_link`. `captured_at`
+  is the moment when Platform accepted it.
+- `RATATOSKR__CAPTURES__SENT_LINK_SERVICES` names the services that get such links: `x`, `instagram`, `threads`. The
+  default is none. The extractor gets the links of every service that is not named. A named service without its
+  gateway route stops the start of Edge.
+- The two choices give different results:
+  - **Named:** the post is saved in the library of its provider, with the result `social.post`. X reads the text of
+    the post. Instagram and Threads save such a link without a text, so nothing analyses it.
+  - **Not named:** the extractor saves what the public page shows as a document, and Knowledge analyses it. When the
+    page shows no text without a sign-in, the capture fails.
+- These links lead to a post. The rules are not wider than the grammar of the service that gets the link.
+
+| Service | Hosts | Path |
+|---|---|---|
+| X | `x.com`, `twitter.com`, also with `www.` or `mobile.` | `status` or `statuses`, then an id of 1 to 19 digits; anything may follow |
+| Instagram | `instagram.com`, also with `www.` or `m.`; `instagr.am`, also with `www.` | `/p/`, `/reel/`, `/reels/` or `/tv/` and a code of 1 to 64 characters, also after a user name |
+| Threads | `threads.net`, `threads.com`, also with `www.` | `/@<handle>/post/<code>` |
+
+- Every other link goes to the extractor: a profile, a search, a short link such as `t.co`, and a link with
+  credentials, a port or a character outside ASCII. Platform does not follow a link to find out where it leads.
+- The command carries the link as the user sent it. Only `http` becomes `https`, because the command takes no other
+  scheme.
+- A webhook capture always goes to the extractor. A program sent it, and the social command states an explicit act
+  of the user.
+
+Tests: `crates/public-api/src/sent_links.rs`, `crates/public-api/tests/capture.rs`,
+`crates/core/tests/config_captures.rs`.
 
 ## Blob captures
 
