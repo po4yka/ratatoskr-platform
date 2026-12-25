@@ -147,7 +147,7 @@ RATATOSKR__IDENTITY__ASSERTION_KEY=CHANGE-ME
 RATATOSKR__TELEMETRY__LOG_FORMAT=json
 
 # Envelope allowlist for domain schedule registrations. ratatoskr-channel-digests registers its daily
-# digest at worker start; ratatoskr-github stays allowlisted with no producer wired. The NATS ACL
+# digest at worker start, and ratatoskr-github may register its synchronizations. The NATS ACL
 # (deploy/nats/ratatoskr.conf) is what limits who may publish the subject at all, and the envelope
 # producer must equal the registration's service_name.
 #

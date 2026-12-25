@@ -187,6 +187,8 @@ delete a provisioned durable to roll back: its cursor is the delivery state.
 tenant's operation-report metadata through `ratatoskr_x_extractor_reports`. Per-producer report
 subjects would need a contract change.
 
+The same holds for `cmd.platform.schedule.registration_requested.v1`: `CHANNEL_DIGESTS` and `GITHUB` may both publish it, so each can register, change or stop a schedule in the name of the other.
+
 Every producer of a deletion fact (`CHATGPT`, `CLAUDE`, `X`, `INSTAGRAM` and `THREADS`) reads every tenant's deletion acknowledgement through its `*_deletion_acks` durable: event ids, tenant references and a subject reference, no content (XR-021 R5-11).
 
 A compromised `CHATGPT` or `CLAUDE` identity can still publish forged facts, and since XR-021 R5-12 it can also ask Edge to erase stream messages, but only messages that carry its own producer name and the tenant it names: Edge reads each sequence, erases it only when the stored envelope matches, and counts anything else as refused. No stanza other than `EDGE` holds a publish allow starting with `$JS.API.STREAM.` (the browser worker's read of its own bucket, `$JS.API.STREAM.INFO.KV_browser_worker_completions`, is the one read-only exception and cannot touch a message).
