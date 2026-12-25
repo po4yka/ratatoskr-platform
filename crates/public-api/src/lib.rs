@@ -79,7 +79,8 @@ pub struct ApiState {
     /// authenticate here, which is what stops a token minted for one surface being replayed at
     /// another (`SECURITY.md`: validate issuer/audience/expiry/nonce).
     pub audience: String,
-    /// How long an idempotency key is honoured.
+    /// How long an idempotency key is honoured. The key of a capture lives longer
+    /// (`captures::KEY_LIFETIME`).
     pub idempotency_ttl: jiff::SignedDuration,
     /// The readiness facts, shared with `/health/ready`. `GET /v1/capabilities` reports whether a
     /// capability's dependency is healthy, and it must be the SAME fact readiness reports or one of

@@ -8973,7 +8973,7 @@
     },
     "/v1/captures": {
       "post": {
-        "description": "Accepts the address durably and returns the operation that tracks it. It does NOT return a result: the work happens elsewhere, and `GET /v1/operations/{operation_id}` is where its outcome appears.\n\n`Idempotency-Key` is required, not optional. A capture is a replayable mutation, and a retry without a key is a second operation that looks like the first. Retrying with the same key and the same body returns the ORIGINAL operation; the same key with a different body is refused, because honouring it would silently replace the meaning of a request already sent.\n\nA link to a post of X, Instagram or Threads can go to the service of that provider. Then the operation has a result of the kind `social.post` in place of `content.document`. A client sends only the link; `social` is for the browser extension.\n\nThe address is checked only for a usable scheme and host. Fetching it, following its redirects and bounding what it returns belong to the service that opens the connection, not to this one.",
+        "description": "Accepts the address durably and returns the operation that tracks it. It does NOT return a result: the work happens elsewhere, and `GET /v1/operations/{operation_id}` is where its outcome appears.\n\n`Idempotency-Key` is required, not optional. A capture is a replayable mutation, and a retry without a key is a second operation that looks like the first. Retrying with the same key and the same body returns the ORIGINAL operation for 31 days; the same key with a different body is refused, because honouring it would silently replace the meaning of a request already sent.\n\nA link to a post of X, Instagram or Threads can go to the service of that provider. Then the operation has a result of the kind `social.post` in place of `content.document`. A client sends only the link; `social` is for the browser extension.\n\nThe address is checked only for a usable scheme and host. Fetching it, following its redirects and bounding what it returns belong to the service that opens the connection, not to this one.",
         "operationId": "submitCapture",
         "parameters": [
           {
@@ -9083,7 +9083,7 @@
     },
     "/v1/captures/blobs": {
       "post": {
-        "description": "Accepts, durably, a request to extract a document from bytes another service already stored, named by reference rather than carried. It returns the operation that tracks the work and no result: `GET /v1/operations/{operation_id}` is where the outcome appears.\n\nOnly the Telegram bot's session may call this route, and only for bytes the Telegram service owns (`owner_service` must be `ratatoskr-telegram`). The blob must declare between 1 byte and 50 MiB. Platform does not judge whether the media type can be extracted; the extractor reports that on the operation.\n\n`Idempotency-Key` is required, exactly as on `POST /v1/captures`: the same key and body return the ORIGINAL operation, and the same key with a different body is refused. Members of the body other than `blob` are ignored.",
+        "description": "Accepts, durably, a request to extract a document from bytes another service already stored, named by reference rather than carried. It returns the operation that tracks the work and no result: `GET /v1/operations/{operation_id}` is where the outcome appears.\n\nOnly the Telegram bot's session may call this route, and only for bytes the Telegram service owns (`owner_service` must be `ratatoskr-telegram`). The blob must declare between 1 byte and 50 MiB. Platform does not judge whether the media type can be extracted; the extractor reports that on the operation.\n\n`Idempotency-Key` is required, exactly as on `POST /v1/captures`: the same key and body return the ORIGINAL operation for 31 days, and the same key with a different body is refused. Members of the body other than `blob` are ignored.",
         "operationId": "submitBlobCapture",
         "parameters": [
           {
@@ -9207,7 +9207,7 @@
         "operationId": "openFileCapture",
         "parameters": [
           {
-            "description": "A client-chosen key of 1 to 255 characters. One key makes one capture.",
+            "description": "A client-chosen key of 1 to 255 characters. One key makes one capture, and is known for 31 days after it.",
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,

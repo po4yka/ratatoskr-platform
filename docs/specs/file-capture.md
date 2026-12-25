@@ -31,6 +31,8 @@ All routes are below `/v1/captures/files`. The request and answer types are thos
 - The opening needs an `Idempotency-Key`. The same key with the same declaration returns the live session. With
   another declaration it is `409`.
 - A repeated finalize returns the same operation, also when the client sent the whole file again under the same key.
+  That holds for [31 days](content-capture.md#the-key-of-a-capture). The session of a finished upload is gone after 24
+  hours, so a client that comes back later opens a new one and sends the file again.
 - No operation exists before the finalize succeeds, so nothing is there to cancel. A client that stops sends no
   finalize, and the chunks go when the session ends. After the finalize the capture can be
   [cancelled](operations-cancellation.md) like every other one.
