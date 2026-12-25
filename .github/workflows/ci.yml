@@ -117,6 +117,9 @@ jobs:
           bash deploy/backup/tests/offhost_backup_test.sh
           bash deploy/backup/tests/offhost_drill_test.sh
           python3 deploy/backup/tests/offhost_files_test.py
+          # Only root can give a restored file to the user of its service.
+          sudo python3 deploy/backup/tests/offhost_files_test.py \
+            Restore.test_the_files_of_a_lost_host_come_back_as_they_were
 
       - run: cargo fetch --locked
 

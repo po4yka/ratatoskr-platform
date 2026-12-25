@@ -443,5 +443,258 @@ class Send(Host):
         self.assertEqual(list(self.state.iterdir()), [])
 
 
+class Restore(Host):
+    """From the bucket to the folder of the owner, and from there into the stores of a new host."""
+
+    def setUp(self):
+        super().setUp()
+        self.out = self.root / "restored"
+
+    def dump(self, days=0):
+        """The bucket gets a dump, made `days` after now. Returns the day of its set."""
+        made = files.time.gmtime(self.now + days * DAY)
+        day = files.time.strftime("%Y-%m-%d", made)
+        name = files.time.strftime("ratatoskr-%Y%m%dT%H%M%SZ.dump.age", made)
+        self.server.objects[f"{BUCKET}/ratatoskr-platform/{day}/postgresql/{name}"] = b"dump"
+        return day
+
+    def fetch(self, *arguments, expected=0):
+        self.environment.pop("RATATOSKR_OFFHOST_AGE_RECIPIENT", None)
+        code = self.run_script("fetch", "--identity", str(self.identity), "--out", str(self.out), *arguments)
+        self.assertEqual(code, expected, self.output)
+
+    def restored(self):
+        return {
+            str(file.relative_to(self.out)): file.read_bytes() for file in self.out.rglob("*") if file.is_file()
+        }
+
+    def replace_host(self):
+        """New empty roots, with the modes that the playbook gives them."""
+        files.shutil.rmtree(self.blobs)
+        for service in PLACES:
+            root = self.blobs / service
+            root.mkdir(parents=True)
+            owner = 1234 if os.geteuid() == 0 else os.geteuid()
+            os.chown(root, owner, owner if os.geteuid() == 0 else -1)
+            root.chmod(0o2750 if service == "ratatoskr-notes" else 0o700)
+
+    def command(self, *arguments, **options):
+        return subprocess.run([sys.executable, SCRIPT, *arguments], env=self.environment, capture_output=True, **options)
+
+    def unpack(self, stream):
+        return self.command("unpack", input=stream)
+
+    def test_the_files_of_a_lost_host_come_back_as_they_were(self):
+        content = {self.put(service, f"private of {service}".encode()): service for service in PLACES}
+        for number, path in enumerate(content):
+            os.utime(self.blobs / path, (START - number * DAY, START - number * DAY))
+        self.send()
+        self.replace_host()
+
+        self.fetch()
+        self.assertIn(f"PASS: {len(content)} files", self.output)
+        stream = self.command("stream", self.out, check=True).stdout
+        done = self.unpack(stream)
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        for number, (path, service) in enumerate(content.items()):
+            file, root = self.blobs / path, (self.blobs / service).stat()
+            found = file.stat()
+            self.assertEqual(file.read_bytes(), f"private of {service}".encode())
+            self.assertEqual(int(found.st_mtime), START - number * DAY)
+            self.assertEqual((found.st_uid, found.st_gid), (root.st_uid, root.st_gid))
+            group = service == "ratatoskr-notes"
+            self.assertEqual(found.st_mode & 0o7777, 0o640 if group else 0o600)
+            for folder in list(file.relative_to(self.blobs / service).parents)[:-1]:
+                made = (self.blobs / service / folder).stat()
+                self.assertEqual(made.st_mode & 0o7777, 0o2750 if group else 0o700)
+                self.assertEqual((made.st_uid, made.st_gid), (root.st_uid, root.st_gid))
+        self.later(1)
+        self.environment["RATATOSKR_OFFHOST_AGE_RECIPIENT"] = self.recipient
+        self.send()
+        self.assertEqual(self.newest_list()["problems"], {}, "the next backup accepts the restored stores")
+
+    def test_a_date_takes_the_first_list_after_its_dump(self):
+        self.later(-1)
+        self.put("ratatoskr-notes", b"before the dump")
+        self.send()
+        self.later(1)
+        day = self.dump()
+        path = self.put("ratatoskr-notes", b"in the dump")
+        self.now += 7200
+        self.send()
+        self.later(1)
+        self.put("ratatoskr-notes", b"later")
+        self.send()
+        self.fetch("--date", day)
+        self.assertEqual(sorted(self.restored().values()), [b"before the dump", b"in the dump"])
+        self.assertIn(path, self.restored())
+
+    def test_a_dump_without_a_later_list_takes_the_last_one_and_says_so(self):
+        path = self.put("ratatoskr-notes", b"one")
+        self.send()
+        self.fetch("--date", self.dump(days=1))
+        self.assertEqual(self.restored(), {path: b"one"})
+        self.assertIn("older than the dump", self.output)
+
+    def test_a_pack_without_a_list_comes_back_by_hand(self):
+        """The host is lost before its first run gets to the end."""
+        path = self.put("ratatoskr-notes", b"one")
+        self.send()
+        for key in [key for key in self.server.objects if key.startswith(LISTS)]:
+            del self.server.objects[key]
+        self.fetch(expected=1)
+        self.assertIn("no list of files", self.output)
+        self.out.mkdir()
+        pack = self.decrypt(self.server.objects[self.packs()[0]])
+        subprocess.run(["tar", "-xf", "-", "-C", self.out], input=pack, check=True)
+        self.replace_host()
+        done = self.unpack(self.command("stream", self.out, check=True).stdout)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual((self.blobs / path).read_bytes(), b"one")
+
+    def test_a_date_without_a_dump_is_refused(self):
+        self.put("ratatoskr-notes", b"one")
+        self.send()
+        self.fetch("--date", "2020-01-01", expected=1)
+        self.assertFalse(self.out.exists())
+
+    def test_a_deleted_file_does_not_come_back(self):
+        gone = self.put("ratatoskr-notes", b"deleted by the user")
+        kept = self.put("ratatoskr-notes", b"kept")
+        self.send()
+        (self.blobs / gone).unlink()
+        self.later(1)
+        self.send()
+        self.fetch()
+        self.assertEqual(self.restored(), {kept: b"kept"})
+
+    def test_a_missing_pack_is_named_and_the_rest_comes_back(self):
+        lost = self.put("ratatoskr-notes", b"one")
+        self.send()
+        self.later(1)
+        kept = self.put("ratatoskr-notes", b"two")
+        self.send()
+        pack = self.packs()[0]
+        content = self.server.objects.pop(pack)
+        self.fetch(expected=1)
+        self.assertEqual(self.restored(), {kept: b"two"})
+        self.assertIn("FAIL: 1 files are missing", self.output)
+        self.assertIn(lost, self.output)
+        # What is there already is not downloaded again.
+        self.server.objects[pack] = content
+        del self.server.objects[self.packs()[1]]
+        self.fetch()
+        self.assertEqual(sorted(self.restored()), sorted([lost, kept]))
+
+    def test_a_broken_pack_restores_nothing_from_its_broken_part(self):
+        self.put("ratatoskr-notes", os.urandom(200_000))
+        self.send()
+        pack = self.packs()[0]
+        self.server.objects[pack] = self.server.objects[pack][:-1000]
+        self.fetch(expected=1)
+        self.assertEqual(self.restored(), {})
+
+    def test_a_problem_of_the_backup_is_shown(self):
+        path = self.put("ratatoskr-claude", b"right")
+        (self.blobs / path).write_bytes(b"wrong")
+        self.put("ratatoskr-claude", b"good")
+        self.send(expected=1)
+        self.fetch(expected=1)
+        self.assertIn(path, self.output)
+
+    def test_another_identity_opens_nothing(self):
+        self.put("ratatoskr-notes", b"one")
+        self.send()
+        self.identity.unlink()
+        self.new_identity(self.identity)
+        self.fetch(expected=1)
+        self.assertEqual(self.restored(), {})
+
+    def test_a_folder_with_files_of_another_list_is_refused(self):
+        """Else a file that the user deleted would come back with the next stream."""
+        gone = self.put("ratatoskr-notes", b"deleted by the user")
+        self.send()
+        self.fetch()
+        self.environment["RATATOSKR_OFFHOST_AGE_RECIPIENT"] = self.recipient
+        (self.blobs / gone).unlink()
+        self.later(1)
+        self.send()
+        self.fetch(expected=64)
+
+    def test_a_list_cannot_lead_out_of_the_folder(self):
+        pack = "ratatoskr-platform/files/packs/x.tar.age"
+        path = self.put("ratatoskr-notes", b"one")
+        for packs in ({pack: ["../escape"]}, {"another/prefix/x.tar.age": [path]}, [path]):
+            self.server.objects.clear()
+            content = gzip.compress(json.dumps({"packs": packs, "problems": {}}).encode())
+            self.server.objects[f"{LISTS}20270101T000000Z.json.gz.age"] = subprocess.run(
+                ["age", "--encrypt", "--recipient", self.recipient], input=content, check=True, capture_output=True
+            ).stdout
+            self.fetch(expected=1)
+            self.assertIn("is not a list of files", self.output)
+            self.assertFalse(self.out.exists())
+
+    def tar(self, entries):
+        """A stream like that of the script, with its end, so that only `entries` can be wrong."""
+        entries = [*entries, (tarfile.TarInfo("end"), str(len(entries)).encode())]
+        stream = io.BytesIO()
+        with tarfile.open(fileobj=stream, mode="w") as tar:
+            for entry, content in entries:
+                entry.size = len(content)
+                tar.addfile(entry, io.BytesIO(content))
+        return stream.getvalue()
+
+    def test_unpack_refuses_what_no_store_has(self):
+        path = self.put("ratatoskr-notes", b"one")
+        self.replace_host()
+        done = self.unpack(self.tar([(tarfile.TarInfo(path), b"one")]))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.replace_host()
+        link = tarfile.TarInfo(path)
+        link.type, link.linkname = tarfile.SYMTYPE, "/etc/passwd"
+        for entry, content in (
+            (tarfile.TarInfo("../escape"), b"x"),
+            (tarfile.TarInfo("/absolute"), b"x"),
+            (tarfile.TarInfo("ratatoskr-notes/notes.md"), b"x"),
+            (tarfile.TarInfo(path), b"other bytes"),
+            (link, b""),
+        ):
+            done = self.unpack(self.tar([(entry, content)]))
+            self.assertEqual(done.returncode, 1, entry.name)
+            self.assertEqual([file for file in self.root.rglob("*") if file.name == "escape"], [])
+            self.assertEqual([file for file in self.blobs.rglob("*") if not file.is_dir()], [])
+
+    def test_unpack_repairs_a_damaged_file_and_keeps_a_good_one(self):
+        good, damaged = self.put("ratatoskr-notes", b"good"), self.put("ratatoskr-notes", b"right")
+        self.send()
+        self.fetch()
+        stream = self.command("stream", self.out, check=True).stdout
+        (self.blobs / damaged).write_bytes(b"wrong")
+        before = (self.blobs / good).stat().st_ino
+        done = self.unpack(stream)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual((self.blobs / damaged).read_bytes(), b"right")
+        self.assertEqual((self.blobs / good).stat().st_ino, before)
+
+    def test_unpack_stops_without_the_roots_of_the_playbook(self):
+        path = self.put("ratatoskr-notes", b"one")
+        files.shutil.rmtree(self.blobs / "ratatoskr-notes")
+        done = self.unpack(self.tar([(tarfile.TarInfo(path), b"one")]))
+        self.assertEqual(done.returncode, 1)
+        self.assertFalse((self.blobs / "ratatoskr-notes").exists())
+
+    def test_unpack_fails_on_a_stream_that_was_cut(self):
+        self.put("ratatoskr-notes", os.urandom(50_000))
+        self.send()
+        self.fetch()
+        stream = self.command("stream", self.out, check=True).stdout
+        self.replace_host()
+        # The third cut is between the file and the end: a reader of tar takes that for a whole one.
+        for cut in (0, 30_000, 512 + 50_176):
+            self.assertEqual(self.unpack(stream[:cut]).returncode, 1, cut)
+        self.assertEqual(self.unpack(stream).returncode, 0)
+
+
 if __name__ == "__main__":
     unittest.main()
