@@ -130,6 +130,8 @@ Tests: `deploy/backup/tests/offhost_files_test.py`.
   needs nothing else.
 - The configuration snapshot comes back before any service starts, and the dump is restored before the Platform
   services are enabled. The dump comes back with its owners and grants, so the role of each service exists before it.
+  The drill restores without owners; `deploy/backup/tests/offhost_drill_test.sh` runs the command of the runbook and
+  checks them.
 - The files of the services come back after the dump and before any service starts.
 - The preparation and download commands have a dry run. It names the remote set and the planned inputs, writes no
   live database and contacts no other destination.

@@ -124,8 +124,42 @@ drill_dry_run_does_not_write_a_database() {
         fail 'drill dry-run created a scratch database'
 }
 
+# The drill restores with `--no-owner` into a scratch database, so it cannot see a lost owner or grant.
+the_runbook_restores_owners_and_grants() {
+    local platform_root="$backup_root/../.." options answer
+
+    # The options as the operator reads them.
+    options="$(sed -n 's/^ *\(--clean .*\) < \/root\/ratatoskr\.dump.*$/\1/p' "$backup_root/README.md")"
+    [[ -n "$options" ]] || fail 'the runbook has no pg_restore with --clean'
+
+    sql() { docker exec -i "$container" psql -X -q -At -v ON_ERROR_STOP=1 "$@"; }
+    sql -U postgres -d postgres < "$platform_root/deploy/postgres/01-database-and-roles.sql"
+    sql -U ratatoskr_edge -d ratatoskr < "$platform_root/schema.sql"
+    sql -U postgres -d ratatoskr < "$platform_root/deploy/postgres/02-grants.sql"
+    docker exec "$container" pg_dump -U postgres --format=custom ratatoskr > "$work/ratatoskr.dump"
+
+    # The new host: the roles and an empty database.
+    sql -U postgres -d postgres -c 'drop database ratatoskr'
+    sql -U postgres -d postgres < "$platform_root/deploy/postgres/01-database-and-roles.sql"
+    # shellcheck disable=SC2086 # the options are words of a command line.
+    docker exec -i "$container" pg_restore -U postgres --dbname=postgres $options < "$work/ratatoskr.dump" || \
+        fail 'the pg_restore of the runbook failed'
+
+    sql -U ratatoskr_edge -d ratatoskr -c \
+        "insert into identity.users values (gen_random_uuid(), 'active', now(), now())" || \
+        fail 'ratatoskr_edge cannot write to its own schema after the restore'
+    answer="$(sql -U postgres -d ratatoskr -c "select
+        has_database_privilege('ratatoskr_edge', 'ratatoskr', 'create'),
+        has_table_privilege('ratatoskr_ingest', 'identity.audit_events', 'insert'),
+        has_table_privilege('ratatoskr_scheduler', 'operations.schedules', 'update'),
+        not has_table_privilege('ratatoskr_ingest', 'identity.sessions', 'select'),
+        (select datlocprovider = 'i' from pg_database where datname = 'ratatoskr')")"
+    [[ "$answer" == 't|t|t|t|t' ]] || fail "the restore changed a grant or the locale: $answer"
+}
+
 make_fake_aws
 drill_decrypts_and_restores_a_custom_dump
 drill_dry_run_does_not_write_a_database
 drill_reports_fail_stage_for_missing_or_undecryptable_object
+the_runbook_restores_owners_and_grants
 printf 'PASS: off-host drill tests\n'
