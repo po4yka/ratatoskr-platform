@@ -59,6 +59,10 @@ All paths start with `/v1/ai-archives/{provider}`, and the provider is `chatgpt`
 - A session has at most 10000 chunks, so an archive above 10485760000 bytes needs chunks larger than 1 MiB.
 - A `failed` or expired session is replaced under the same operation: `201` with a new token, the old directory
   is removed, and the old token answers `404`. Recovery never creates a second operation.
+- An operation that has ended opens no new session. A `cancelled` one is `409` (`platform.ai_archive.cancelled`). A
+  `succeeded`, `partially_succeeded` or `failed` one is `409` (`platform.ai_archive.ended`). Both are not retryable,
+  and the dead session is removed. The archive then needs a preparation with a new key, or with the old key after
+  its 24 hours. An open that finds a live or `finalized` session still returns its token.
 - After a restart the device reads the transfer status and sends only the missing chunks.
 
 ## Chunks

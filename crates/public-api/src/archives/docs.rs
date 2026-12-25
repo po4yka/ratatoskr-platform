@@ -6,7 +6,13 @@ use super::{CHUNK_ROUTE, FINALIZE_ROUTE, OPEN_ROUTE, PREPARE_ROUTE, STATUS_ROUTE
 
 const CANCELLED: ResponseDoc = ResponseDoc {
     status: 409,
-    description: "The import was cancelled, with the code `platform.ai_archive.cancelled`. Permanent for this operation. An open or a chunk also gets `409` when it contradicts what is stored.",
+    description: "The import was cancelled, with the code `platform.ai_archive.cancelled`. Permanent for this operation. A chunk also gets `409` when it contradicts what is stored.",
+    payload: Some(Payload::Json("ErrorEnvelope")),
+};
+
+const ENDED: ResponseDoc = ResponseDoc {
+    status: 409,
+    description: "The import was cancelled, with the code `platform.ai_archive.cancelled`, or it has ended in another way and would need a new session, with the code `platform.ai_archive.ended`. Both are permanent for this operation, and the operation says how it ended. An open also gets `409` when it contradicts the session that lives.",
     payload: Some(Payload::Json("ErrorEnvelope")),
 };
 
@@ -123,7 +129,7 @@ pub const OPEN_DOC: RouteDoc = RouteDoc {
             description: "The bound operation is unavailable to this device.",
             payload: Some(Payload::Json("ErrorEnvelope")),
         },
-        CANCELLED,
+        ENDED,
         ResponseDoc {
             status: 503,
             description: "The host has no room for this archive now, with the code `platform.ai_archive.storage_full`. The operation stays, so the same request can succeed later.",

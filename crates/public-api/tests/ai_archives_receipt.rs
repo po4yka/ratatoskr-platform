@@ -349,10 +349,10 @@ async fn a_413_from_the_receiver_ends_the_operation() {
     upload.finish().await;
 }
 
-/// R5-04 rule 5. After a permanent refusal the session is dead, and opening the same operation again
-/// mints a new one instead of replaying the token that now answers 404.
+/// A permanent refusal ends the operation, and a later report could not change that. So an open of the
+/// same operation gets no session for an archive that nobody would import.
 #[tokio::test]
-async fn a_reopen_after_a_permanent_refusal_mints_a_new_session() {
+async fn an_open_after_a_permanent_refusal_mints_no_session() {
     let upload = Upload::start(403).await;
     let (status, refusal) = upload.finalize().await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{refusal}");
@@ -369,13 +369,8 @@ async fn a_reopen_after_a_permanent_refusal_mints_a_new_session() {
     )
     .await;
 
-    assert_eq!(status, StatusCode::CREATED, "{reopened}");
-    let new = reopened["resumption_token"].as_str().expect("a token");
-    assert_ne!(
-        new, upload.token,
-        "a failed session is replaced, not replayed"
-    );
-    assert!(upload.staging.join(new).is_dir());
+    assert_eq!(status, StatusCode::CONFLICT, "{reopened}");
+    assert_eq!(reopened["code"], "platform.ai_archive.ended");
     assert!(!upload.staged(), "the old directory is gone");
     upload.finish().await;
 }

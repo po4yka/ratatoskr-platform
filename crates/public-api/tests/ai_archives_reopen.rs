@@ -203,6 +203,69 @@ async fn a_finalized_session_replays_its_token_and_finalize_returns_the_stored_c
     edge.finish().await;
 }
 
+/// Whatever the importer said about an import that has ended would be lost, so its device learns at
+/// the open that this operation takes no archive any more.
+#[tokio::test]
+async fn an_ended_import_opens_no_new_session() {
+    let edge = Edge::start().await;
+    let pool = edge.harness.pool();
+    for (end, code) in [
+        ("stale", Some("platform.ai_archive.ended")),
+        ("succeeded", Some("platform.ai_archive.ended")),
+        ("partially_succeeded", Some("platform.ai_archive.ended")),
+        ("cancelled", Some("platform.ai_archive.cancelled")),
+        ("running", None),
+    ] {
+        let (uploads_path, old) = edge.upload(&format!("reopen-{end}"), WRONG_DIGEST).await;
+        sqlx::query(
+            "update operations.upload_transfers
+                set opened_at = now() - interval '25 hours', expires_at = now() - interval '1 hour'",
+        )
+        .execute(pool)
+        .await
+        .expect("an expired session");
+        if end == "stale" {
+            let day = jiff::SignedDuration::from_hours(24);
+            let later = now() + day + day;
+            let report = platform_operations::reconcile::run_once(pool, day, 100, later)
+                .await
+                .expect("a pass of the reaper");
+            assert_eq!(report.reconciled, 1);
+        } else {
+            sqlx::query(
+                "update operations.operations
+                    set status = $1, terminated_at = case when $1 = 'running' then null else now() end
+                  where status = 'accepted'",
+            )
+            .bind(end)
+            .execute(pool)
+            .await
+            .expect("the state of the operation");
+        }
+
+        let (status, body) = edge.reopen(&uploads_path, WRONG_DIGEST).await;
+
+        let sessions: i64 = sqlx::query_scalar("select count(*) from operations.upload_transfers")
+            .fetch_one(pool)
+            .await
+            .expect("a count");
+        let directories = std::fs::read_dir(&edge.staging)
+            .expect("the staging root")
+            .count();
+        assert!(!edge.staging.join(&old).exists(), "{end}");
+        if let Some(code) = code {
+            assert_eq!(status, StatusCode::CONFLICT, "{end}: {body}");
+            assert_eq!(body["code"], code, "{end}");
+            assert_eq!(body["retryable"], false, "{end}");
+            assert_eq!((sessions, directories), (0, 0), "{end}");
+        } else {
+            assert_eq!(status, StatusCode::CREATED, "{end}: {body}");
+            assert_eq!((sessions, directories), (1, 1), "{end}");
+        }
+    }
+    edge.finish().await;
+}
+
 #[tokio::test]
 async fn an_expired_session_is_replaced() {
     let edge = Edge::start().await;
