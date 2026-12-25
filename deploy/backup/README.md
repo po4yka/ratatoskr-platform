@@ -28,9 +28,9 @@ regenerated following [`deploy/nats/README.md`](../nats/README.md).
 `JetStream` is not backed up. It is a replayable delivery cache around `operations.outbox` and the
 producers' event records; restoring it could replay work the database says is complete.
 
-The files that the services keep are not in the set. Only `ratatoskr-vault` copies its snapshots to
-S3 itself. After the loss of the disk the restored database names files that no longer exist, for
-example the texts of the Claude messages.
+The files that the services keep are not in the dated set. At 04:30,
+`ratatoskr-offhost-files.timer` copies them in [packs of their own](#the-files-of-the-services).
+`ratatoskr-vault` copies its snapshots to S3 itself.
 
 ## Install the Pi replication job
 
@@ -43,13 +43,17 @@ sudo apt-get install age awscli
 sudo install -d -m 0700 /mnt/nvme/backups/ratatoskr/offhost-stage
 sudo install -m 0755 deploy/backup/ratatoskr-dump.sh /usr/local/bin/ratatoskr-dump.sh
 sudo install -m 0755 deploy/backup/ratatoskr-offhost-backup.sh /usr/local/bin/ratatoskr-offhost-backup.sh
+sudo install -d -m 0700 -o root -g root /mnt/nvme/backups/ratatoskr/offhost-files
+sudo install -m 0755 deploy/backup/ratatoskr-offhost-files.py /usr/local/bin/ratatoskr-offhost-files.py
 sudo install -m 0600 -o root -g root deploy/backup/offhost-backup.env.example \
   /etc/ratatoskr/offhost-backup.env
 sudoedit /etc/ratatoskr/offhost-backup.env
 sudo cp deploy/backup/ratatoskr-backup.{service,timer} \
-  deploy/backup/ratatoskr-offhost-backup.{service,timer} /etc/systemd/system/
+  deploy/backup/ratatoskr-offhost-backup.{service,timer} \
+  deploy/backup/ratatoskr-offhost-files.{service,timer} /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now ratatoskr-backup.timer ratatoskr-offhost-backup.timer
+sudo systemctl enable --now ratatoskr-backup.timer ratatoskr-offhost-backup.timer \
+  ratatoskr-offhost-files.timer
 sudo systemctl start ratatoskr-backup.service
 ```
 
@@ -91,8 +95,47 @@ creating a database:
 ```bash
 sudo sh -c 'set -a; . /etc/ratatoskr/offhost-backup.env; set +a; \
   /usr/local/bin/ratatoskr-offhost-backup.sh --dry-run'
+sudo sh -c 'set -a; . /etc/ratatoskr/offhost-backup.env; set +a; \
+  /usr/local/bin/ratatoskr-offhost-files.py send --dry-run'
 sudo /usr/local/bin/ratatoskr-offhost-lifecycle.sh --remote-keep-days 90 --dry-run > /dev/null
 ```
+
+## The files of the services
+
+`ratatoskr-offhost-files.py send` copies the blobs of eight services with the bucket, the credentials
+and the age recipient of `/etc/ratatoskr/offhost-backup.env`. It needs no setting of its own. The rules
+are in [the spec](../../docs/specs/off-host-platform-backup.md#the-files-of-the-services).
+
+- **The first run sends everything** and can take hours. The unit ends a run after 20 hours. Finished
+  packs count, and the next night goes on from there.
+- **`state.json` in `/mnt/nvme/backups/ratatoskr/offhost-files` is only a cache.** The host cannot read
+  the encrypted lists. So after its loss, on a new host, and after a change of the bucket or of the age
+  key, everything is sent again. Nothing is lost by that; it costs the upload and the space of one more
+  copy for 90 days.
+- **Room on the disk:** one pack of 1 GiB, or the largest single file when that is larger, and 2 GiB
+  that stay free. A file without that room is left out, the others go, and the run fails.
+- **A failure is silent** until the monitoring stack exists. Look at it by hand:
+
+  ```bash
+  systemctl status ratatoskr-offhost-files.service --no-pager
+  sudo cat /mnt/nvme/backups/ratatoskr/offhost-files/last-complete
+  ```
+
+  The unit is `failed` after a run with any problem, and the journal names each one. `last-complete`
+  has the UTC time of the last run without one.
+
+### What no backup holds
+
+Five key files stay out of every copy on purpose: whoever gets the age key could otherwise use the
+accounts too, and not only read the data. The owner keeps them in a password manager.
+
+| File | Without it |
+|---|---|
+| `/etc/ratatoskr/secrets/vault-manifest-signing-seed` | Nobody can prove that an earlier snapshot of Vault is genuine. Nothing replaces it |
+| `/etc/ratatoskr/secrets/github-credentials-key` | GitHub has to be connected again |
+| `/etc/ratatoskr/secrets/x-token-encryption-key` | X has to be connected again |
+| `/etc/ratatoskr/threads-token.key` | Threads has to be connected again |
+| `/etc/ratatoskr/notes-secrets.key` | The stored Obsidian passwords cannot be read. After the loss of the disk each Sync vault has to be connected again in any case |
 
 ## Install the separate verifier
 

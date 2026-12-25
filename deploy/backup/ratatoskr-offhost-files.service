@@ -1,0 +1,39 @@
+[Unit]
+Description=Ratatoskr Platform — encrypted off-host copy of the files of the services
+Documentation=https://github.com/po4yka/ratatoskr-platform/blob/main/deploy/backup/README.md
+# Order only. This job waits for a dump and its copy that run now, and neither of them waits for it.
+After=network-online.target ratatoskr-backup.service ratatoskr-offhost-backup.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# The blob roots have the mode 0700 of eight users. Root with this one capability can read them all
+# and cannot write to a file of another user.
+User=root
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+UMask=0077
+EnvironmentFile=/etc/ratatoskr/offhost-backup.env
+ExecStart=/usr/local/bin/ratatoskr-offhost-files.py send
+# A run that is killed, also at the end of its time, cannot remove its pack. This leaves the pack of
+# another run alone.
+ExecStopPost=/usr/local/bin/ratatoskr-offhost-files.py clean
+
+Nice=10
+IOSchedulingClass=idle
+CPUQuota=100%
+MemoryMax=1G
+# The first run sends everything. A run that ends here keeps its finished packs, and the next night
+# goes on from there.
+TimeoutStartSec=20h
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadOnlyPaths=/mnt/nvme/ratatoskr/blobs
+ReadWritePaths=/mnt/nvme/backups/ratatoskr/offhost-files
+# In memory, so nothing of this job reaches the SD card.
+TemporaryFileSystem=/tmp /var/tmp
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
