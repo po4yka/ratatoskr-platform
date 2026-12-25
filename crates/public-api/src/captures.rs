@@ -48,6 +48,10 @@ pub(crate) const MAX_BLOB_CAPTURE_BYTES: u64 = 52_428_800;
 /// What the submitted work is. Present tense: a kind names an activity, not a completed fact.
 pub(crate) const OPERATION_KIND: &str = "content.capture.submit";
 
+/// How long the key of a capture is known. A phone keeps a capture for up to 30 days while it cannot
+/// reach the server, and then repeats it with the same key.
+pub(crate) const KEY_LIFETIME: jiff::SignedDuration = jiff::SignedDuration::from_hours(31 * 24);
+
 /// The command this route emits. The extractor is its consumer.
 const COMMAND_TYPE: &str = "content.capture.requested.v1";
 
@@ -485,7 +489,7 @@ Accepts the address durably and returns the operation that tracks it. It does NO
 the work happens elsewhere, and `GET /v1/operations/{operation_id}` is where its outcome appears.\n\n\
 `Idempotency-Key` is required, not optional. A capture is a replayable mutation, and a retry \
 without a key is a second operation that looks like the first. Retrying with the same key and the \
-same body returns the ORIGINAL operation; the same key with a different body is refused, because \
+same body returns the ORIGINAL operation for 31 days; the same key with a different body is refused, because \
 honouring it would silently replace the meaning of a request already sent.\n\n\
 A link to a post of X, Instagram or Threads can go to the service of that provider. Then the \
 operation has a result of the kind `social.post` in place of `content.document`. A client sends \
@@ -557,7 +561,7 @@ Only the Telegram bot's session may call this route, and only for bytes the Tele
 Platform does not judge whether the media type can be extracted; the extractor reports that on the \
 operation.\n\n\
 `Idempotency-Key` is required, exactly as on `POST /v1/captures`: the same key and body return the \
-ORIGINAL operation, and the same key with a different body is refused. Members of the body other \
+ORIGINAL operation for 31 days, and the same key with a different body is refused. Members of the body other \
 than `blob` are ignored.",
     tag: "captures",
     security: Security::Session,

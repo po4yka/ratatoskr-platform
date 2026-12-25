@@ -361,6 +361,19 @@ async fn a_key_makes_one_capture() {
         .execute(edge.harness.pool())
         .await
         .expect("a swept session");
+    // A phone comes back after up to 30 days, and the key is known for 31.
+    sqlx::query(
+        "update operations.idempotency_records
+            set reserved_at = reserved_at - interval '30 days',
+                completed_at = completed_at - interval '30 days',
+                expires_at = expires_at - interval '30 days'",
+    )
+    .execute(edge.harness.pool())
+    .await
+    .expect("an older key");
+    platform_idempotency::collect_expired(edge.harness.pool(), now())
+        .await
+        .expect("a collection");
     let token = edge.upload(CREDENTIAL, "one", &bytes).await;
     let (status, second) = edge.finalize(CREDENTIAL, &token).await;
     assert_eq!(status, StatusCode::ACCEPTED, "{second}");

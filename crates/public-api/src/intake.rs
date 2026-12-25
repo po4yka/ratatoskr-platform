@@ -152,7 +152,7 @@ where
         Digest::of_key(intake.key),
         Digest::of_body(intake.fingerprint),
         now,
-        state.idempotency_ttl,
+        key_lifetime(state, intake.kind),
     )
     .await
     {
@@ -253,6 +253,15 @@ where
     }
 
     Ok(Minted::Fresh(operation.operation_id))
+}
+
+/// How long the key of an operation of `kind` is known.
+fn key_lifetime(state: &ApiState, kind: &str) -> jiff::SignedDuration {
+    if kind == crate::captures::OPERATION_KIND {
+        crate::captures::KEY_LIFETIME
+    } else {
+        state.idempotency_ttl
+    }
 }
 
 /// Mark a capture that the Telegram bot sent, because the bot shows how it ends (`follow_by_bot`).

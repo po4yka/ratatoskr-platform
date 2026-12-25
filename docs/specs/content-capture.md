@@ -55,6 +55,20 @@ A capture of a post goes to the service of its provider and not to the extractor
 Tests: `crates/public-api/src/sent_links.rs`, `crates/public-api/tests/capture.rs`,
 `crates/core/tests/config_captures.rs`.
 
+## The key of a capture
+
+- The `Idempotency-Key` of `POST /v1/captures`, `POST /v1/captures/blobs` and
+  [`POST /v1/captures/files`](file-capture.md#one-key-one-capture) is known for 31 days after the capture was accepted.
+  A phone keeps a capture for up to 30 days while the server is away. A repeat with the same body returns the
+  original operation and sends no command, also when that operation has ended. On `/v1/captures` the
+  same body means the same bytes.
+- When the operation does not exist any more, its key is gone too, and a repeat is a new capture.
+- The key of any other command, and the event identifier of a webhook, is known for 24 hours.
+- After that time the operation still holds its key. A repeat then makes no second operation: it gets `504`
+  `platform.request.timeout` each time, so a client that starts again takes a new key.
+
+Tests: `crates/public-api/tests/capture_key_lifetime.rs`, `crates/public-api/tests/capture_files.rs`.
+
 ## Blob captures
 
 A client that has the file itself sends it through [`/v1/captures/files`](file-capture.md).
