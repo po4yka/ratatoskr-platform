@@ -63,11 +63,15 @@ Tests: `crates/public-api/src/sent_links.rs`, `crates/public-api/tests/capture.r
   original operation and sends no command, also when that operation has ended. On `/v1/captures` the
   same body means the same bytes.
 - When the operation does not exist any more, its key is gone too, and a repeat is a new capture.
-- The key of any other command, and the event identifier of a webhook, is known for 24 hours.
-- After that time the operation still holds its key. A repeat then makes no second operation: it gets `504`
-  `platform.request.timeout` each time, so a client that starts again takes a new key.
+- The event identifier of a webhook, which names a capture too, is known for 31 days. The key of any other command
+  is known for 24 hours.
+- After that time the operation gives its key back, and a repeat is a new operation with a new command. Two such
+  repeats at the same time make one operation.
+- One user has one key for all capture routes. The same key on a second of them is `409`
+  `platform.request.idempotency_conflict`, also with the same body.
 
-Tests: `crates/public-api/tests/capture_key_lifetime.rs`, `crates/public-api/tests/capture_files.rs`.
+Tests: `crates/public-api/tests/capture_key_lifetime.rs`, `crates/public-api/tests/capture_files.rs`,
+`crates/public-api/tests/released_keys.rs`, `crates/ingest/tests/webhook.rs`.
 
 ## Blob captures
 

@@ -182,10 +182,7 @@ where
     .await
     {
         Ok(operation) => operation,
-        Err(error) => {
-            tracing::error!(%error, "the operation could not be accepted");
-            return Err(FailureKind::RequestTimeout);
-        }
+        Err(error) => return Err(not_accepted(&error)),
     };
 
     mark_bot_capture(
@@ -255,10 +252,22 @@ where
     Ok(Minted::Fresh(operation.operation_id))
 }
 
+/// The refusal of a request whose operation could not be accepted.
+///
+/// The ledger counts the route and the operation does not, so one key on two routes of one kind gets
+/// here. No repeat can end that, while any other database error may pass.
+pub(crate) fn not_accepted(error: &platform_operations::OperationError) -> FailureKind {
+    if matches!(error, platform_operations::OperationError::KeyTaken) {
+        return FailureKind::IdempotencyConflict;
+    }
+    tracing::error!(%error, "the operation could not be accepted");
+    FailureKind::RequestTimeout
+}
+
 /// How long the key of an operation of `kind` is known.
 fn key_lifetime(state: &ApiState, kind: &str) -> jiff::SignedDuration {
     if kind == crate::captures::OPERATION_KIND {
-        crate::captures::KEY_LIFETIME
+        platform_idempotency::CAPTURE_KEY_LIFETIME
     } else {
         state.idempotency_ttl
     }
