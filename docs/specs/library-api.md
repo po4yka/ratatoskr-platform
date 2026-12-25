@@ -62,6 +62,26 @@ Both answers have `Cache-Control: no-store`. An id that is not a UUID, an unknow
 (`platform.request.invalid`), and Edge does not call Knowledge. The analysis of another user and a missing id get the same
 `404` (`platform.resource.not_found`).
 
+## The analysis of a source
+
+`GET /v1/library/sources/{family}/{source_id}/analysis` needs a session and takes no parameter. It leads from a record of
+a source service to the analysis that search shows for it now.
+
+| `family` | `source_id`, a UUID |
+|---|---|
+| `repository` | `repository_id` of the Catalog, not the numeric id of GitHub |
+| `social` | `social_source_id` |
+| `ai_archive_conversation` | `ai_conversation_id` |
+| `ai_archive_project` | `ai_project_id` |
+| `note` | `file_id` |
+
+- The answer holds `analysis_id`, `title` (string or null) and `analyzed_at`, with `Cache-Control: no-store`.
+- While a newer version of the source is analysed, the answer is the older analysis and does not say so.
+- An article has no identity here, because another text of a page is another document. Its family, an unknown one, an id
+  that is not a UUID and a parameter are `400` (`platform.request.invalid`), and Edge does not call Knowledge.
+- A source without an analysis, one whose analysis waits for a budget or an operator, one of another user and a missing
+  one get the same `404` (`platform.resource.not_found`).
+
 ## Read state
 
 `PUT /v1/library/items/{analysis_id}/read-state` needs a session.
@@ -137,7 +157,7 @@ Every route needs a session, and every answer has `Cache-Control: no-store`.
 
 `library.search` and `library.read_state` belong to the closed capability vocabulary. Each appears only when Edge
 serves its route, the session and database path is available, and the last background observation of Knowledge was
-healthy. The analysis, document, tag and collection routes have no name of their own: they need the same Knowledge as
+healthy. The analysis, document, source, tag and collection routes have no name of their own: they need the same Knowledge as
 `library.search`, so a client offers them together with it. When that observation turns unhealthy, both names leave the next answer and their gauges report zero. A
 public request never makes the observation.
 
