@@ -76,8 +76,8 @@ fn dependency_component(
 }
 
 async fn connected_services(state: &ApiState) -> PublicStatusComponent {
-    let snapshots = state.gateway.capabilities().await;
-    if snapshots.is_empty() {
+    let services = state.gateway.service_answers().await;
+    if services.is_empty() {
         return PublicStatusComponent {
             id: PublicComponentId::ConnectedServices,
             state: PublicComponentState::Operational,
@@ -86,27 +86,24 @@ async fn connected_services(state: &ApiState) -> PublicStatusComponent {
         };
     }
 
-    let mut observations = Vec::with_capacity(snapshots.len());
-    for snapshot in &snapshots {
-        let Some(raw) = snapshot.observed_at.as_deref() else {
-            return unknown_services();
-        };
-        let Ok(observed_at) = WireTimestamp::parse(raw) else {
-            return unknown_services();
-        };
-        observations.push(observed_at);
-    }
-    let observed_at = observations.into_iter().min();
-    let has_stale_observation = snapshots.iter().any(|snapshot| snapshot.stale);
+    // A service that never answered makes the whole group unknown.
+    let Some(answered) = services
+        .iter()
+        .map(|service| service.answered_at)
+        .collect::<Option<Vec<_>>>()
+    else {
+        return unknown_services();
+    };
+    let silent = services.iter().any(|service| !service.answers);
     PublicStatusComponent {
         id: PublicComponentId::ConnectedServices,
-        state: if has_stale_observation {
+        state: if silent {
             PublicComponentState::Degraded
         } else {
             PublicComponentState::Operational
         },
-        observed_at,
-        stale: has_stale_observation,
+        observed_at: answered.into_iter().min().map(WireTimestamp::from_jiff),
+        stale: silent,
     }
 }
 

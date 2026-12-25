@@ -175,6 +175,22 @@ impl Edge {
         self.finalize_as(upload, &self.credential).await
     }
 
+    /// The answer after the importer has ended. Edge still reads the answer of the importer and
+    /// records it, so for a moment it truthfully says that the delivery runs.
+    async fn finalize_after_the_end(&self, upload: &Upload) -> (StatusCode, serde_json::Value) {
+        tokio::time::timeout(LIMIT, async {
+            loop {
+                let answer = self.finalize(upload).await;
+                if answer.1["code"] != "platform.ai_archive.finalize_running" {
+                    return answer;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("the end of the delivery is recorded")
+    }
+
     async fn finalize_as(
         &self,
         upload: &Upload,
@@ -312,7 +328,7 @@ async fn a_long_delivery_answers_that_it_runs_and_keeps_its_result() {
     .expect("the import ended");
     assert_eq!(edge.sweep().await.finalized, 0);
 
-    let (status, body) = edge.finalize(&upload).await;
+    let (status, body) = edge.finalize_after_the_end(&upload).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["outcome"], "stored");
     assert!(importer.began.try_recv().is_err(), "one delivery");
@@ -348,7 +364,7 @@ async fn a_refusal_waits_for_its_device() {
     let (status, _) = edge.finalize_as(&upload, &other).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "a finished delivery");
     for _ in 0..2 {
-        let (status, body) = edge.finalize(&upload).await;
+        let (status, body) = edge.finalize_after_the_end(&upload).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
         assert_eq!(body["code"], "chatgpt.account.unmapped");
     }
@@ -430,7 +446,7 @@ async fn the_reaper_leaves_a_running_delivery_alone() {
 
     importer.go.add_permits(1);
     assert_eq!(importer.wait_until_it_ended().await, (bytes.len(), true));
-    let (status, body) = edge.finalize(&upload).await;
+    let (status, body) = edge.finalize_after_the_end(&upload).await;
     assert_eq!(status, StatusCode::OK, "{body}");
 
     edge.harness.cleanup().await.expect("cleanup");
