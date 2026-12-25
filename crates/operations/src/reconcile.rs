@@ -13,6 +13,10 @@
 //! without ever changing status is alive, and harvesting on status age would kill healthy
 //! long-running work on any threshold an operator could plausibly set.
 //!
+//! An upload is work too, and its chunks are no facts of the operation. An operation whose upload
+//! session has not failed and has not expired is therefore alive. The session of a delivered archive
+//! lives for one day more, in which the importer has to report.
+//!
 //! One transaction per candidate, re-verifying liveness under `FOR UPDATE` inside it — the same
 //! shape the scheduler uses for its occurrences, for the same reason: selection without a lock
 //! races a worker report, and the fresh fact must win.
@@ -48,7 +52,8 @@ pub struct Report {
     pub skipped: i64,
 }
 
-/// Terminate every unterminated operation with no observed fact newer than `stale_after`.
+/// Terminate every unterminated operation with no observed fact newer than `stale_after` and no live
+/// upload session.
 ///
 /// At most `batch` operations are examined, oldest first; a backlog drains over successive passes,
 /// which is what bounds the locks one pass can take on a database three services share.
@@ -73,11 +78,17 @@ pub async fn run_once(
                                      from operations.operation_progress p
                                     where p.operation_id = o.operation_id),
                                   o.status_changed_at)) < $1
+            and not exists (select 1
+                              from operations.upload_transfers t
+                             where t.operation_id = o.operation_id
+                               and t.session_state <> 'failed'
+                               and t.expires_at > $3)
           order by o.status_changed_at, o.operation_id
           limit $2",
     )
     .bind(cutoff)
     .bind(batch)
+    .bind(to_offset(now))
     .map(|row: sqlx::postgres::PgRow| row.get::<Uuid, _>("operation_id"))
     .fetch_all(pool)
     .await
@@ -108,9 +119,17 @@ async fn reconcile_one(
 ) -> Result<bool, OperationError> {
     let mut transaction = pool.begin().await.map_err(PersistenceError::Query)?;
 
+    // The lock is a statement of its own. A statement that waits for a lock still reads the other
+    // tables as they were before the wait, so it would miss what the holder of the lock wrote.
+    sqlx::query("select 1 from operations.operations where operation_id = $1 for update")
+        .bind(operation_id)
+        .execute(&mut *transaction)
+        .await
+        .map_err(PersistenceError::Query)?;
+
     // The predicate again, this time under the row lock, against the state that will be written
-    // over: a progress entry committed between selection and here makes this return nothing, and
-    // the worker's fact beats the reaper's arithmetic.
+    // over: a progress entry or an upload session committed between selection and here makes this
+    // return nothing, and the fresh fact beats the reaper's arithmetic.
     let still_stale = sqlx::query_scalar::<_, Uuid>(
         "select operation_id
            from operations.operations
@@ -122,10 +141,15 @@ async fn reconcile_one(
                                      from operations.operation_progress p
                                     where p.operation_id = operations.operations.operation_id),
                                   status_changed_at)) < $2
-          for update",
+            and not exists (select 1
+                              from operations.upload_transfers t
+                             where t.operation_id = operations.operations.operation_id
+                               and t.session_state <> 'failed'
+                               and t.expires_at > $3)",
     )
     .bind(operation_id)
     .bind(cutoff)
+    .bind(to_offset(now))
     .fetch_optional(&mut *transaction)
     .await
     .map_err(PersistenceError::Query)?;
