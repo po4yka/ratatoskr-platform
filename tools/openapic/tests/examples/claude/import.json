@@ -1,0 +1,39 @@
+{
+  "acquisition": "consumer_export",
+  "archive_id": "01991000-0000-7000-8000-000000000009",
+  "completeness": {
+    "counts": {
+      "conversations": 2,
+      "knowledge_references": 1,
+      "locally_backed_up_entities": 0,
+      "messages": 4,
+      "missing_knowledge_files": 0,
+      "missing_uploads": 0,
+      "project_instructions": 1,
+      "projects": 1,
+      "quarantined_knowledge_files": 0,
+      "reference_only_entities": 0,
+      "replaced_characters": 0,
+      "unconfirmed_parts": 1,
+      "unknown_files": 0,
+      "unknown_variants": 0,
+      "unlinked_messages": 0,
+      "unreadable_records": 0,
+      "unreadable_times": 0,
+      "unresolved_artifact_versions": 0,
+      "verified_knowledge_files": 1
+    },
+    "status": "structurally_partial",
+    "unconfirmed_part_names": [
+      "part-2.zip"
+    ],
+    "warnings": [
+      "parts_unconfirmed"
+    ]
+  },
+  "finished_at": "2026-12-24T12:00:00Z",
+  "import_id": "01991000-0000-7000-8000-000000000010",
+  "received_at": "2026-12-24T12:00:00Z",
+  "size_bytes": 1900,
+  "state": "partial"
+}

@@ -443,6 +443,8 @@ async fn every_documented_path_is_served() {
         routes: BTreeMap::from([
             ("notes".to_owned(), route("/v1/notes", "127.0.0.1:8099")),
             ("sites".to_owned(), route("/v1/sites", "127.0.0.1:8100")),
+            ("github".to_owned(), route("/v1/gh", "127.0.0.1:8092")),
+            ("claude".to_owned(), route("/v1/claude", "127.0.0.1:8097")),
         ]),
         ..GatewayConfig::default()
     });

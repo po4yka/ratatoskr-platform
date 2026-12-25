@@ -1,0 +1,17 @@
+{
+  "items": [
+    {
+      "first_observed_at": "2026-05-02T07:00:00Z",
+      "id": "018f0000-0000-7000-8000-000000000032",
+      "name": "Reading",
+      "repository_count": 1
+    },
+    {
+      "first_observed_at": "2026-05-01T07:00:00Z",
+      "id": "018f0000-0000-7000-8000-000000000033",
+      "name": "Tools",
+      "repository_count": 0
+    }
+  ],
+  "next_cursor": null
+}

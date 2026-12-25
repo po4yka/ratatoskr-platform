@@ -1,0 +1,28 @@
+{
+  "added_at": "2026-06-03T12:00:00Z",
+  "analysis": {
+    "failure_code": null,
+    "finished_at": "2026-07-01T09:01:01Z",
+    "requested_at": "2026-07-01T09:00:01Z",
+    "status": "completed"
+  },
+  "description": "Widgets for <b>everyone</b>",
+  "fetched_at": "2026-07-01T09:00:00.5Z",
+  "forks": 12,
+  "full_name": "acme/widget-1",
+  "github_repository_numeric_id": 1,
+  "id": "018f0000-0000-7000-8000-000000000001",
+  "language": "Rust",
+  "lists": [
+    {
+      "id": "018f0000-0000-7000-8000-000000000032",
+      "name": "Reading"
+    }
+  ],
+  "pushed_at": "2026-06-30T08:15:00Z",
+  "source_id": "018f0000-0000-7000-8000-000000000001",
+  "starred": true,
+  "starred_at": "2026-06-03T12:00:00Z",
+  "stars": 321,
+  "tracked": true
+}

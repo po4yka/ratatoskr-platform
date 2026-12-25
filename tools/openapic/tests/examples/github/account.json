@@ -1,0 +1,38 @@
+{
+  "login": "octo-reader",
+  "missing_permissions": [
+    "lists:write"
+  ],
+  "status": "connected",
+  "syncs": {
+    "full": {
+      "ended_at": "2026-06-28T03:00:20Z",
+      "failed_list_name": null,
+      "failure_code": null,
+      "last_completed_at": "2026-06-28T03:00:20Z",
+      "left_out": [],
+      "status": "completed"
+    },
+    "incremental": {
+      "ended_at": "2026-07-01T03:00:05Z",
+      "failed_list_name": null,
+      "failure_code": null,
+      "last_completed_at": "2026-07-01T03:00:05Z",
+      "left_out": [
+        "removed_stars"
+      ],
+      "status": "completed"
+    },
+    "star_lists": {
+      "ended_at": "2026-07-01T03:00:07Z",
+      "failed_list_name": "Everything",
+      "failure_code": "list_too_large",
+      "last_completed_at": null,
+      "left_out": [
+        "star_lists"
+      ],
+      "status": "failed"
+    }
+  },
+  "unverified_permissions": []
+}
