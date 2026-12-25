@@ -286,6 +286,27 @@ async fn terminal_operations_answer_with_current_truth() {
     harness.cleanup().await.expect("cleanup");
 }
 
+/// The Claude importer obeys a cancel, so a request to stop its import reaches it.
+#[tokio::test]
+async fn a_cancel_of_a_claude_import_publishes_the_command() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let pool = harness.pool();
+    let user = seed(pool, CREDENTIAL, AUDIENCE).await;
+    let app = app(state(&harness));
+    let import =
+        seed_reported_by(pool, user, "ai_archive.import", Some("ratatoskr-claude"), 1).await;
+
+    let (status, body) = send(&app, cancel(Some(CREDENTIAL), &import.to_string())).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    assert_eq!(body["cancellable"], true, "{body}");
+    assert_eq!(
+        outbox_subjects(pool, import).await,
+        vec![(CANCEL_SUBJECT.to_owned(), 1)]
+    );
+
+    harness.cleanup().await.expect("cleanup");
+}
+
 /// An operation whose service does not obey a cancel says so in every read, and a request to stop it
 /// is refused instead of recorded: nobody would ever answer it.
 #[tokio::test]
@@ -297,7 +318,14 @@ async fn an_operation_that_nothing_can_stop_refuses_the_request() {
     let capture = seed_operation(pool, user, KIND, 5).await;
     let social = seed_reported_by(pool, user, KIND, Some("ratatoskr-x"), 4).await;
     let write = seed_reported_by(pool, user, "notes.file.write", Some("ratatoskr-notes"), 3).await;
-    let import = seed_operation(pool, user, "ai_archive.import", 2).await;
+    let import = seed_reported_by(
+        pool,
+        user,
+        "ai_archive.import",
+        Some("ratatoskr-chatgpt"),
+        2,
+    )
+    .await;
 
     for (operation_id, cancellable) in [
         (capture, true),

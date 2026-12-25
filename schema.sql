@@ -809,6 +809,7 @@ create table operations.operations (
     retryable          boolean     not null default false,
     cancellation_requested_at timestamptz,
     followed_by_bot    boolean     not null default false,
+    held_by_platform   boolean     not null default false,
     accepted_at        timestamptz not null,
     status_changed_at  timestamptz not null,
     terminated_at      timestamptz,
@@ -853,8 +854,8 @@ comment on column operations.operations.owner_user_id is
 comment on column operations.operations.reporter is
     'The one service this operation was dispatched to, as the `producer` of the reports it may '
     'receive (XR-021 R3-02). Written once, when the operation is accepted. Knowledge may report too '
-    'for a capture of the extractor, because it ends the analysis. Null for a kind whose '
-    'reports are bound by another record (an AI archive import is bound by its acceptance record). '
+    'for a capture, because it ends the analysis. The reports of an AI archive import are bound by '
+    'its acceptance record, and the reporter says who runs it. '
     'For a kind with a listed set of producers, a null reporter accepts no producer.';
 comment on column operations.operations.retryable is
     'Whether the CLIENT may resubmit. Not an internal retry budget: an attempt count belongs to '
@@ -865,7 +866,12 @@ comment on column operations.operations.followed_by_bot is
     'message, so Platform raises no notification for it. Written once, when the operation is accepted.';
 comment on column operations.operations.cancellation_requested_at is
     'A request, not a state. The operation reaches `cancelled` only when the owning service confirms '
-    'it stopped; ARCHITECTURE S14 forbids rolling back external actions that already completed.';
+    'it stopped; ARCHITECTURE S14 forbids rolling back external actions that already completed. '
+    'While `held_by_platform` is true, Platform itself is that service.';
+comment on column operations.operations.held_by_platform is
+    'True while only Platform works on the operation: an AI archive import before the delivery to its '
+    'importer starts. A cancel then ends the operation at once. The start of the delivery sets it to '
+    'false for good, and both take the lock of this row, so one of them wins.';
 
 create index operations_owner_user_id_idx
     on operations.operations (owner_user_id, accepted_at desc);

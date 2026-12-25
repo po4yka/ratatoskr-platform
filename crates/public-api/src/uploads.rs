@@ -138,6 +138,59 @@ pub(crate) async fn room(
     }
 }
 
+/// Whether the owner cancelled the operation.
+pub(crate) async fn is_cancelled(state: &ApiState, operation_id: Uuid) -> bool {
+    sqlx::query_scalar(
+        "select exists (select 1 from operations.operations
+                         where operation_id = $1 and status = 'cancelled')",
+    )
+    .bind(operation_id)
+    .fetch_one(state.database.pool())
+    .await
+    .unwrap_or_else(|error| {
+        tracing::error!(%error, "the operation of an upload could not be read");
+        false
+    })
+}
+
+/// `response`, or the answer that the operation was cancelled when that is why the step failed.
+pub(crate) async fn unless_cancelled(
+    state: &ApiState,
+    operation_id: Uuid,
+    response: Response,
+) -> Response {
+    if !response.status().is_success() && is_cancelled(state, operation_id).await {
+        return platform_http::reject(FailureKind::ArchiveCancelled);
+    }
+    response
+}
+
+/// Take the sessions of a cancelled operation out of the database, and return their tokens. The
+/// caller removes the chunks with [`remove_directories`] after its transaction is committed.
+pub(crate) async fn withdraw(
+    transaction: &mut sqlx::PgTransaction<'_>,
+    operation_id: Uuid,
+) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "delete from operations.upload_transfers where operation_id = $1 returning resumption_token",
+    )
+    .bind(operation_id)
+    .fetch_all(&mut **transaction)
+    .await
+}
+
+/// Best effort: the reaper removes a directory without a session.
+pub(crate) async fn remove_directories(state: &ApiState, tokens: Vec<String>) {
+    for token in tokens {
+        match tokio::fs::remove_dir_all(state.archive_staging_root.join(token)).await {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                tracing::warn!(%error, "the chunks of a cancelled upload could not be removed");
+            }
+            _ => {}
+        }
+    }
+}
+
 /// Open the session of `slot`, or return the one that lives.
 #[expect(
     clippy::too_many_lines,
@@ -237,6 +290,15 @@ pub(crate) async fn open(
         tracing::error!("archive transfer transaction could not be started");
         return platform_http::reject(FailureKind::RequestTimeout);
     };
+    // A cancel takes the lock of this row, so no session opens behind it.
+    match may_open(&mut transaction, slot).await {
+        Ok(true) => {}
+        Ok(false) => return platform_http::reject(FailureKind::ArchiveCancelled),
+        Err(error) => {
+            tracing::error!(%error, "the operation of an upload could not be read");
+            return platform_http::reject(FailureKind::RequestTimeout);
+        }
+    }
     if let Err(error) = staging::lock_room(&mut transaction).await {
         tracing::error!(%error, "the room for an archive could not be locked");
         return platform_http::reject(FailureKind::RequestTimeout);
@@ -278,6 +340,19 @@ pub(crate) async fn open(
         return platform_http::reject(FailureKind::RequestTimeout);
     }
     opened(token, request.chunk_size_bytes, expires_at)
+}
+
+async fn may_open(
+    transaction: &mut sqlx::PgTransaction<'_>,
+    slot: Slot<'_>,
+) -> Result<bool, sqlx::Error> {
+    let status: Option<String> = sqlx::query_scalar(
+        "select status from operations.operations where operation_id = $1 for share",
+    )
+    .bind(slot.operation_id())
+    .fetch_optional(&mut **transaction)
+    .await?;
+    Ok(status.as_deref() != Some("cancelled"))
 }
 
 fn opened(
@@ -376,7 +451,14 @@ pub(crate) async fn store_chunk(
     .bind(to_offset(jiff::Timestamp::now()))
     .execute(state.database.pool())
     .await;
-    if result.is_err() {
+    if let Err(error) = result {
+        // A cancel took the session away while this chunk was on its way.
+        if error
+            .as_database_error()
+            .is_some_and(sqlx::error::DatabaseError::is_foreign_key_violation)
+        {
+            remove_directories(state, vec![binding.token.as_str().to_owned()]).await;
+        }
         return platform_http::reject(FailureKind::RequestTimeout);
     }
     extend_session(state, &binding.token).await;

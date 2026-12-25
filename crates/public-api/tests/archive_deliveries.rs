@@ -22,6 +22,7 @@ use http::StatusCode;
 use platform_persistence::test_support::TestDatabase;
 use platform_public_api::archives::deliveries::{Deliveries, MAX_RUNNING};
 use platform_public_api::archives::reaper::{SweepLimits, SweepReport, sweep_once};
+use sqlx::Connection as _;
 use tokio::sync::{Semaphore, mpsc};
 
 mod support;
@@ -487,4 +488,238 @@ async fn the_number_of_running_deliveries_is_bounded() {
     assert_eq!(body["retryable"], true);
 
     edge.harness.cleanup().await.expect("cleanup");
+}
+
+impl Edge {
+    async fn cancel(&self, upload: &Upload) -> (StatusCode, serde_json::Value) {
+        let path = format!("/v1/operations/{}/cancel", upload.operation());
+        self.call("POST", &path, Body::empty()).await
+    }
+
+    async fn call(&self, method: &str, path: &str, body: Body) -> (StatusCode, serde_json::Value) {
+        let request = http::Request::builder()
+            .method(method)
+            .uri(path)
+            .header("authorization", format!("Bearer {}", self.credential))
+            .header("content-type", "application/json")
+            .body(body)
+            .expect("a request");
+        tokio::time::timeout(LIMIT, send(&self.api, request))
+            .await
+            .expect("an answer in time")
+    }
+
+    async fn is_cancellable(&self, upload: &Upload) -> bool {
+        let path = format!("/v1/operations/{}", upload.operation());
+        let (status, body) = self.call("GET", &path, Body::empty()).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body["cancellable"].as_bool().expect("a flag")
+    }
+
+    /// Every way to go on with the upload says that its operation was cancelled.
+    async fn assert_upload_is_over(&self, upload: &Upload, bytes: &[u8]) {
+        let session = format!("{}/{}", upload.path, upload.token);
+        let open = serde_json::json!({
+            "declared_size_bytes": bytes.len(),
+            "media_type": "application/zip",
+            "digest": { "algorithm": "sha256", "hex": sha256_hex(bytes) },
+            "chunk_size_bytes": CHUNK,
+        });
+        let finalize = serde_json::json!({ "resumption_token": upload.token });
+        for (method, path, body) in [
+            ("PUT", format!("{session}/chunks/1"), Body::from("x")),
+            ("GET", format!("{session}/status"), Body::empty()),
+            (
+                "POST",
+                format!("{session}/finalize"),
+                Body::from(finalize.to_string()),
+            ),
+            ("POST", upload.path.clone(), Body::from(open.to_string())),
+        ] {
+            let (status, body) = self.call(method, &path, body).await;
+            assert_eq!(status, StatusCode::CONFLICT, "{method} {path}: {body}");
+            assert_eq!(body["code"], "platform.ai_archive.cancelled", "{path}");
+            assert_eq!(body["retryable"], false);
+        }
+    }
+
+    async fn sessions(&self) -> i64 {
+        sqlx::query_scalar("select count(*) from operations.upload_transfers")
+            .fetch_one(self.harness.pool())
+            .await
+            .expect("a count")
+    }
+
+    async fn cancel_commands(&self) -> i64 {
+        sqlx::query_scalar(
+            "select count(*) from operations.outbox
+              where subject = 'cmd.platform.operation.cancel_requested.v1'",
+        )
+        .fetch_one(self.harness.pool())
+        .await
+        .expect("a count")
+    }
+}
+
+impl Upload {
+    fn operation(&self) -> &str {
+        self.path
+            .trim_end_matches("/uploads")
+            .rsplit('/')
+            .next()
+            .expect("the operation in the path")
+    }
+}
+
+/// Until the delivery starts, only Platform works on the import, so Platform ends it, also for an
+/// importer that obeys no cancel.
+#[tokio::test]
+async fn a_cancel_during_the_upload_ends_the_import() {
+    let mut importer = Importer::start().await;
+    let edge = Edge::start(&importer, LIMIT).await;
+    let bytes = archive(3 * CHUNK);
+    let upload = edge.upload("stop", &bytes, CHUNK).await;
+    assert!(edge.is_cancellable(&upload).await);
+
+    let (status, body) = edge.cancel(&upload).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["status"], "cancelled", "{body}");
+    assert_eq!(body["cancellable"], false);
+    assert_eq!(edge.cancel_commands().await, 0);
+    assert_eq!(edge.sessions().await, 0);
+    assert!(!edge.directory(&upload).exists());
+
+    edge.assert_upload_is_over(&upload, &bytes).await;
+    assert_eq!(edge.sessions().await, 0);
+    assert!(importer.began.try_recv().is_err(), "no delivery");
+
+    let (status, body) = edge.cancel(&upload).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    // Another device of the user learns nothing about the import.
+    let other = seed_device(edge.harness.pool()).await;
+    let other = device_credential(&edge.api, other).await;
+    let (status, _) = edge.finalize_as(&upload, &other).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    edge.harness.cleanup().await.expect("cleanup");
+}
+
+/// An importer that got one byte decides itself, and the one for `ChatGPT` archives obeys no cancel.
+#[tokio::test]
+async fn a_cancel_after_the_delivery_began_changes_nothing() {
+    let mut importer = Importer::start().await;
+    importer.answer.store(503, Ordering::SeqCst);
+    let edge = Edge::start(&importer, Duration::from_millis(50)).await;
+    let upload = edge.upload("late", &archive(CHUNK), CHUNK).await;
+    assert_running(&edge.finalize(&upload).await);
+    importer.wait_until_it_began().await;
+
+    assert!(!edge.is_cancellable(&upload).await);
+    let (status, body) = edge.cancel(&upload).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["code"], "platform.operation.not_cancellable");
+
+    // A delivery that failed can have left something at the importer.
+    importer.go.add_permits(1);
+    importer.wait_until_it_ended().await;
+    assert!(!edge.is_cancellable(&upload).await);
+    assert_eq!(edge.session_state(&upload).await, "open");
+    assert!(edge.directory(&upload).exists());
+
+    edge.harness.cleanup().await.expect("cleanup");
+}
+
+/// Wait until `count` sessions of the test database wait for a lock.
+async fn wait_for_waiters(connection: &mut sqlx::PgConnection, count: i64) {
+    tokio::time::timeout(LIMIT, async {
+        loop {
+            let waiting: i64 = sqlx::query_scalar(
+                "select count(*) from pg_stat_activity
+                  where datname = current_database() and wait_event_type = 'Lock'",
+            )
+            .fetch_one(&mut *connection)
+            .await
+            .expect("a count");
+            if waiting >= count {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the statements wait for the row");
+}
+
+/// A cancel and the start of the delivery at the same time. The first one at the row wins, and the
+/// other one sees it.
+async fn race(cancel_is_first: bool) {
+    let mut importer = Importer::start().await;
+    importer.go.add_permits(1);
+    let edge = Edge::start(&importer, LIMIT).await;
+    let upload = edge.upload("race", &archive(CHUNK), CHUNK).await;
+    // The pool of a test has two connections, and the two racers need both.
+    let mut connection = sqlx::PgConnection::connect(&edge.harness.url())
+        .await
+        .expect("a connection");
+    let mut row = connection.begin().await.expect("a transaction");
+    sqlx::query("select 1 from operations.operations for update")
+        .execute(&mut *row)
+        .await
+        .expect("the row");
+
+    let after = |is_first: bool| {
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        let mut sender = Some(sender);
+        if is_first {
+            sender.take().expect("a sender").send(()).expect("a waiter");
+        }
+        (sender, receiver)
+    };
+    let (cancel_may, cancel_waits) = after(cancel_is_first);
+    let (finalize_may, finalize_waits) = after(!cancel_is_first);
+    let (cancelled, finalized, ()) = tokio::join!(
+        async {
+            cancel_waits.await.expect("the turn of the cancel");
+            edge.cancel(&upload).await
+        },
+        async {
+            finalize_waits.await.expect("the turn of the finalize");
+            edge.finalize(&upload).await
+        },
+        async {
+            wait_for_waiters(&mut row, 1).await;
+            for second in [cancel_may, finalize_may].into_iter().flatten() {
+                second.send(()).expect("the second one waits");
+            }
+            wait_for_waiters(&mut row, 2).await;
+            row.rollback().await.expect("the row is free");
+        },
+    );
+
+    if cancel_is_first {
+        assert_eq!(cancelled.0, StatusCode::OK, "{}", cancelled.1);
+        assert_eq!(cancelled.1["status"], "cancelled");
+        assert_eq!(finalized.0, StatusCode::CONFLICT, "{}", finalized.1);
+        assert_eq!(finalized.1["code"], "platform.ai_archive.cancelled");
+        assert!(importer.began.try_recv().is_err(), "no byte went out");
+        assert!(!edge.directory(&upload).exists());
+    } else {
+        assert_eq!(finalized.0, StatusCode::OK, "{}", finalized.1);
+        assert_eq!(cancelled.0, StatusCode::CONFLICT, "{}", cancelled.1);
+        assert_eq!(cancelled.1["code"], "platform.operation.not_cancellable");
+        assert_eq!(edge.session_state(&upload).await, "finalized");
+    }
+    connection.close().await.expect("the connection ends");
+    edge.harness.cleanup().await.expect("cleanup");
+}
+
+#[tokio::test]
+async fn a_cancel_before_the_start_of_the_delivery_wins() {
+    race(true).await;
+}
+
+#[tokio::test]
+async fn a_start_of_the_delivery_before_the_cancel_wins() {
+    race(false).await;
 }

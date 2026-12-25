@@ -223,6 +223,8 @@ pub enum FailureKind {
     ArchiveStorageFull,
     /// Edge still delivers this archive to its importer. The next finalize joins that delivery.
     ArchiveFinalizeRunning,
+    /// The owner cancelled the import before its archive went to the importer.
+    ArchiveCancelled,
     /// The staging volume has no room for this file now.
     CaptureStorageFull,
     /// The file is not of a type that a capture can read, by its declaration or by its first bytes.
@@ -238,7 +240,7 @@ pub enum FailureKind {
 impl FailureKind {
     /// Every kind, in status order. The array length is the documented count, so adding a variant
     /// without updating it does not compile.
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 28] = [
         Self::RouteNotFound,
         Self::MethodNotAllowed,
         Self::PayloadTooLarge,
@@ -261,6 +263,7 @@ impl FailureKind {
         Self::Overloaded,
         Self::ArchiveStorageFull,
         Self::ArchiveFinalizeRunning,
+        Self::ArchiveCancelled,
         Self::CaptureStorageFull,
         Self::UnsupportedCaptureFile,
         Self::UpstreamUnavailable,
@@ -312,6 +315,7 @@ impl FailureKind {
             Self::Overloaded => &OVERLOADED,
             Self::ArchiveStorageFull => &ARCHIVE_STORAGE_FULL,
             Self::ArchiveFinalizeRunning => &ARCHIVE_FINALIZE_RUNNING,
+            Self::ArchiveCancelled => &ARCHIVE_CANCELLED,
             Self::CaptureStorageFull => &CAPTURE_STORAGE_FULL,
             Self::UnsupportedCaptureFile => &UNSUPPORTED_CAPTURE_FILE,
             Self::UpstreamUnavailable => &UPSTREAM_UNAVAILABLE,
@@ -419,6 +423,16 @@ static ARCHIVE_FINALIZE_RUNNING: LazyLock<PublicFault> = LazyLock::new(|| {
         "platform.ai_archive.finalize_running",
         "The archive is still being delivered. Ask again later.",
         true,
+    )
+});
+
+/// `platform.ai_archive.cancelled` — 409. Not retryable: a cancelled import never goes on.
+static ARCHIVE_CANCELLED: LazyLock<PublicFault> = LazyLock::new(|| {
+    entry(
+        StatusCode::CONFLICT,
+        "platform.ai_archive.cancelled",
+        "The import of this archive was cancelled.",
+        false,
     )
 });
 

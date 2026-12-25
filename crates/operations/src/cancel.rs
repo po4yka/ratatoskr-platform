@@ -3,9 +3,10 @@
 //! The schema fixes the semantics on the column this module writes:
 //! `cancellation_requested_at` is "a request, not a state" — the operation reaches `cancelled`
 //! only when its owning service confirms it stopped, reporting through the same progress contract
-//! as any other outcome. This module therefore never touches `status`; it records the request and
-//! classifies the attempt against current truth so its caller can decide whether anything further
-//! — an outgoing command, a response body — is warranted.
+//! as any other outcome. This module records the request and classifies the attempt against current
+//! truth so its caller can decide whether anything further — an outgoing command, a response body —
+//! is warranted. It touches `status` in one case: while Platform itself holds the work, Platform is
+//! the owning service and confirms the stop at once.
 //!
 //! One locked read decides everything: ownership, liveness, and whether a request already stands.
 //! The row lock held across the decision is what makes the answer safe against the other writers —
@@ -14,6 +15,7 @@
 //! about it".
 
 use platform_persistence::PersistenceError;
+use ratatoskr_operation_contracts::OperationStatus;
 use sqlx::Row as _;
 use uuid::Uuid;
 
@@ -22,20 +24,28 @@ use crate::{Operation, OperationError};
 /// The work that a request can stop, as `(kind, reporter)` of an operation.
 ///
 /// A row needs a service that consumes `platform.operation.cancel_requested.v1`, stops and reports
-/// `cancelled`. The extractor and Knowledge do both halves of a capture; a capture of a social
-/// provider, like every other kind, has no service that would answer.
-const STOPPABLE: &[(&str, &str)] = &[("content.capture.submit", "ratatoskr-extractor")];
+/// `cancelled`. The extractor and Knowledge do both halves of a capture, and the Claude importer
+/// stops its import. A capture of a social provider and an import of a `ChatGPT` archive, like every
+/// other kind, have no service that would answer.
+const STOPPABLE: &[(&str, &str)] = &[
+    ("content.capture.submit", "ratatoskr-extractor"),
+    ("ai_archive.import", "ratatoskr-claude"),
+];
+
+/// The progress message of an operation that Platform ended for its owner.
+const STOPPED_MESSAGE: &str = "Cancelled before the work was handed over.";
 
 impl Operation {
-    /// Whether a request to stop this operation can have an effect: it still runs, and a service that
-    /// obeys a cancel does its work.
+    /// Whether a request to stop this operation can have an effect: it still runs, and Platform or a
+    /// service that obeys a cancel does its work.
     #[must_use]
     pub fn is_cancellable(&self) -> bool {
         !crate::transition::is_terminal(self.status)
-            && self
-                .reporter
-                .as_deref()
-                .is_some_and(|reporter| STOPPABLE.contains(&(self.kind.as_str(), reporter)))
+            && (self.held_by_platform
+                || self
+                    .reporter
+                    .as_deref()
+                    .is_some_and(|reporter| STOPPABLE.contains(&(self.kind.as_str(), reporter))))
     }
 }
 
@@ -49,6 +59,8 @@ impl Operation {
 pub enum Cancellation {
     /// The operation was live with no request standing; the marker is now recorded.
     Requested(Operation),
+    /// Platform held the work and ended the operation as `cancelled`. No service has a part in it.
+    Ended(Operation),
     /// A request was already recorded earlier; nothing new was written.
     AlreadyRequested(Operation),
     /// The operation had already finished; truth is returned untouched.
@@ -79,8 +91,8 @@ pub async fn request_cancellation(
 ) -> Result<Cancellation, OperationError> {
     let row = sqlx::query(
         "select operation_id, owner_user_id, kind, status, stage, progress_percent,
-                correlation_id, reporter, retryable, cancellation_requested_at, accepted_at,
-                status_changed_at, terminated_at
+                correlation_id, reporter, retryable, held_by_platform, cancellation_requested_at,
+                accepted_at, status_changed_at, terminated_at
            from operations.operations
           where operation_id = $1 and owner_user_id = $2
           for update",
@@ -106,8 +118,8 @@ pub async fn request_cancellation(
         return Ok(Cancellation::AlreadyRequested(operation));
     }
 
-    // Only the marker moves. `status` and `status_changed_at` stay untouched, which is also why
-    // the transition-guard trigger never sees this statement: it fires only on those columns.
+    // `status` and `status_changed_at` stay untouched, which is also why the transition-guard trigger
+    // never sees this statement: it fires only on those columns.
     sqlx::query(
         "update operations.operations set cancellation_requested_at = $2 where operation_id = $1",
     )
@@ -116,6 +128,20 @@ pub async fn request_cancellation(
     .execute(&mut **transaction)
     .await
     .map_err(PersistenceError::Query)?;
+
+    if operation.held_by_platform {
+        let (_, ended) = crate::record_status(
+            transaction,
+            operation_id,
+            OperationStatus::Cancelled,
+            None,
+            None,
+            Some(STOPPED_MESSAGE),
+            now,
+        )
+        .await?;
+        return Ok(Cancellation::Ended(ended));
+    }
 
     Ok(Cancellation::Requested(Operation {
         cancellation_requested_at: Some(now),
@@ -155,6 +181,9 @@ pub(crate) fn operation_from_row(row: &sqlx::postgres::PgRow) -> Result<Operatio
             .map_err(PersistenceError::Query)?,
         reporter: row.try_get("reporter").map_err(PersistenceError::Query)?,
         retryable: row.try_get("retryable").map_err(PersistenceError::Query)?,
+        held_by_platform: row
+            .try_get("held_by_platform")
+            .map_err(PersistenceError::Query)?,
         cancellation_requested_at: requested_at.map(crate::from_offset),
         accepted_at: crate::from_offset(
             row.try_get("accepted_at")

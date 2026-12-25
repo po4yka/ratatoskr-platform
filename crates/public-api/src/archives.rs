@@ -168,7 +168,7 @@ async fn accept(
         OPERATION_KIND,
         &correlation,
         Some(&key),
-        None,
+        platform_operations::archive_service(&provider),
         now,
     )
     .await
@@ -278,9 +278,10 @@ pub async fn put_chunk(
     let Some(binding) =
         transfer_binding(&state, principal, &provider, operation_id, &token_value).await
     else {
-        return platform_http::reject(FailureKind::NotFound);
+        return no_session(&state, principal, &provider, operation_id).await;
     };
-    uploads::store_chunk(&state, binding, index, &body).await
+    let answer = uploads::store_chunk(&state, binding, index, &body).await;
+    uploads::unless_cancelled(&state, operation_id, answer).await
 }
 
 /// `GET /v1/ai-archives/{provider}/{operation_id}/uploads/{token}/status`.
@@ -292,9 +293,29 @@ pub async fn transfer_status(
     let Some(binding) =
         transfer_binding(&state, principal, &provider, operation_id, &token_value).await
     else {
-        return platform_http::reject(FailureKind::NotFound);
+        return no_session(&state, principal, &provider, operation_id).await;
     };
     uploads::status(&state, binding).await
+}
+
+/// The answer for a caller without a live session. The device of a cancelled import learns that, and
+/// everybody else learns nothing.
+async fn no_session(
+    state: &ApiState,
+    principal: Principal,
+    provider: &str,
+    operation_id: Uuid,
+) -> Response {
+    let acceptance =
+        platform_operations::find_ai_archive_acceptance(state.database.pool(), operation_id).await;
+    let is_own = matches!(acceptance, Ok(Some(value)) if value.owner_user_id == principal.user_id
+        && Some(value.device_id) == principal.device_id
+        && value.provider == provider);
+    let missing = platform_http::reject(FailureKind::NotFound);
+    if is_own && is_export_agent(state, principal).await {
+        return uploads::unless_cancelled(state, operation_id, missing).await;
+    }
+    missing
 }
 
 pub(super) async fn transfer_binding(

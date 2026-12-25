@@ -58,7 +58,7 @@ where
         "select operation.operation_id, operation.owner_user_id, operation.kind,
                 operation.status, operation.stage, operation.progress_percent,
                 operation.correlation_id, operation.reporter, operation.retryable,
-                operation.cancellation_requested_at, operation.accepted_at,
+                operation.held_by_platform, operation.cancellation_requested_at, operation.accepted_at,
                 operation.status_changed_at, operation.terminated_at,
                 failure.code as failure_code
            from operations.operations operation

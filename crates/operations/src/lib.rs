@@ -14,8 +14,8 @@ use platform_persistence::PersistenceError;
 
 pub use crate::admin::{AdminListScope, AdminPage, InspectedOperation, list_admin_operations};
 pub use crate::archive::{
-    AiArchiveAcceptance, fail_ai_archive_delivery, find_ai_archive_acceptance,
-    record_ai_archive_acceptance,
+    AiArchiveAcceptance, archive_service, fail_ai_archive_delivery, find_ai_archive_acceptance,
+    hand_over_ai_archive, record_ai_archive_acceptance,
 };
 pub use crate::cancel::{Cancellation, request_cancellation};
 pub use crate::list::{ListScope, Page, list_operations};
@@ -108,6 +108,8 @@ pub struct Operation {
     pub reporter: Option<String>,
     /// Whether the client may resubmit.
     pub retryable: bool,
+    /// Whether only Platform works on it, so that Platform itself ends it when its owner cancels.
+    pub held_by_platform: bool,
     /// When the owner asked for the work to stop, if it was asked. A request, not a state: the
     /// operation reaches `cancelled` only when its owning service confirms it stopped.
     pub cancellation_requested_at: Option<jiff::Timestamp>,
@@ -165,9 +167,9 @@ pub(crate) fn from_offset(value: time::OffsetDateTime) -> jiff::Timestamp {
 /// `202 Accepted` response is allowed to describe, and nothing more.
 ///
 /// `reporter` is the one service the work is dispatched to, recorded as the only producer whose
-/// reports Platform will apply for a kind with a listed set of producers (XR-021 R3-02). It is
-/// `None` for a kind bound some other way, such as an AI archive import, whose acceptance record
-/// binds the provider.
+/// reports Platform will apply for a kind with a listed set of producers (XR-021 R3-02). The
+/// reports of an AI archive import are bound by its acceptance record; there the reporter says only
+/// who runs the import.
 ///
 /// # Errors
 ///
@@ -222,6 +224,7 @@ where
         correlation_id: correlation_id.to_owned(),
         reporter: reporter.map(str::to_owned),
         retryable: false,
+        held_by_platform: false,
         cancellation_requested_at: None,
         accepted_at: now,
         status_changed_at: now,
@@ -243,7 +246,7 @@ where
 {
     let row = sqlx::query(
         "select operation_id, owner_user_id, kind, status, stage, progress_percent,
-                correlation_id, reporter, retryable, cancellation_requested_at,
+                correlation_id, reporter, retryable, held_by_platform, cancellation_requested_at,
                 accepted_at, status_changed_at, terminated_at
            from operations.operations where operation_id = $1",
     )
@@ -252,46 +255,7 @@ where
     .await
     .map_err(PersistenceError::Query)?;
 
-    let Some(row) = row else { return Ok(None) };
-    let status: String = row.try_get("status").map_err(PersistenceError::Query)?;
-    let terminated_at: Option<time::OffsetDateTime> = row
-        .try_get("terminated_at")
-        .map_err(PersistenceError::Query)?;
-    let requested_at: Option<time::OffsetDateTime> = row
-        .try_get("cancellation_requested_at")
-        .map_err(PersistenceError::Query)?;
-
-    Ok(Some(Operation {
-        operation_id: row
-            .try_get("operation_id")
-            .map_err(PersistenceError::Query)?,
-        owner_user_id: row
-            .try_get("owner_user_id")
-            .map_err(PersistenceError::Query)?,
-        kind: row.try_get("kind").map_err(PersistenceError::Query)?,
-        status: status_from_str(&status).ok_or_else(|| {
-            OperationError::ContractViolation(format!("unknown stored status {status}"))
-        })?,
-        stage: row.try_get("stage").map_err(PersistenceError::Query)?,
-        progress_percent: row
-            .try_get("progress_percent")
-            .map_err(PersistenceError::Query)?,
-        correlation_id: row
-            .try_get("correlation_id")
-            .map_err(PersistenceError::Query)?,
-        reporter: row.try_get("reporter").map_err(PersistenceError::Query)?,
-        retryable: row.try_get("retryable").map_err(PersistenceError::Query)?,
-        cancellation_requested_at: requested_at.map(from_offset),
-        accepted_at: from_offset(
-            row.try_get("accepted_at")
-                .map_err(PersistenceError::Query)?,
-        ),
-        status_changed_at: from_offset(
-            row.try_get("status_changed_at")
-                .map_err(PersistenceError::Query)?,
-        ),
-        terminated_at: terminated_at.map(from_offset),
-    }))
+    row.as_ref().map(cancel::operation_from_row).transpose()
 }
 
 /// Apply an incoming status to an operation.

@@ -252,6 +252,14 @@ fn the_status_and_retryability_table_is_pinned() {
             "The archive is still being delivered. Ask again later.",
         ),
         (
+            // Not retryable: a cancelled import never goes on.
+            FailureKind::ArchiveCancelled,
+            StatusCode::CONFLICT,
+            "platform.ai_archive.cancelled",
+            false,
+            "The import of this archive was cancelled.",
+        ),
+        (
             // Retryable: a captured or an abandoned file gives its space back.
             FailureKind::CaptureStorageFull,
             StatusCode::SERVICE_UNAVAILABLE,

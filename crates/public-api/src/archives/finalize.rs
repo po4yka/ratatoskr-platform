@@ -19,7 +19,7 @@ use sha2::{Digest as _, Sha256};
 use uuid::Uuid;
 
 use super::deliveries::{Ended, Key};
-use super::{is_export_agent, transfer_binding};
+use super::{is_export_agent, no_session, transfer_binding};
 use crate::uploads::{self, Chunk, Transfer, changed, frames, hex_encode, stored_chunks};
 use crate::{ApiState, Principal};
 
@@ -96,7 +96,7 @@ pub async fn finalize_transfer(
     let Some(binding) =
         transfer_binding(&state, principal, &key.provider, operation_id, &key.token).await
     else {
-        return platform_http::reject(FailureKind::NotFound);
+        return no_session(&state, principal, &key.provider, operation_id).await;
     };
     if binding.finalized {
         return stored_completion(&binding, &key.provider);
@@ -133,6 +133,61 @@ async fn keep_session(
     .map(|updated| updated.rows_affected() == 1)
 }
 
+/// Why an archive does not go to its importer.
+enum Stop {
+    /// The session cannot go on like this.
+    Answer(Ended),
+    /// The archive or its session could not be read.
+    Unreadable(Box<dyn core::fmt::Display + Send>),
+}
+
+fn unreadable<E: core::fmt::Display + Send + 'static>(error: E) -> Stop {
+    Stop::Unreadable(Box::new(error))
+}
+
+/// The chunks of an archive that is whole and is the one that the device declared. From this point
+/// the importer decides how the import ends, and a cancel does not stop it here any more.
+async fn verified(
+    state: &ApiState,
+    key: &Key,
+    binding: &Transfer,
+    directory: &FilePath,
+    limit: Duration,
+) -> Result<Arc<Vec<Chunk>>, Stop> {
+    let chunks = stored_chunks(state, binding, directory)
+        .await
+        .map_err(unreadable)?
+        .ok_or_else(|| Stop::Answer(platform_http::reject(FailureKind::InvalidRequest).into()))?;
+    let chunks = Arc::new(chunks);
+    if !keep_session(state, binding, limit)
+        .await
+        .map_err(unreadable)?
+    {
+        return Err(Stop::Answer(
+            platform_http::reject(FailureKind::NotFound).into(),
+        ));
+    }
+    let computed = tokio::time::timeout(limit, whole_digest(&chunks))
+        .await
+        .map_err(unreadable)?
+        .map_err(unreadable)?;
+    let size = chunks
+        .iter()
+        .fold(0_u64, |sum, chunk| sum.saturating_add(chunk.byte_size));
+    if computed != binding.digest_sha256 || size != binding.declared_size_bytes {
+        return Err(Stop::Answer(mismatch(state, binding, &computed).await));
+    }
+    if !platform_operations::hand_over_ai_archive(state.database.pool(), key.operation_id)
+        .await
+        .map_err(unreadable)?
+    {
+        return Err(Stop::Answer(
+            platform_http::reject(FailureKind::ArchiveCancelled).into(),
+        ));
+    }
+    Ok(chunks)
+}
+
 /// Check the whole archive, send it to the importer and record how that ended.
 async fn deliver(
     state: Arc<ApiState>,
@@ -142,28 +197,20 @@ async fn deliver(
     correlation: String,
 ) -> Ended {
     let directory = binding.directory(&state);
-    let chunks = match stored_chunks(&state, &binding, &directory).await {
-        Ok(Some(chunks)) => Arc::new(chunks),
-        Ok(None) => return platform_http::reject(FailureKind::InvalidRequest).into(),
-        Err(error) => return unreadable(&key, &error),
-    };
     let limit = time_limit(binding.declared_size_bytes);
-    match keep_session(&state, &binding, limit).await {
-        Ok(true) => {}
-        Ok(false) => return platform_http::reject(FailureKind::NotFound).into(),
-        Err(error) => return unreadable(&key, &error),
-    }
-    let computed = match tokio::time::timeout(limit, whole_digest(&chunks)).await {
-        Ok(Ok(computed)) => computed,
-        Ok(Err(error)) => return unreadable(&key, &error),
-        Err(error) => return unreadable(&key, &error),
+    let chunks = match verified(&state, &key, &binding, &directory, limit).await {
+        Ok(chunks) => chunks,
+        // A cancel takes the session and the chunks away, also in the middle of the check.
+        Err(_) if uploads::is_cancelled(&state, key.operation_id).await => {
+            return platform_http::reject(FailureKind::ArchiveCancelled).into();
+        }
+        Err(Stop::Answer(ended)) => return ended,
+        Err(Stop::Unreadable(error)) => {
+            // The session stays, and the device can ask again.
+            tracing::error!(%error, operation_id = %key.operation_id, "a staged archive could not be read");
+            return platform_http::reject(FailureKind::RequestTimeout).into();
+        }
     };
-    let size = chunks
-        .iter()
-        .fold(0_u64, |sum, chunk| sum.saturating_add(chunk.byte_size));
-    if computed != binding.digest_sha256 || size != binding.declared_size_bytes {
-        return mismatch(&state, &binding, &computed).await;
-    }
     let response = state
         .gateway
         .forward_archive_receipt(crate::gateway::ArchiveReceipt {
@@ -188,12 +235,6 @@ async fn deliver(
         response,
         is_final_refusal,
     }
-}
-
-/// The archive could not be read. The session stays, and the device can ask again.
-fn unreadable(key: &Key, error: &dyn core::fmt::Display) -> Ended {
-    tracing::error!(%error, operation_id = %key.operation_id, "a staged archive could not be read");
-    platform_http::reject(FailureKind::RequestTimeout).into()
 }
 
 /// The importer has the archive. The session lives on for a day without its chunks, so a device that
