@@ -94,16 +94,16 @@ async fn connected_services(state: &ApiState) -> PublicStatusComponent {
     else {
         return unknown_services();
     };
-    let stale = services.iter().any(|service| !service.answers);
+    let silent = services.iter().any(|service| !service.answers);
     PublicStatusComponent {
         id: PublicComponentId::ConnectedServices,
-        state: if stale {
+        state: if silent {
             PublicComponentState::Degraded
         } else {
             PublicComponentState::Operational
         },
         observed_at: answered.into_iter().min().map(WireTimestamp::from_jiff),
-        stale,
+        stale: silent,
     }
 }
 
