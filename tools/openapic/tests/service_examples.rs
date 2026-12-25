@@ -17,6 +17,11 @@ use serde_json::Value;
 const EXAMPLES: &[(&str, &str, &str)] = &[
     ("github", "/v1/gh/repositories", "repositories"),
     ("github", "/v1/gh/repositories/{id}", "repository"),
+    (
+        "github",
+        "/v1/gh/repositories/{id}",
+        "repository-tracked-only",
+    ),
     ("github", "/v1/gh/lists", "lists"),
     ("github", "/v1/gh/account", "account"),
     ("claude", "/v1/claude/conversations", "conversations"),
@@ -93,6 +98,9 @@ const ACTIONS: &[(&str, &[&str])] = &[
             "star",
             "star-partial",
             "star-refused",
+            "untrack",
+            "untrack-still-held",
+            "unstar",
         ],
     ),
 ];
@@ -262,11 +270,12 @@ fn the_described_actions_of_github_take_and_give_what_the_service_does() {
             accepts(&document, request, &example("request"), &at, &mut wrong);
             let mut found = Vec::new();
             compare(&document, answer, &example("answer"), &at, &mut found);
-            // The contract gives `watch` to the answer of `untrack` alone, and none of these is one.
-            let absent = [
-                format!("{at}.watch is described and missing"),
-                format!("{at}.watch is always there and not required"),
-            ];
+            // The contract gives `watch` to the answer of `untrack` alone, so it is not required, and
+            // it is missing exactly in the other answers.
+            let mut absent = vec![format!("{at}.watch is always there and not required")];
+            if !name.starts_with("untrack") {
+                absent.push(format!("{at}.watch is described and missing"));
+            }
             wrong.extend(found.into_iter().filter(|line| !absent.contains(line)));
         }
     }

@@ -1,6 +1,7 @@
 //! The reads below `/v1/gh`: `docs/specs/catalog-read-api.md` of `ratatoskr-github`.
 
 use platform_api_doc::{In, Parameter, ResponseDoc, RouteDoc};
+use ratatoskr_github_contracts::GitHubAccountRef;
 use ratatoskr_identifiers::WireTimestamp;
 use uuid::Uuid;
 
@@ -86,6 +87,9 @@ pub struct GithubList {
 #[derive(Debug, schemars::JsonSchema)]
 #[schemars(transform = every_member)]
 pub struct GithubAccount {
+    /// The value for `account_ref` of a `star` or an `unstar`. It is `null` unless `status` is
+    /// `connected`.
+    pub account_ref: Option<GitHubAccountRef>,
     /// The login at GitHub.
     pub login: Option<String>,
     /// `connected` or `reauthorization_required`.
