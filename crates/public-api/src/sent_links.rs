@@ -52,10 +52,12 @@ fn is_instagram_post(segments: &[&str]) -> bool {
     matches!(*form, "p" | "reel" | "reels" | "tv") && is_code(code, 64)
 }
 
-/// `/@<handle>/post/<code>`.
+/// `/@<handle>/post/<code>`, or `/t/<code>`, because the code alone names a post of Threads.
 fn is_threads_post(segments: &[&str]) -> bool {
-    let [user, "post", code] = segments else {
-        return false;
+    let (user, code) = match segments {
+        ["t", code] => return is_code(code, 128),
+        [user, "post", code] => (user, code),
+        _ => return false,
     };
     let is_handle = user.strip_prefix('@').is_some_and(|handle| {
         matches!(handle.len(), 1..=30)
@@ -97,6 +99,8 @@ mod tests {
             ("https://instagr.am/p/Cx1", Instagram),
             ("https://www.threads.com/@some.user/post/Cx1", Threads),
             ("https://threads.net/@User_1/post/Cx1/?xmt=abc", Threads),
+            ("https://www.threads.com/t/Cx1", Threads),
+            ("https://threads.net/t/Cx1Abc_-Gh/?xmt=abc", Threads),
         ] {
             let (found, permalink) = post_of(url).expect(url);
             assert_eq!(found, provider, "{url}");
@@ -115,6 +119,7 @@ mod tests {
         let long_id = format!("https://x.com/user/status/{}", "1".repeat(20));
         let long_code = format!("https://instagram.com/p/{}", "a".repeat(65));
         let long_handle = format!("https://threads.com/@{}/post/Cx1", "a".repeat(31));
+        let long_short_link = format!("https://threads.com/t/{}", "a".repeat(129));
         let long_link = format!("https://x.com/user/status/20?q={}", "a".repeat(2000));
         for url in [
             "https://example.test/user/status/20",
@@ -137,7 +142,12 @@ mod tests {
             "https://www.instagram.com/p/",
             "https://www.instagram.com/p/a%20b/",
             "https://www.threads.com/@some.user",
-            "https://www.threads.com/t/Cx1",
+            "https://www.threads.com/t",
+            "https://www.threads.com/t/",
+            "https://www.threads.com/t/Cx1/media",
+            "https://www.threads.com/T/Cx1",
+            "https://www.threads.com/@some.user/t/Cx1",
+            "https://www.threads.com/t/a%20b",
             "https://www.threads.com/some.user/post/Cx1",
             "https://www.threads.com/@some.user/post/Cx1/media",
             "ftp://x.com/user/status/20",
@@ -146,6 +156,7 @@ mod tests {
             long_id.as_str(),
             long_code.as_str(),
             long_handle.as_str(),
+            long_short_link.as_str(),
             long_link.as_str(),
         ] {
             assert!(post_of(url).is_none(), "{url}");

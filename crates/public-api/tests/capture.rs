@@ -158,6 +158,7 @@ async fn threads_dot_com_permalinks_are_accepted_for_the_threads_provider() {
         "https://threads.com/@ratatoskr/post/Cx1AbcDefGh",
         "https://www.threads.net/@ratatoskr/post/Cx1AbcDefGh",
         "https://threads.net/@ratatoskr/post/Cx1AbcDefGh",
+        "https://www.threads.com/t/Cx1AbcDefGh",
     ]
     .into_iter()
     .enumerate()

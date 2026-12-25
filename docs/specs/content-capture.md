@@ -56,9 +56,9 @@ A capture of a post goes to the service of its provider and not to the extractor
 |---|---|---|
 | X | `x.com`, `twitter.com`, also with `www.` or `mobile.` | `status` or `statuses`, then an id of 1 to 19 digits; anything may follow |
 | Instagram | `instagram.com`, also with `www.` or `m.`; `instagr.am`, also with `www.` | `/p/`, `/reel/`, `/reels/` or `/tv/` and a code of 1 to 64 characters, also after a user name |
-| Threads | `threads.net`, `threads.com`, also with `www.` | `/@<handle>/post/<code>` |
+| Threads | `threads.net`, `threads.com`, also with `www.` | `/@<handle>/post/<code>` or `/t/<code>`: a handle of 1 to 30 characters, a code of 1 to 128 |
 
-- Every other link goes to the extractor: a profile, a search, a short link such as `t.co`, and a link with
+- Every other link goes to the extractor: a profile, a search, a link of a shortener such as `t.co`, and a link with
   credentials, a port or a character outside ASCII. Platform does not follow a link to find out where it leads.
 - The command carries the link as the user sent it. Only `http` becomes `https`, because the command takes no other
   scheme.
