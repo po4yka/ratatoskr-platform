@@ -286,23 +286,38 @@ async fn terminal_operations_answer_with_current_truth() {
     harness.cleanup().await.expect("cleanup");
 }
 
-/// The Claude importer obeys a cancel, so a request to stop its import reaches it.
+/// Both archive importers obey a cancel, so a request to stop a running import reaches them.
 #[tokio::test]
-async fn a_cancel_of_a_claude_import_publishes_the_command() {
+async fn a_cancel_of_an_archive_import_publishes_the_command() {
     let harness = TestDatabase::create().await.expect("a test database");
     let pool = harness.pool();
     let user = seed(pool, CREDENTIAL, AUDIENCE).await;
     let app = app(state(&harness));
-    let import =
-        seed_reported_by(pool, user, "ai_archive.import", Some("ratatoskr-claude"), 1).await;
 
-    let (status, body) = send(&app, cancel(Some(CREDENTIAL), &import.to_string())).await;
-    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
-    assert_eq!(body["cancellable"], true, "{body}");
-    assert_eq!(
-        outbox_subjects(pool, import).await,
-        vec![(CANCEL_SUBJECT.to_owned(), 1)]
-    );
+    for importer in ["ratatoskr-claude", "ratatoskr-chatgpt"] {
+        let import = seed_reported_by(pool, user, "ai_archive.import", Some(importer), 1).await;
+        let id = import.to_string();
+        let (_, body) = send(&app, read_one(Some(CREDENTIAL), &id)).await;
+        assert_eq!(body["cancellable"], true, "{importer}: {body}");
+
+        let (status, body) = send(&app, cancel(Some(CREDENTIAL), &id)).await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{importer}: {body}");
+        assert_eq!(body["cancellable"], true, "{importer}: {body}");
+        let requested: bool = sqlx::query_scalar(
+            "select cancellation_requested_at is not null
+               from operations.operations where operation_id = $1",
+        )
+        .bind(import)
+        .fetch_one(pool)
+        .await
+        .expect("the operation");
+        assert!(requested, "{importer}");
+        assert_eq!(
+            outbox_subjects(pool, import).await,
+            vec![(CANCEL_SUBJECT.to_owned(), 1)],
+            "{importer}"
+        );
+    }
 
     harness.cleanup().await.expect("cleanup");
 }
@@ -321,8 +336,8 @@ async fn an_operation_that_nothing_can_stop_refuses_the_request() {
     let import = seed_reported_by(
         pool,
         user,
-        "ai_archive.import",
-        Some("ratatoskr-chatgpt"),
+        "social_export.import",
+        Some("ratatoskr-threads"),
         2,
     )
     .await;

@@ -587,8 +587,8 @@ impl Upload {
     }
 }
 
-/// Until the delivery starts, only Platform works on the import, so Platform ends it, also for an
-/// importer that obeys no cancel.
+/// Until the delivery starts, only Platform works on the import, so Platform ends it, and no command
+/// goes to the importer.
 #[tokio::test]
 async fn a_cancel_during_the_upload_ends_the_import() {
     let mut importer = Importer::start().await;
@@ -651,9 +651,10 @@ async fn the_same_archive_can_be_sent_again_after_a_cancel() {
     edge.harness.cleanup().await.expect("cleanup");
 }
 
-/// An importer that got one byte decides itself, and the one for `ChatGPT` archives obeys no cancel.
+/// An importer that got one byte decides itself, so Platform records the request and tells it. The
+/// upload stays, because a delivery that failed can be repeated.
 #[tokio::test]
-async fn a_cancel_after_the_delivery_began_changes_nothing() {
+async fn a_cancel_after_the_delivery_began_goes_to_the_importer() {
     let mut importer = Importer::start().await;
     importer.answer.store(503, Ordering::SeqCst);
     let edge = Edge::start(&importer, Duration::from_millis(50)).await;
@@ -661,15 +662,16 @@ async fn a_cancel_after_the_delivery_began_changes_nothing() {
     assert_running(&edge.finalize(&upload).await);
     importer.wait_until_it_began().await;
 
-    assert!(!edge.is_cancellable(&upload).await);
+    assert!(edge.is_cancellable(&upload).await);
     let (status, body) = edge.cancel(&upload).await;
-    assert_eq!(status, StatusCode::CONFLICT, "{body}");
-    assert_eq!(body["code"], "platform.operation.not_cancellable");
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    assert_eq!(body["status"], "accepted", "{body}");
+    assert_eq!(edge.cancel_commands().await, 1);
 
     // A delivery that failed can have left something at the importer.
     importer.go.add_permits(1);
     importer.wait_until_it_ended().await;
-    assert!(!edge.is_cancellable(&upload).await);
+    assert!(edge.is_cancellable(&upload).await);
     assert_eq!(edge.session_state(&upload).await, "open");
     assert!(edge.directory(&upload).exists());
 
@@ -752,8 +754,9 @@ async fn race(cancel_is_first: bool) {
         assert!(!edge.directory(&upload).exists());
     } else {
         assert_eq!(finalized.0, StatusCode::OK, "{}", finalized.1);
-        assert_eq!(cancelled.0, StatusCode::CONFLICT, "{}", cancelled.1);
-        assert_eq!(cancelled.1["code"], "platform.operation.not_cancellable");
+        assert_eq!(cancelled.0, StatusCode::ACCEPTED, "{}", cancelled.1);
+        assert_ne!(cancelled.1["status"], "cancelled");
+        assert_eq!(edge.cancel_commands().await, 1);
         assert_eq!(edge.session_state(&upload).await, "finalized");
     }
     connection.close().await.expect("the connection ends");

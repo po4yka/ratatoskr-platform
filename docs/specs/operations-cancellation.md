@@ -27,9 +27,8 @@ does the work, Platform ends it.
   Knowledge stops the analysis.
 - An `ai_archive.import` of either provider until the [delivery](ai-archive-acceptance.md#a-cancel) to its importer
   starts. Platform ends the import and removes the upload in the transaction that records the request.
-- An `ai_archive.import` of the provider `claude` after that: the importer stops it until the commit of the import,
-  and the raw archive stays. An import of a ChatGPT archive cannot be stopped after the delivery started, also when
-  the delivery failed and can be repeated.
+- An `ai_archive.import` of either provider after that: the importer stops it until the commit of the import, and the
+  raw archive stays.
 - A `social_export.import` until the [delivery](social-export-acceptance.md) to its service starts, in the same way.
   Afterwards nothing stops it.
 - A capture of a PDF file has no operation while its bytes arrive ([file capture](file-capture.md)). A client that
@@ -47,8 +46,8 @@ does the work, Platform ends it.
 - Edge provisions one durable for each service that reads the command: `ratatoskr_extractor_operation_cancels`,
   `ratatoskr_knowledge_operation_cancels`, `ratatoskr_chatgpt_operation_cancels` and
   `ratatoskr_claude_operation_cancels`. Each durable gets every cancellation, so a service acknowledges and
-  ignores a command for an operation that it does not run. The durable of the ChatGPT importer does not make its
-  import cancellable: that is the table in `crates/operations/src/cancel.rs`.
+  ignores a command for an operation that it does not run. A durable alone makes no work cancellable: that is the
+  table in `crates/operations/src/cancel.rs`.
 - A cancel that Platform carries out itself publishes no command. It has the same audit record.
 - The recorded request, the audit record (`platform.operation.cancel_requested`) and the outbox row commit
   together. A rollback leaves none of them. The audit record keeps the correlation id of the original acceptance.
@@ -59,7 +58,7 @@ does the work, Platform ends it.
 - A row lock covers the decision, so a cancel, a report and the stale-operation reaper never interleave. The
   first terminal status stands, later cancels answer with it, and no command is published after it.
 - A cancel and the start of an archive delivery take the same row lock. When the cancel is first, no byte goes to the
-  importer. When the delivery is first, the cancel gets the answer for a running import
+  importer. When the delivery is first, the importer gets the command, and the delivery goes on
   (tests: `crates/public-api/tests/archive_deliveries.rs`).
 - A report that arrives after the request keeps its own terminal status. The recorded request stays in the
   audit trail.
