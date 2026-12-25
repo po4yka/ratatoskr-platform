@@ -84,7 +84,8 @@ pub const PLATFORM_RATE_LIMIT_DECISIONS_TOTAL: &str = "platform_rate_limit_decis
 /// `platform_operation_transitions_total{outcome}` — counter. `ARCHITECTURE.md` S16 item 3, the
 /// transition half.
 ///
-/// `outcome` is one of the four `Transition` variants: `advance`, `duplicate`, `stale`, `conflict`.
+/// `outcome` is one of the `Transition` variants: `advance`, `progress`, `duplicate`, `stale`,
+/// `conflict`.
 /// `crates/operations/src/transition.rs` has described two of them as "a no-op plus a counter" and
 /// "ignored plus a counter" since milestone 3; this is that counter.
 ///

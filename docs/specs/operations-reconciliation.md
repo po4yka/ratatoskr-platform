@@ -7,9 +7,10 @@ failure or partial success. The decision is in [ADR-0014](../adr/0014-stale-oper
 
 - An operation is stale when it is `accepted`, `queued` or `running`, and the newest recorded fact about it is
   older than the window. A fact is a change of status or an entry in the progress history.
-- Only a report that advances the status writes a progress entry. A repeated report with the same status
-  records nothing, so it does not keep an operation alive. Work that stays `running` for longer than the window
-  is ended too.
+- A report that advances the status writes a progress entry, and so does one with a
+  [new stage or percentage](operation-report-projection.md#a-new-stage-under-the-same-status). A report that repeats
+  both adds no entry, so it does not keep an operation alive. Work that stays in one stage without news for longer than
+  the window is ended too.
 - An operation with a live upload session is not stale, however old its last fact is. A session is live until it
   expires, unless it is `failed`. The upload of an archive takes [up to 7 days](ai-archive-acceptance.md#open-and-resume),
   and no chunk is a fact of the operation.

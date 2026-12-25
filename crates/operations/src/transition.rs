@@ -5,7 +5,7 @@
 //! 1 so that this milestone transcribes an accepted decision instead of inventing one under schema
 //! pressure.
 //!
-//! The four outcomes matter and a boolean would lose them. Under at-least-once delivery
+//! The outcomes matter and a boolean would lose them. Under at-least-once delivery
 //! (`ARCHITECTURE.md` S19 invariant 7) a duplicate and a late-arriving older status are NORMAL
 //! traffic, not errors; only two producers claiming different terminal outcomes is a defect.
 
@@ -17,6 +17,10 @@ use ratatoskr_operation_contracts::OperationStatus;
 pub enum Transition {
     /// Legal. The projection must apply the carried status.
     Advance(OperationStatus),
+    /// The same status with a newer stage or percentage. [`apply`] never returns it, because the
+    /// status alone cannot tell: [`crate::record_report`] decides it for what `apply` calls a
+    /// duplicate.
+    Progress,
     /// The identical status re-delivered. A no-op plus a counter — this is what makes at-least-once
     /// redelivery idempotent.
     Duplicate,

@@ -8,6 +8,7 @@
 use platform_eventing::Outcome;
 use platform_eventing::{EventingError, Handler, Incoming};
 use ratatoskr_error_contracts::{ErrorEnvelope, WarningEnvelope};
+use ratatoskr_identifiers::WireTimestamp;
 use ratatoskr_operation_contracts::{OperationReported, OperationResultRef, OperationStatus};
 use uuid::Uuid;
 
@@ -34,16 +35,20 @@ impl Handler for ProgressProjection {
             return Ok(Outcome::Rejected);
         }
 
-        let outcome = crate::record_status(
-            transaction,
-            report.operation_id,
-            report.status,
-            report.stage.as_deref(),
-            report.progress_percent,
-            None,
-            now,
-        )
-        .await;
+        let status_report = crate::StatusReport {
+            status: report.status,
+            stage: report.stage.as_deref(),
+            progress_percent: report.progress_percent,
+            message: None,
+            reported_at: message
+                .payload
+                .get("occurred_at")
+                .and_then(serde_json::Value::as_str)
+                .and_then(|instant| WireTimestamp::parse(instant).ok())
+                .map(WireTimestamp::as_jiff),
+        };
+        let outcome =
+            crate::record_report(transaction, report.operation_id, &status_report, now).await;
 
         let (transition, operation) = match outcome {
             Ok(applied) => applied,
@@ -109,9 +114,9 @@ impl Handler for ProgressProjection {
         }
 
         Ok(match transition {
-            Transition::Advance(_) => Outcome::Applied,
+            Transition::Advance(_) | Transition::Progress => Outcome::Applied,
             Transition::Duplicate | Transition::Stale => Outcome::Skipped,
-            // `record_status` cannot return `Conflict` here; it is handled above.
+            // `record_report` cannot return `Conflict` here; it is handled above.
             Transition::Conflict => Outcome::Rejected,
         })
     }

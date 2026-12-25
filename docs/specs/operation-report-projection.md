@@ -26,8 +26,23 @@ stays readable.
 - A report that fails one of the authority checks below.
 - A second, different terminal status. This is also logged as an error.
 
-An older status after a newer one is stale, and the same status again is a duplicate. Both are normal traffic,
-leave the status unchanged and write no progress entry.
+An older status after a newer one is stale, and the same status with the same stage and progress is a duplicate. Both
+are normal traffic, leave the snapshot unchanged and write no progress entry.
+
+## A new stage under the same status
+
+- A report with the status that an `accepted`, `queued` or `running` operation has already, but with another stage or
+  percentage, changes these two and adds one progress entry. The status and `status_changed_at` stay. The event
+  stream then sends the entry, and no notification is raised.
+- A stage or a percentage that the report leaves out keeps its value.
+- Only a newer report does this. `occurred_at` of the envelope decides, not the arrival: a report that is as old as
+  the newest one taken or older is stale, also when it arrives for the first time. A report without a valid
+  `occurred_at` can advance the status, but it never changes the stage alone.
+- A newer report that repeats the stage and the percentage writes no entry. It counts as the newest one, so a report
+  from before it changes nothing afterwards.
+- After a terminal status no stage changes.
+
+Tests: `crates/operations/tests/stages.rs`.
 
 ## A capture with an analysis
 

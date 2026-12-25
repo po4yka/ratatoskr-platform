@@ -9,9 +9,9 @@
 //!
 //! Liveness is the newest observed fact about an operation — `greatest(status_changed_at,
 //! max(operation_progress.observed_at))` — and not the status-change time alone, because
-//! `status_changed_at` moves only on an applied ADVANCE: a worker reporting progress every minute
-//! without ever changing status is alive, and harvesting on status age would kill healthy
-//! long-running work on any threshold an operator could plausibly set.
+//! `status_changed_at` moves only on an applied ADVANCE. A worker that reports a new stage or a new
+//! percentage under the same status adds a progress entry, so it is alive. A worker that repeats the
+//! same report adds none, so silence and a repetition count the same.
 //!
 //! An upload is work too, and its chunks are no facts of the operation. An operation whose upload
 //! session has not failed and has not expired is therefore alive. The session of a delivered archive
