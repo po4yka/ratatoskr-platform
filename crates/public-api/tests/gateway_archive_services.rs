@@ -94,6 +94,8 @@ async fn fixture() -> (TestDatabase, Uuid, Router, Arc<Mutex<Vec<Seen>>>) {
         routes,
         ..GatewayConfig::default()
     });
+    api.gateway.refresh_capabilities().await;
+    seen.lock().expect("the record").clear();
     api.health.set_archive_receipt_ready("claude", true);
     api.health.set_archive_report_ready("claude", true);
     (harness, user, app(api), seen)
@@ -137,6 +139,34 @@ async fn a_read_reaches_the_service_of_its_prefix_with_the_session_user() {
         .expect("a request");
     assert_eq!(send(&app, anonymous).await.0, StatusCode::UNAUTHORIZED);
     assert!(seen.lock().expect("the record").is_empty());
+
+    harness.cleanup().await.expect("cleanup");
+}
+
+/// A client takes the section of a service as the sign that the deployment routes it.
+#[tokio::test]
+async fn each_routed_archive_service_has_its_section_in_the_capabilities() {
+    let (harness, _, app, _) = fixture().await;
+
+    let (status, body) = send(&app, request("GET", "/v1/capabilities")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let sections: Vec<_> = body["services"]
+        .as_array()
+        .expect("the sections")
+        .iter()
+        .map(|section| {
+            (
+                section["service"].clone(),
+                section["document"]["service"].clone(),
+                section["stale"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        sections,
+        ["chatgpt", "claude"].map(|name| (name.into(), name.into(), false.into())),
+        "{body}"
+    );
 
     harness.cleanup().await.expect("cleanup");
 }

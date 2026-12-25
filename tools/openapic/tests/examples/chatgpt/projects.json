@@ -1,0 +1,11 @@
+{
+  "items": [
+    {
+      "description": "Invented fixture only",
+      "first_seen_at": "2026-12-24T12:00:00Z",
+      "source_id": "01991000-0000-7000-8000-000000000001",
+      "title": "Synthetic project"
+    }
+  ],
+  "next_cursor": null
+}

@@ -24,6 +24,26 @@ const EXAMPLES: &[(&str, &str, &str)] = &[
     ),
     ("github", "/v1/gh/lists", "lists"),
     ("github", "/v1/gh/account", "account"),
+    ("chatgpt", "/v1/chatgpt/conversations", "conversations"),
+    (
+        "chatgpt",
+        "/v1/chatgpt/conversations/{source_id}",
+        "conversation",
+    ),
+    (
+        "chatgpt",
+        "/v1/chatgpt/conversations/{source_id}/messages",
+        "messages",
+    ),
+    (
+        "chatgpt",
+        "/v1/chatgpt/conversations/{source_id}/messages/{message_id}/parts/{index}",
+        "message-part",
+    ),
+    ("chatgpt", "/v1/chatgpt/projects", "projects"),
+    ("chatgpt", "/v1/chatgpt/projects/{source_id}", "project"),
+    ("chatgpt", "/v1/chatgpt/imports", "imports"),
+    ("chatgpt", "/v1/chatgpt/imports/{import_id}", "import"),
     ("claude", "/v1/claude/conversations", "conversations"),
     (
         "claude",

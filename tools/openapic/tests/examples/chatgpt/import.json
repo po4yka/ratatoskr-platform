@@ -1,0 +1,34 @@
+{
+  "acquisition": "consumer_export",
+  "archive_id": "01991000-0000-7000-8000-000000000011",
+  "completeness": {
+    "counts": {
+      "ambiguous_files": 0,
+      "assets": 0,
+      "attachments_too_large": 0,
+      "conversations": 2,
+      "facts_too_large": 0,
+      "gaps": 1,
+      "messages": 7,
+      "missing_files": 1,
+      "missing_parts": 0,
+      "missing_trees": 0,
+      "replaced_characters": 0,
+      "unknown_files": 0,
+      "unknown_records": 0,
+      "unlinked_messages": 0,
+      "unreadable_files": 0,
+      "unreadable_records": 0,
+      "unreadable_times": 0
+    },
+    "status": "structurally_partial",
+    "warnings": [
+      "missing_file"
+    ]
+  },
+  "finished_at": "2026-12-24T12:00:00Z",
+  "import_id": "01991000-0000-7000-8000-000000000012",
+  "received_at": "2026-12-24T12:00:00Z",
+  "size_bytes": 3093,
+  "state": "partial"
+}

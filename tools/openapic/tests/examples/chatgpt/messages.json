@@ -1,0 +1,115 @@
+{
+  "items": [
+    {
+      "created_at": "2026-11-01T08:00:00.5Z",
+      "message_id": "01991000-0000-7000-8000-000000000006",
+      "parent_message_id": null,
+      "part_count": 2,
+      "parts": [
+        {
+          "format": "plain",
+          "index": 0,
+          "kind": "text",
+          "name": null,
+          "next_cursor": null,
+          "text": "Which soil suits <roses>?"
+        },
+        {
+          "format": "json",
+          "index": 1,
+          "kind": "attachment",
+          "name": "soil.txt",
+          "next_cursor": null,
+          "text": "{\"id\": \"file-Aa11Bb22Cc33Dd44Ee55\", \"name\": \"soil.txt\", \"size\": 4, \"mime_type\": \"text/plain\"}"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "created_at": "2026-11-01T08:00:00.5Z",
+      "message_id": "01991000-0000-7000-8000-000000000007",
+      "parent_message_id": "01991000-0000-7000-8000-000000000006",
+      "part_count": 1,
+      "parts": [
+        {
+          "format": "json",
+          "index": 0,
+          "kind": "thinking",
+          "name": null,
+          "next_cursor": null,
+          "text": "{\"thoughts\": [{\"content\": \"Roses like loam.\", \"summary\": \"Soil\"}], \"content_type\": \"thoughts\"}"
+        }
+      ],
+      "role": "assistant"
+    },
+    {
+      "created_at": "2026-11-01T08:00:00.5Z",
+      "message_id": "01991000-0000-7000-8000-000000000008",
+      "parent_message_id": "01991000-0000-7000-8000-000000000007",
+      "part_count": 1,
+      "parts": [
+        {
+          "format": "json",
+          "index": 0,
+          "kind": "tool_call",
+          "name": "python",
+          "next_cursor": null,
+          "text": "{\"text\": \"ph(6.5)\", \"language\": \"unknown\", \"content_type\": \"code\"}"
+        }
+      ],
+      "role": "assistant"
+    },
+    {
+      "created_at": "2026-11-01T08:00:00.5Z",
+      "message_id": "01991000-0000-7000-8000-000000000009",
+      "parent_message_id": "01991000-0000-7000-8000-000000000008",
+      "part_count": 1,
+      "parts": [
+        {
+          "format": "json",
+          "index": 0,
+          "kind": "tool_result",
+          "name": "python",
+          "next_cursor": null,
+          "text": "{\"text\": \"ok\", \"content_type\": \"execution_output\"}"
+        }
+      ],
+      "role": "tool"
+    },
+    {
+      "created_at": "2026-11-01T08:00:00.5Z",
+      "message_id": "01991000-0000-7000-8000-000000000010",
+      "parent_message_id": "01991000-0000-7000-8000-000000000009",
+      "part_count": 1,
+      "parts": [
+        {
+          "format": "plain",
+          "index": 0,
+          "kind": "text",
+          "name": null,
+          "next_cursor": null,
+          "text": "Loam."
+        }
+      ],
+      "role": "assistant"
+    },
+    {
+      "created_at": "2026-11-01T08:00:00.5Z",
+      "message_id": "01991000-0000-7000-8000-000000000005",
+      "parent_message_id": "01991000-0000-7000-8000-000000000009",
+      "part_count": 1,
+      "parts": [
+        {
+          "format": "plain",
+          "index": 0,
+          "kind": "text",
+          "name": null,
+          "next_cursor": null,
+          "text": "Clay works too."
+        }
+      ],
+      "role": "assistant"
+    }
+  ],
+  "next_cursor": null
+}

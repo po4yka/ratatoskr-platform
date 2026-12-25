@@ -792,6 +792,538 @@
         "title": "ChannelUsername",
         "type": "string"
       },
+      "ChatGptConversation": {
+        "description": "One conversation in the listing.",
+        "properties": {
+          "created_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the conversation began, as the export says."
+          },
+          "project_id": {
+            "description": "The `source_id` of the project, or `null` while the project is not imported.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_id": {
+            "description": "The identity of the conversation, also for the way to its analysis.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": {
+            "description": "The title that the provider gave, as plain text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it last changed, as the export says."
+          }
+        },
+        "required": [
+          "created_at",
+          "project_id",
+          "source_id",
+          "title",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "ChatGptConversationDetail": {
+        "description": "One conversation.",
+        "properties": {
+          "created_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the conversation began, as the export says."
+          },
+          "current_message_id": {
+            "description": "The last message of the branch that the provider showed: its parents up to the start are the visible\nconversation. `null` when the export names no message there.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message_count": {
+            "description": "How many messages the archive holds, all branches together.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "project_id": {
+            "description": "The `source_id` of the project, or `null` while the project is not imported.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_id": {
+            "description": "The identity of the conversation, also for the way to its analysis.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": {
+            "description": "The title that the provider gave, as plain text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it last changed, as the export says."
+          }
+        },
+        "required": [
+          "created_at",
+          "current_message_id",
+          "message_count",
+          "project_id",
+          "source_id",
+          "title",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "ChatGptConversationPage": {
+        "description": "One page of a listing, the first entry first.",
+        "properties": {
+          "items": {
+            "description": "The entries of this page.",
+            "items": {
+              "$ref": "#/components/schemas/ChatGptConversation"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "The `cursor` of the next page, or `null` on the last one. It has no meaning for a client.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
+      "ChatGptImport": {
+        "description": "One import of an archive.",
+        "properties": {
+          "acquisition": {
+            "description": "How the archive was obtained, for example `consumer_export`.",
+            "type": "string"
+          },
+          "archive_id": {
+            "description": "The identity of the archive.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "completeness": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChatGptImportCompleteness"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the import found, or `null` until there is a report."
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the import ended."
+          },
+          "import_id": {
+            "description": "The identity of the import.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "received_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the archive arrived. The listing follows this time."
+          },
+          "size_bytes": {
+            "description": "The size of the archive.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "`pending` until the import ended, then `completed`, `partial`, `failed`, `quarantined` or\n`cancelled`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "acquisition",
+          "archive_id",
+          "completeness",
+          "finished_at",
+          "import_id",
+          "received_at",
+          "size_bytes",
+          "state"
+        ],
+        "type": "object"
+      },
+      "ChatGptImportCompleteness": {
+        "description": "What an import found.",
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "description": "The counts of the report by name, for example `conversations`, `messages` or `missing_parts`.\nA later release of the service can add a name.",
+            "type": "object"
+          },
+          "status": {
+            "description": "How much of the archive was read, for example `structurally_partial`.",
+            "type": "string"
+          },
+          "warnings": {
+            "description": "Codes of what is missing or was not understood.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "counts",
+          "status",
+          "warnings"
+        ],
+        "type": "object"
+      },
+      "ChatGptImportPage": {
+        "description": "One page of a listing, the first entry first.",
+        "properties": {
+          "items": {
+            "description": "The entries of this page.",
+            "items": {
+              "$ref": "#/components/schemas/ChatGptImport"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "The `cursor` of the next page, or `null` on the last one. It has no meaning for a client.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
+      "ChatGptMessage": {
+        "description": "One message.",
+        "properties": {
+          "created_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was written, as the export says."
+          },
+          "message_id": {
+            "description": "The identity of the message.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "parent_message_id": {
+            "description": "The message that this one follows. Messages with the same parent are alternatives.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "part_count": {
+            "description": "How many parts the message has.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "parts": {
+            "description": "The first parts: all of them, unless the message fills the page alone. The route of a part\ngives the others by their `index`.",
+            "items": {
+              "$ref": "#/components/schemas/ChatGptMessagePart"
+            },
+            "type": "array"
+          },
+          "role": {
+            "description": "`user`, `assistant`, `system`, `tool`, `internal` or `unknown`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "created_at",
+          "message_id",
+          "parent_message_id",
+          "part_count",
+          "parts",
+          "role"
+        ],
+        "type": "object"
+      },
+      "ChatGptMessagePage": {
+        "description": "One page of a listing, the first entry first.",
+        "properties": {
+          "items": {
+            "description": "The entries of this page.",
+            "items": {
+              "$ref": "#/components/schemas/ChatGptMessage"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "The `cursor` of the next page, or `null` on the last one. It has no meaning for a client.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
+      "ChatGptMessagePart": {
+        "description": "One part of a message.",
+        "properties": {
+          "format": {
+            "description": "`plain`, or `json` when `text` is the value as the provider wrote it. That parses only when it is\nread to its end.",
+            "type": "string"
+          },
+          "index": {
+            "description": "The place of the part in its message, from zero.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "`text`, `thinking`, `tool_call`, `tool_result`, `context`, `image`, `file`, `attachment` or\n`unknown`. `context` is the standing instructions that repeat in every conversation. An\n`attachment` is a file that the user added; its text is what the export says about it.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The file of an `attachment`, or the tool that a `tool_call` goes to or that wrote a `tool_result`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "next_cursor": {
+            "description": "The `cursor` of the next page of the text at the route of this part, or `null` at its end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "description": "The text or its first page, as plain text that can contain markup.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "format",
+          "index",
+          "kind",
+          "name",
+          "next_cursor",
+          "text"
+        ],
+        "type": "object"
+      },
+      "ChatGptProject": {
+        "description": "One project in the listing.",
+        "properties": {
+          "description": {
+            "description": "The description, as plain text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "first_seen_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the archive first saw it. The listing follows this time."
+          },
+          "source_id": {
+            "description": "The identity of the project, also for the way to its analysis.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": {
+            "description": "The name of the project, as plain text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "description",
+          "first_seen_at",
+          "source_id",
+          "title"
+        ],
+        "type": "object"
+      },
+      "ChatGptProjectDetail": {
+        "description": "One project.",
+        "properties": {
+          "conversation_count": {
+            "description": "How many conversations the archive holds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "description": {
+            "description": "The description, as plain text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "first_seen_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the archive first saw it."
+          },
+          "instructions": {
+            "description": "The instructions or a page of them, or `null` when the project has none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "next_cursor": {
+            "description": "The `cursor` of the next page of the instructions, or `null` at their end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_id": {
+            "description": "The identity of the project, also for the way to its analysis.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": {
+            "description": "The name of the project, as plain text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "conversation_count",
+          "description",
+          "first_seen_at",
+          "instructions",
+          "next_cursor",
+          "source_id",
+          "title"
+        ],
+        "type": "object"
+      },
+      "ChatGptProjectPage": {
+        "description": "One page of a listing, the first entry first.",
+        "properties": {
+          "items": {
+            "description": "The entries of this page.",
+            "items": {
+              "$ref": "#/components/schemas/ChatGptProject"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "The `cursor` of the next page, or `null` on the last one. It has no meaning for a client.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
       "ClaudeArtifact": {
         "description": "One Artifact.",
         "properties": {
@@ -10533,6 +11065,1068 @@
         "summary": "Subscribe to or unsubscribe from a public channel",
         "tags": [
           "channel-digests"
+        ]
+      }
+    },
+    "/v1/chatgpt/conversations": {
+      "get": {
+        "description": "The conversations of the user, newest first.",
+        "operationId": "listChatGptConversations",
+        "parameters": [
+          {
+            "description": "Only the conversations of the project with this `source_id`.",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size from 1 through 100; defaults to 25.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the page before, with the same filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatGptConversationPage"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The user has no such project."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "List the archived conversations",
+        "tags": [
+          "chatgpt"
+        ]
+      }
+    },
+    "/v1/chatgpt/conversations/{source_id}": {
+      "get": {
+        "description": "One conversation, without its messages.",
+        "operationId": "readChatGptConversation",
+        "parameters": [
+          {
+            "description": "The `source_id` of a conversation.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatGptConversationDetail"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The user has no such conversation."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Read one conversation",
+        "tags": [
+          "chatgpt"
+        ]
+      }
+    },
+    "/v1/chatgpt/conversations/{source_id}/messages": {
+      "get": {
+        "description": "The messages, each after its parent, all branches together. A page ends early when it is full, so only a `next_cursor` of `null` is the end. Each part brings the start of its text. When the message of a cursor has another place now or is gone, the cursor is `400`; read from the start then.",
+        "operationId": "listChatGptMessages",
+        "parameters": [
+          {
+            "description": "The `source_id` of a conversation.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size from 1 through 100; defaults to 25.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the page before, with the same filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatGptMessagePage"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The user has no such conversation."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "List the messages of a conversation",
+        "tags": [
+          "chatgpt"
+        ]
+      }
+    },
+    "/v1/chatgpt/conversations/{source_id}/messages/{message_id}/parts/{index}": {
+      "get": {
+        "description": "One part with its text in pages. A cursor of a text that changed since is `400`; read from the start then.",
+        "operationId": "readChatGptMessagePart",
+        "parameters": [
+          {
+            "description": "The `source_id` of a conversation.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The identity of a message.",
+            "in": "path",
+            "name": "message_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The place of the part.",
+            "in": "path",
+            "name": "index",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the answer before, for the next page of a long text.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatGptMessagePart"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The user has no such part of a message."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Read one part of a message",
+        "tags": [
+          "chatgpt"
+        ]
+      }
+    },
+    "/v1/chatgpt/imports": {
+      "get": {
+        "description": "The imports of the user, the archive that arrived last first.",
+        "operationId": "listChatGptImports",
+        "parameters": [
+          {
+            "description": "Page size from 1 through 100; defaults to 25.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the page before, with the same filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatGptImportPage"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This deployment does not serve the route."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "List the imports of archives",
+        "tags": [
+          "chatgpt"
+        ]
+      }
+    },
+    "/v1/chatgpt/imports/{import_id}": {
+      "get": {
+        "description": "One import and what it found.",
+        "operationId": "readChatGptImport",
+        "parameters": [
+          {
+            "description": "The identity of an import.",
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatGptImport"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The user has no such import."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Read one import",
+        "tags": [
+          "chatgpt"
+        ]
+      }
+    },
+    "/v1/chatgpt/projects": {
+      "get": {
+        "description": "The projects of the user, the newest in the archive first.",
+        "operationId": "listChatGptProjects",
+        "parameters": [
+          {
+            "description": "Page size from 1 through 100; defaults to 25.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the page before, with the same filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatGptProjectPage"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This deployment does not serve the route."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "List the archived projects",
+        "tags": [
+          "chatgpt"
+        ]
+      }
+    },
+    "/v1/chatgpt/projects/{source_id}": {
+      "get": {
+        "description": "One project with its instructions in pages.",
+        "operationId": "readChatGptProject",
+        "parameters": [
+          {
+            "description": "The `source_id` of a project.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the answer before, for the next page of a long text.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatGptProjectDetail"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The user has no such project."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Read one project",
+        "tags": [
+          "chatgpt"
         ]
       }
     },

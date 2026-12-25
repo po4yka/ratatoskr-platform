@@ -5,6 +5,7 @@
 //! its service, and `tools/openapic/tests/service_examples.rs` compares each type with an answer of
 //! that service.
 
+pub mod chatgpt;
 pub mod claude;
 pub mod github;
 pub mod github_actions;
@@ -139,6 +140,7 @@ pub fn docs() -> impl Iterator<Item = RouteDoc> {
     github::DOCS
         .into_iter()
         .chain(github_actions::DOCS)
+        .chain(chatgpt::docs())
         .chain(claude::docs())
         .chain(threads::DOCS)
         .chain(instagram::DOCS)
@@ -149,6 +151,7 @@ pub fn docs() -> impl Iterator<Item = RouteDoc> {
 pub(crate) fn register(generator: &mut schemars::SchemaGenerator) {
     github::register(generator);
     github_actions::register(generator);
+    chatgpt::register(generator);
     claude::register(generator);
     threads::register(generator);
     instagram::register(generator);
