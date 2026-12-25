@@ -189,9 +189,9 @@ configuration archive overwrites `/etc` paths by design.
    day=YYYY-MM-DD
    base="${RATATOSKR_OFFHOST_PREFIX:-ratatoskr-platform}/$day"
    config_key=$(aws s3api list-objects-v2 --bucket "$RATATOSKR_OFFHOST_BUCKET" \
-     --prefix "$base/configuration/" --query 'Contents[0].Key' --output text)
+     --prefix "$base/configuration/" --query 'Contents[-1].Key' --output text)
    dump_key=$(aws s3api list-objects-v2 --bucket "$RATATOSKR_OFFHOST_BUCKET" \
-     --prefix "$base/postgresql/" --query 'Contents[0].Key' --output text)
+     --prefix "$base/postgresql/" --query 'Contents[-1].Key' --output text)
    test "$config_key" != None && test "$dump_key" != None
    aws s3 cp "s3://$RATATOSKR_OFFHOST_BUCKET/$config_key" /root/configuration.tar.age
    aws s3 cp "s3://$RATATOSKR_OFFHOST_BUCKET/$dump_key" /root/ratatoskr.dump.age
@@ -204,20 +204,90 @@ configuration archive overwrites `/etc` paths by design.
 
 3. Recreate the NATS nkey and its non-backed-up seed following `deploy/nats/README.md`; restore the
    three Platform service units and environment files from the configuration archive before any
-   Platform service starts. Recreate the PostgreSQL database/roles with
-   `deploy/postgres/01-database-and-roles.sql`, then restore the remote dump and grants:
+   Platform service starts. Stop every Ratatoskr service that the installation started, because an
+   open session stops the restore of the database. Then make the roles and restore the dump:
 
    ```bash
+   sudo systemctl stop 'ratatoskr-*.timer' 'ratatoskr-*.service'
    docker exec -i shared-postgres psql -U postgres -d postgres < deploy/postgres/01-database-and-roles.sql
-   sudo sh -c 'docker exec -i shared-postgres pg_restore -U postgres --dbname=ratatoskr \
-     --no-owner --exit-on-error < /root/ratatoskr.dump'
-   docker exec -i shared-postgres psql -U postgres -d ratatoskr < deploy/postgres/02-grants.sql
+   sudo sh -c 'docker exec -i shared-postgres pg_restore -U postgres --dbname=postgres \
+     --clean --if-exists --create --exit-on-error < /root/ratatoskr.dump'
+   ```
+
+   `--create` drops the empty database and makes it again from the dump, with its locale, its owners
+   and its grants. **Do not use `--no-owner`:** every table would belong to `postgres`, and the
+   services could not write to their own schemas. Each role that owns something in the dump has to
+   exist first, those of the other services included.
+4. [Put the files of the services back](#restore-the-files-of-the-services), while the services are
+   still stopped.
+5. Start the services:
+
+   ```bash
    sudo systemctl enable --now ratatoskr-edge ratatoskr-ingest ratatoskr-scheduler
    ```
 
-4. Remove the temporary decrypted files and identity when the restore is checked. A remote Borg
-   export, if there is one, is an additional recovery artifact; Platform state is restored from the
-   database dump and configuration archive, not from another service's blobs.
+6. Remove the temporary decrypted files and identity when the restore is checked. A remote Borg
+   export, if there is one, is an additional recovery artifact.
+
+### Restore the files of the services
+
+The database comes first, and no service runs before the files are back. The private age key stays on
+the computer of the owner, so that computer decrypts. It needs a checkout of this repository, Python
+3.11 or newer, `age`, AWS CLI v2, the recovery-only S3 credential in the environment (`RATATOSKR_OFFHOST_BUCKET`,
+`RATATOSKR_OFFHOST_PREFIX` when it is set on the host, and the AWS variables), and room for all files.
+
+1. Download, decrypt and check. Take the same day as for the dump, and a folder outside every Git checkout,
+   because the files are private data in the clear:
+
+   ```bash
+   python3 deploy/backup/ratatoskr-offhost-files.py fetch --date "$day" \
+     --identity /secure/offhost-recovery.agekey --out ~/ratatoskr-restored-files
+   ```
+
+   `PASS` means that every file of the list is there with the right digest. `FAIL` names each file that
+   is missing; the others are there and can go to the host. The same command again goes on where it
+   ended. A new day needs a new folder.
+2. Send the files to the new host. The playbook has made the blob roots by then:
+
+   ```bash
+   python3 deploy/backup/ratatoskr-offhost-files.py stream ~/ratatoskr-restored-files |
+     ssh HOST sudo /usr/local/bin/ratatoskr-offhost-files.py unpack
+   ```
+
+   When `sudo` asks for a password there, it cannot do so in a pipe. Then use a file on the NVMe:
+
+   ```bash
+   ssh -t HOST 'sudo install -d -m 0700 -o "$USER" /mnt/nvme/restore'
+   python3 deploy/backup/ratatoskr-offhost-files.py stream ~/ratatoskr-restored-files |
+     ssh HOST 'umask 077; cat > /mnt/nvme/restore/files.tar'
+   ssh -t HOST 'sudo sh -c "/usr/local/bin/ratatoskr-offhost-files.py unpack < /mnt/nvme/restore/files.tar" &&
+     rm /mnt/nvme/restore/files.tar'
+   ```
+
+   `unpack` ends with `PASS` and the number of files. After any failure run it again: it keeps what is
+   good. It takes the owner and the modes from the root of each service.
+3. Delete `~/ratatoskr-restored-files`. It has the private data in the clear.
+
+What the files do not bring back:
+
+- **The Sync vaults.** Connect each one again. **Never create an empty tree of a Sync vault**, neither
+  below `/mnt/nvme/ratatoskr/notes/trees` nor for a test: the watcher reads an empty tree as "every note
+  was deleted". A tree that is absent only stops the watcher.
+- **The sites.** Deploy each one again.
+- **The keys** of [the table above](#what-no-backup-holds). They come from the password manager, before
+  the services start.
+
+The daily sweeps of ChatGPT and Claude do not delete restored files. They never touch a file that a row
+names, which is why the database comes first. A raw export without a row stays for 31 days after the
+restored database first sees it, and any other file without a row goes after a day, as it would have on
+the old host. `unpack` keeps the times of the files, because the sweeps read them. The tests are in
+`crates/chatgpt-archive/tests/blob_sweep.rs` of `ratatoskr-chatgpt` and
+`crates/claude-archive/tests/blob_sweep.rs` of `ratatoskr-claude`:
+`an_old_blob_without_a_row_goes_and_every_other_one_stays`,
+`the_month_of_a_raw_archive_begins_when_this_database_first_sees_it` and
+`a_file_from_before_the_database_stays`.
+
+The first backup after the restore sends everything again, because the new host has no `state.json`.
 
 Continuous WAL shipping is intentionally deferred. It would change this bounded daily recovery point
 into a continuously credentialed remote transport with its own archive retention, monitoring,

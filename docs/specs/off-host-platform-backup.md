@@ -79,7 +79,26 @@ Pi, and how a restore is tested. Operators follow [deploy/backup/README.md](../.
 - `last-complete` in the same folder has the time of the last run without a problem. A failed run leaves it as it was,
   ends the unit with an error and names each problem in the journal. **Until the monitoring stack exists, a failure
   tells nobody.**
-- Planned: the command that restores the files.
+
+### The restore of the files
+
+The private age key is never on the host, so a restore has two halves. Neither writes to the bucket.
+
+- `fetch --identity FILE --out DIR` runs where the key is. It downloads the packs that one list names, decrypts them
+  and writes each file only when its bytes have the digest in its name.
+- With `--date DAY` it takes the first list that is not older than the newest dump of that UTC day. When there is none it
+  takes the newest list and prints a warning. Without a date it takes the newest list. A day without a dump is refused.
+- A pack that is absent or damaged does not stop it. It names each file that is missing, also those that the host could
+  not send, and ends with `FAIL` and exit 1. A second run downloads only packs with files that are still missing.
+- It refuses a folder with files that the list does not name, because a deleted file would come back with them.
+- `stream DIR` writes the files as one tar with their number at the end.
+- `unpack` runs as root on the new host and reads that stream. It refuses a name that no store has, a link, and bytes
+  without the right digest. A stream that was cut off fails, also when it was cut between two files.
+- `unpack` makes no blob root and stops when one is absent. Files and folders get the owner and group of the root of
+  their service, folders its mode and files that mode without the execute bits. The times of the files stay.
+- `unpack` replaces a damaged file and keeps a good one, so it can run again. A run that was cut off leaves nothing
+  inside a store that the store does not know.
+- The database is restored before the files, and no service runs until both are done.
 
 Tests: `deploy/backup/tests/offhost_files_test.py`.
 
@@ -107,7 +126,8 @@ Tests: `deploy/backup/tests/offhost_files_test.py`.
 - The runbook restores a replacement board from the remote set and the credentials that the operator holds, and
   needs nothing else.
 - The configuration snapshot comes back before any service starts, and the dump is restored before the Platform
-  services are enabled.
+  services are enabled. The dump comes back with its owners and grants, so the role of each service exists before it.
+- The files of the services come back after the dump and before any service starts.
 - The preparation and download commands have a dry run. It names the remote set and the planned inputs, writes no
   live database and contacts no other destination.
 - Continuous WAL shipping and replication to several clouds are left out on purpose.

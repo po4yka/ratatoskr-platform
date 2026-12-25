@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
 """Copy the files of the services off the host, encrypted.
 
-    ratatoskr-offhost-files.py send [--dry-run]
+    ratatoskr-offhost-files.py send [--dry-run]                              on the host, daily
+    ratatoskr-offhost-files.py fetch [--date DAY] --identity FILE --out DIR  where the age key is
+    ratatoskr-offhost-files.py stream DIR                                    there too, to stdout
+    ratatoskr-offhost-files.py unpack                                        on the new host, from stdin
 
 New files go into tar packs of about 1 GiB, and each run that gets to its end sends a list that says
 which pack holds which file. A file is sent again after 30 days, in a new pack, because the bucket
 deletes by age and its lock refuses to overwrite. The host has the public age key only, so it cannot
 read what it sent; `state.json` is its own note of that, and without it everything is sent again.
+
+A restore has two halves for that reason: `fetch` decrypts on a computer that has the private key, and
+`unpack` puts the files into the stores of the new host without it.
 
 Python and not shell, because the packs, the list and the state are one set of records. Only the
 standard library, `age` and AWS CLI. docs/specs/off-host-platform-backup.md has the rules.
@@ -17,6 +23,7 @@ import contextlib
 import fcntl
 import gzip
 import hashlib
+import io
 import json
 import os
 import pathlib
@@ -35,6 +42,11 @@ SEND_AGAIN_SECONDS = 30 * 24 * 60 * 60
 RESERVE_BYTES = 2 * 1024**3
 # The header and the padding of one file in a tar.
 ENTRY_BYTES = 1024
+CHUNK_BYTES = 1024**2
+
+STAMP = re.compile(r"\d{8}T\d{6}Z")
+# The last entry of a stream. A tar that was cut between two files looks like a whole one.
+END = "end"
 
 SPLIT = re.compile(r"([0-9a-f]{2})/([0-9a-f]{62})")
 FLAT = re.compile(r"([0-9a-f]{64})")
@@ -80,10 +92,10 @@ class Settings(NamedTuple):
     recipient: str
 
     @classmethod
-    def read(cls):
-        def required(name):
-            value = os.environ.get(name)
-            if not value:
+    def read(cls, command):
+        def required(name, commands):
+            value = os.environ.get(name, "")
+            if not value and command in commands:
                 raise Failure(f"{name} is required", 64)
             return value
 
@@ -92,9 +104,9 @@ class Settings(NamedTuple):
             pathlib.Path(
                 os.environ.get("RATATOSKR_OFFHOST_FILES_DIR") or "/mnt/nvme/backups/ratatoskr/offhost-files"
             ),
-            required("RATATOSKR_OFFHOST_BUCKET"),
+            required("RATATOSKR_OFFHOST_BUCKET", ("send", "fetch")),
             os.environ.get("RATATOSKR_OFFHOST_PREFIX") or "ratatoskr-platform",
-            required("RATATOSKR_OFFHOST_AGE_RECIPIENT"),
+            required("RATATOSKR_OFFHOST_AGE_RECIPIENT", ("send",)),
         )
 
     @property
@@ -367,6 +379,220 @@ def send(settings, dry_run):
     return 0
 
 
+@contextlib.contextmanager
+def decrypted(settings, identity, key):
+    """The content of an object, which `age` decrypts while it comes in."""
+    source = f"s3://{settings.bucket}/{key}"
+    download = subprocess.Popen(["aws", "s3", "cp", source, "-", "--only-show-errors"], stdout=subprocess.PIPE)
+    age = subprocess.Popen(
+        ["age", "--decrypt", "--identity", str(identity)], stdin=download.stdout, stdout=subprocess.PIPE
+    )
+    download.stdout.close()
+    try:
+        yield age.stdout
+        while age.stdout.read(CHUNK_BYTES):
+            pass
+        # `age` first: with a wrong key it ends early, and the download only fails because of that.
+        if age.wait() != 0 or download.wait() != 0:
+            raise Failure(f"{key} cannot be downloaded and decrypted")
+    finally:
+        age.stdout.close()
+        for process in (age, download):
+            if process.poll() is None:
+                process.kill()
+            process.wait()
+
+
+def write_checked(source, path, partial):
+    """Writes the bytes of `source` to `partial`. Says whether they have the digest in `path`."""
+    digest = hashlib.sha256()
+    partial.unlink(missing_ok=True)
+    with open(os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as file:
+        while chunk := source.read(CHUNK_BYTES):
+            digest.update(chunk)
+            file.write(chunk)
+    return digest.hexdigest() == digest_of(path)
+
+
+def is_good(file, path):
+    """Whether `file` is there with the bytes that the name of `path` states."""
+    try:
+        with open(os.open(file, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as content:
+            return hashlib.file_digest(content, "sha256").hexdigest() == digest_of(path)
+    except OSError:
+        return False
+
+
+def choose_list(settings, day):
+    """The key of the list that belongs to the newest dump of `day`; without a day the newest list."""
+    base = f"{settings.prefix}/files/lists/"
+    lists = {}
+    for key in names_in_bucket(settings, base):
+        name = key.removeprefix(base)
+        if STAMP.fullmatch(name.removesuffix(".json.gz.age")):
+            lists[name[:16]] = key
+    if not lists:
+        raise Failure(f"no list of files below s3://{settings.bucket}/{base}")
+    if day is None:
+        return lists[max(lists)]
+    dumps = [STAMP.search(key) for key in names_in_bucket(settings, f"{settings.prefix}/{day}/postgresql/")]
+    if not any(dumps):
+        raise Failure(f"no dump of {day} in the bucket")
+    dump = max(found[0] for found in dumps if found)
+    # A service stores a file before its row, so the first list after the dump has every file of it.
+    after = [stamp for stamp in lists if stamp >= dump]
+    if after:
+        return lists[min(after)]
+    say(f"WARNING: the newest list is older than the dump {dump}, so files of that day can be missing", sys.stderr)
+    return lists[max(lists)]
+
+
+def read_list(settings, identity, key):
+    """The wanted files by their pack, and the problems that the run on the host had."""
+    with decrypted(settings, identity, key) as stream:
+        content = stream.read()
+    try:
+        stored = json.loads(gzip.decompress(content))
+        packs, problems = stored["packs"], stored["problems"]
+        for pack, paths in packs.items():
+            if not pack.startswith(f"{settings.prefix}/files/packs/") or not all(map(digest_of, paths)):
+                raise ValueError("it names what no backup makes")
+    except (OSError, EOFError, ValueError, KeyError, TypeError, AttributeError) as error:
+        raise Failure(f"{key} is not a list of files: {error}") from error
+    return packs, problems
+
+
+def fetch(settings, identity, out, day):
+    key = choose_list(settings, day)
+    packs, problems = read_list(settings, identity, key)
+    say(f"the list {key}")
+    wanted = {path for paths in packs.values() for path in paths}
+    # Outside the folder, so that a run which was cut off leaves nothing between the files.
+    partial = out.with_name(f"{out.name}.partial")
+    out.mkdir(mode=0o700, parents=True, exist_ok=True)
+    known = {os.path.relpath(file, out) for file in out.rglob("*") if not file.is_dir()}
+    if any(digest_of(path) for path in known - wanted):
+        raise Failure(f"{out} has files that this list does not name; take a new folder", 64)
+
+    here = {path for path in known & wanted if is_good(out / path, path)}
+    for number, (pack, paths) in enumerate(sorted(packs.items()), 1):
+        missing = set(paths) - here
+        if not missing:
+            continue
+        say(f"pack {number} of {len(packs)}: {len(missing)} files")
+        try:
+            with decrypted(settings, identity, pack) as stream, tarfile.open(fileobj=stream, mode="r|") as tar:
+                for entry in tar:
+                    if entry.name not in missing or not entry.isreg():
+                        continue
+                    if not write_checked(tar.extractfile(entry), entry.name, partial):
+                        continue
+                    os.utime(partial, (entry.mtime, entry.mtime))
+                    (out / entry.name).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                    partial.replace(out / entry.name)
+                    here.add(entry.name)
+        except (Failure, tarfile.TarError) as error:
+            say(f"PROBLEM: {pack}: {error}", sys.stderr)
+        finally:
+            partial.unlink(missing_ok=True)
+
+    absent = dict.fromkeys(wanted - here, "it is not in its pack, or the pack cannot be read")
+    for path, problem in problems.items():
+        if path not in wanted:
+            absent[path] = f"the host did not send it: {problem}"
+    for path, problem in sorted(absent.items()):
+        say(f"MISSING: {path!r}: {problem}", sys.stderr)
+    if absent:
+        say(f"FAIL: {len(absent)} files are missing, {len(here)} are in {out}", sys.stderr)
+        return 1
+    say(f"PASS: {len(here)} files are in {out}")
+    return 0
+
+
+def stream_files(out):
+    """Writes the files of a `fetch` to stdout as one tar, for `unpack`."""
+    if not out.is_dir():
+        raise Failure(f"no such folder: {out}", 64)
+    count = 0
+    with tarfile.open(fileobj=sys.stdout.buffer, mode="w|", format=tarfile.GNU_FORMAT) as tar:
+        for file in sorted(out.rglob("*")):
+            path = os.path.relpath(file, out)
+            if file.is_dir():
+                continue
+            if digest_of(path) is None:
+                say(f"left out, because no store has it: {path!r}", sys.stderr)
+                continue
+            problem = add_file(tar, out, path)
+            if problem:
+                raise Failure(f"{path}: {problem}")
+            count += 1
+        content = str(count).encode()
+        end = tarfile.TarInfo(END)
+        end.size = len(content)
+        tar.addfile(end, io.BytesIO(content))
+    sys.stdout.buffer.flush()
+    return 0
+
+
+def make_folders(root, folder, owner):
+    """Makes each folder between the root of a store and a blob, with the owner and mode of the root."""
+    for step in [*reversed(folder.relative_to(root).parents), folder.relative_to(root)][1:]:
+        made = root / step
+        with contextlib.suppress(FileExistsError):
+            made.mkdir(mode=0o700)
+        found = made.lstat()
+        if not stat.S_ISDIR(found.st_mode):
+            raise Failure(f"not a folder: {made}")
+        if (found.st_uid, found.st_gid) != (owner.st_uid, owner.st_gid):
+            os.chown(made, owner.st_uid, owner.st_gid)
+        # After the owner, because a change of it can clear the bit that hands the group down.
+        made.chmod(stat.S_IMODE(owner.st_mode))
+
+
+def unpack(settings):
+    roots = {}
+    for service in STORES:
+        root = settings.blob_dir / service
+        if not root.is_dir():
+            raise Failure(f"the blob root is absent, so run the playbook first: {root}")
+        roots[service] = root.stat()
+    # Beside the stores and not in one, so that a run which was cut off leaves nothing in them.
+    partial = settings.blob_dir / ".unpack.partial"
+    stored = kept = 0
+    ended = None
+    try:
+        with tarfile.open(fileobj=sys.stdin.buffer, mode="r|") as tar:
+            for entry in tar:
+                if ended is not None:
+                    raise Failure("the stream goes on after its end")
+                if entry.name == END and entry.isreg() and entry.size < 20:
+                    ended = tar.extractfile(entry).read()
+                    continue
+                path = entry.name
+                if digest_of(path) is None or not entry.isreg():
+                    raise Failure(f"no store has {path!r}")
+                if is_good(settings.blob_dir / path, path):
+                    kept += 1
+                    continue
+                if not write_checked(tar.extractfile(entry), path, partial):
+                    raise Failure(f"{path}: its bytes do not have the digest in its name")
+                service = path.partition("/")[0]
+                owner, target = roots[service], settings.blob_dir / path
+                make_folders(settings.blob_dir / service, target.parent, owner)
+                os.chown(partial, owner.st_uid, owner.st_gid)
+                partial.chmod(owner.st_mode & 0o666)
+                os.utime(partial, (entry.mtime, entry.mtime))
+                partial.replace(target)
+                stored += 1
+    finally:
+        partial.unlink(missing_ok=True)
+    if ended != str(stored + kept).encode():
+        raise Failure(f"the stream was cut off after {stored + kept} files; send it again")
+    os.sync()
+    say(f"PASS: stored {stored} files; {kept} were there already")
+    return 0
+
+
 def report(problems):
     for path, problem in sorted(problems.items())[:20]:
         say(f"PROBLEM: {path!r}: {problem}", sys.stderr)
@@ -378,22 +604,40 @@ def say(message, stream=None):
     print(f"ratatoskr-offhost-files: {message}", file=stream or sys.stdout, flush=True)
 
 
+def day_of_a_set(value):
+    time.strptime(value, "%Y-%m-%d")
+    return value
+
+
 def main(arguments):
     parser = argparse.ArgumentParser(prog="ratatoskr-offhost-files.py")
     commands = parser.add_subparsers(dest="command", required=True)
     sending = commands.add_parser("send", help="on the host: encrypt and upload what is new")
     sending.add_argument("--dry-run", action="store_true", help="say what would be sent, and change nothing")
+    fetching = commands.add_parser("fetch", help="where the age key is: download, decrypt and check the files")
+    fetching.add_argument("--date", type=day_of_a_set, help="the UTC day of the dump that you restore, YYYY-MM-DD")
+    fetching.add_argument("--identity", type=pathlib.Path, required=True, help="the file with the private age key")
+    fetching.add_argument("--out", type=pathlib.Path, required=True, help="the folder for the files")
+    streaming = commands.add_parser("stream", help="write the files of a fetch to stdout")
+    streaming.add_argument("folder", type=pathlib.Path)
+    commands.add_parser("unpack", help="on the new host, as root: put a stream from stdin into the stores")
     options = parser.parse_args(arguments)
     try:
-        settings = Settings.read()
+        settings = Settings.read(options.command)
+        if options.command == "stream":
+            return stream_files(options.folder)
+        if options.command == "unpack":
+            return unpack(settings)
         for command in ("age", "aws"):
             if shutil.which(command) is None:
                 raise Failure(f"missing required command: {command}", 69)
+        if options.command == "fetch":
+            return fetch(settings, options.identity, options.out.absolute(), options.date)
         if options.dry_run:
             return send(settings, dry_run=True)
         with only_run(settings.state_dir):
             return send(settings, dry_run=False)
-    except (Failure, OSError) as error:
+    except (Failure, OSError, tarfile.TarError) as error:
         say(error, sys.stderr)
         return getattr(error, "code", 1)
 
