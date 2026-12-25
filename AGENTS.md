@@ -160,8 +160,8 @@ Code and ADRs cite 1 to 10 by number and title, so keep both.
 ## Deployment target
 
 One machine, with no plan for a second: a Raspberry Pi 5, `aarch64`, 4 cores, 16 GiB RAM, no disk
-swap, Debian 12 with glibc 2.36 and 16 KiB pages, root moving to an NVMe SSD, every durable byte
-under `/mnt/nvme`. Three systemd units run one process per role. Other tenants share PostgreSQL 17,
+swap, Debian 13 with glibc 2.41 and 16 KiB pages, root on an SD card, every durable byte on the NVMe
+SSD under `/mnt/nvme`. Three systemd units run one process per role. Other tenants share PostgreSQL 17,
 NATS, CPU and memory. One person operates it over `ssh`: no orchestrator, kubelet, pod, replica,
 rolling deployment or secret store, and none planned.
 
@@ -172,8 +172,8 @@ rolling deployment or secret store, and none planned.
 - **Bound everything.** Each queue, cache, batch, connection pool and worker pool has an explicit
   bound. A default sized from `num_cpus` is a bug on four cores.
 - **State has an absolute path** under `/mnt/nvme`, named in its unit, not a Docker volume.
-- **Verify a dependency before it lands.** It needs a `linux/arm64` build for glibc 2.36 that works
-  on 16 KiB pages; `deny.toml` denies an allocator that hard-codes 4 KiB.
+- **Verify a dependency before it lands.** It needs a `linux/arm64` build for glibc 2.36, the floor of
+  the binaries, that works on 16 KiB pages; `deny.toml` denies an allocator that hard-codes 4 KiB.
 - **Ports come from the table** in `ratatoskr-workspace/docs/DEPLOYMENT_TARGET.md`. Compiled
   defaults are for developer machines. Never fix a bind failure by binding `0.0.0.0`.
 - **`cloudflared` is the only public path** and reaches the public listeners only. Nothing outside
