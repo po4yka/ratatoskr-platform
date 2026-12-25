@@ -86,11 +86,20 @@ fn with_control_budget(
     gateway
 }
 
+fn app(harness: &TestDatabase, gateway: GatewayConfig, request_timeout_seconds: u64) -> Router {
+    app_with_limit(harness, gateway, request_timeout_seconds, 4 * 1_048_576)
+}
+
 #[allow(
     clippy::needless_pass_by_value,
     reason = "test call sites construct a distinct route table for each fixture"
 )]
-fn app(harness: &TestDatabase, gateway: GatewayConfig, request_timeout_seconds: u64) -> Router {
+fn app_with_limit(
+    harness: &TestDatabase,
+    gateway: GatewayConfig,
+    request_timeout_seconds: u64,
+    max_body_bytes: u64,
+) -> Router {
     let health = Arc::new(RuntimeState::new(RuntimeRole::Edge));
     health.set_database_reachable(true);
     let mut state = ApiState::new(harness.database.clone(), AUDIENCE, health, true);
@@ -98,7 +107,7 @@ fn app(harness: &TestDatabase, gateway: GatewayConfig, request_timeout_seconds: 
     let config = PublicConfig {
         bind: "127.0.0.1:0".parse().expect("a socket address"),
         request_timeout_seconds,
-        max_body_bytes: 4 * 1_048_576,
+        max_body_bytes,
         max_concurrent_requests: 64,
         actor_requests_per_minute: 120,
     };
@@ -141,6 +150,125 @@ fn request(credential: Option<&str>, body: Body) -> Request<Body> {
         request = request.header("authorization", format!("Bearer {credential}"));
     }
     request.body(body).expect("a request")
+}
+
+/// A service that refuses a request by its headers does not read the body, and its answer still
+/// reaches the client.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_refusal_before_the_body_is_read_is_relayed() {
+    let (address, task) = stub(Router::new().route(
+        "/v1/k/search",
+        axum::routing::post(|_: Request<Body>| async {
+            (
+                StatusCode::CONFLICT,
+                axum::Json(serde_json::json!({
+                    "code": "knowledge.refused", "message": "Refused.", "retryable": false,
+                })),
+            )
+        }),
+    ))
+    .await;
+    let harness = TestDatabase::create().await.expect("a test database");
+    seed(harness.pool()).await;
+    let app = app(&harness, gateway(address, GatewayRouteClass::Transfer), 30);
+
+    for attempt in 0..20 {
+        let body = Body::from_stream(futures_util::stream::iter(
+            (0..48).map(|_| Ok::<_, std::io::Error>(vec![7_u8; 64 * 1024])),
+        ));
+        let (status, answer) = send(&app, request(Some(CREDENTIAL), body)).await;
+        assert_eq!(status, StatusCode::CONFLICT, "attempt {attempt}: {answer}");
+        assert_eq!(answer["code"], "knowledge.refused");
+    }
+
+    task.abort();
+    harness.cleanup().await.expect("cleanup");
+}
+
+/// The same over a real connection of the client, with the largest chunk of an upload: neither of the
+/// two connections may lose the refusal.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_refusal_of_a_service_reaches_a_client_that_still_sends() {
+    let (service, service_task) = stub(Router::new().route(
+        "/v1/k/search",
+        axum::routing::post(|_: Request<Body>| async {
+            (
+                StatusCode::CONFLICT,
+                axum::Json(serde_json::json!({
+                    "code": "knowledge.refused", "message": "Refused.", "retryable": false,
+                })),
+            )
+        }),
+    ))
+    .await;
+    let harness = TestDatabase::create().await.expect("a test database");
+    seed(harness.pool()).await;
+    let mut gateway = gateway(service, GatewayRouteClass::Control);
+    gateway.budgets.control.max_body_bytes = 32 * 1024 * 1024;
+    let (edge, edge_task) = stub(app_with_limit(&harness, gateway, 30, 32 * 1024 * 1024)).await;
+    let client = hyper_util::client::legacy::Client::builder(hyper_util::rt::TokioExecutor::new())
+        .build_http::<Body>();
+
+    for attempt in 0..10 {
+        let frame = axum::body::Bytes::from(vec![7_u8; 64 * 1024]);
+        let body = Body::from_stream(futures_util::stream::iter(
+            (0..256).map(move |_| Ok::<_, std::io::Error>(frame.clone())),
+        ));
+        let mut request = request(Some(CREDENTIAL), body);
+        *request.uri_mut() = format!("http://{edge}/v1/k/search").parse().expect("a URI");
+        let started = std::time::Instant::now(); // wall-clock: the time over real sockets counts.
+        let response = client.request(request).await;
+        let status = response.map(|response| response.status());
+        assert_eq!(status.ok(), Some(StatusCode::CONFLICT), "attempt {attempt}");
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    }
+
+    edge_task.abort();
+    service_task.abort();
+    harness.cleanup().await.expect("cleanup");
+}
+
+/// A server may ignore `Expect`. It gets the body after ten seconds.
+#[tokio::test]
+async fn a_service_that_never_asks_for_the_body_gets_it_all_the_same() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
+    let address = listener.local_addr().expect("an address");
+    let service = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.expect("a connection");
+        let mut received = Vec::new();
+        let mut buffer = vec![0; 64 * 1024];
+        let whole = |received: &[u8]| {
+            let head = received.windows(4).position(|end| end == b"\r\n\r\n");
+            head.is_some_and(|head| received.len() >= head + 4 + 200_000)
+        };
+        while !whole(&received) {
+            let read = stream.read(&mut buffer).await.expect("bytes");
+            assert_ne!(read, 0, "the connection ended early");
+            received.extend_from_slice(&buffer[..read]);
+        }
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\n{}")
+            .await
+            .expect("an answer");
+        let head = String::from_utf8_lossy(&received).to_ascii_lowercase();
+        head.matches("expect: 100-continue").count()
+    });
+    let harness = TestDatabase::create().await.expect("a test database");
+    seed(harness.pool()).await;
+    let app = app(&harness, gateway(address, GatewayRouteClass::Transfer), 60);
+
+    // The header of the client is replaced and not doubled.
+    let mut request = request(Some(CREDENTIAL), Body::from(vec![0xFF_u8; 200_000]));
+    request
+        .headers_mut()
+        .insert("expect", "100-continue".parse().expect("a value"));
+    let (status, body) = send(&app, request).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(service.await.expect("the service"), 1);
+
+    harness.cleanup().await.expect("cleanup");
 }
 
 /// Authentication is an Edge responsibility: without a valid session no bytes reach the service.

@@ -21,6 +21,7 @@ ratatoskr-platform-persistence.workspace = true
 ratatoskr-identifiers.workspace        = true
 ratatoskr-error-contracts.workspace    = true
 axum.workspace       = true
+hyper.workspace      = true
 tower.workspace      = true
 tower-http.workspace = true
 http.workspace       = true
@@ -40,8 +41,8 @@ tracing-opentelemetry.workspace = true
 tower = { workspace = true, features = ["util"] }
 tokio = { workspace = true, features = ["test-util", "rt"] }
 http-body-util.workspace = true
-hyper.workspace          = true
 hyper-util.workspace     = true
+futures-util.workspace   = true
 serde_json.workspace     = true
 
 [lints]

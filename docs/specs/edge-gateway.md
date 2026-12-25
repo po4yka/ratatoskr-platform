@@ -86,6 +86,24 @@ Tests: `crates/public-api/tests/notes_routes.rs`.
 
 Tests: `crates/public-api/tests/notes_device_routes.rs`, `crates/core/tests/config_notes_route.rs`.
 
+## An answer before the whole request
+
+A handler can refuse a request without its body. If the connection then closes with bytes that nobody read, the
+kernel resets it, and a sender that is still busy loses the answer.
+
+- **From a client:** Edge reads the rest of the body and throws it away, and answers then. It reads at most 67108864
+  bytes, for at most 60 s, and waits at most 10 s for the next bytes. A body that declares more is not read. Above
+  these limits the answer goes out at once and can be lost. The time limit of the request does not cover this wait.
+  Ingest does the same.
+- **To a service:** Edge sends a body above 65536 bytes, or of unknown length, with `Expect: 100-continue` and holds
+  it until the service answers `100`, which the HTTP server of every service does when its handler starts to read. A
+  service that refuses by the headers gets no body, and its refusal reaches the client. After 10 s without any answer
+  the body goes out all the same. An `Expect` header of the client is not forwarded.
+- A service that refuses in the middle of a body can still lose its answer. Edge then answers `503`
+  `edge.upstream_unavailable`.
+
+Tests: `crates/http/tests/early_answer.rs`, `crates/public-api/tests/gateway.rs`.
+
 ## Failures
 
 | Cause | Answer |

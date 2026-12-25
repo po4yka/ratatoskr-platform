@@ -26,6 +26,7 @@ use crate::{ApiState, Principal};
 mod answers;
 mod headers;
 pub(crate) mod paths;
+mod patient;
 mod public;
 
 /// The failure of a route that is scoped to the caller: what it does not find is absent for them.
@@ -450,7 +451,7 @@ impl Gateway {
         *upstream.headers_mut() = headers;
         match tokio::time::timeout(
             Duration::from_secs(budget.response_timeout_seconds),
-            self.client.request(upstream),
+            patient::request(&self.client, upstream),
         )
         .await
         {
@@ -523,7 +524,7 @@ impl Gateway {
         headers.insert(http::header::CONTENT_LENGTH, HeaderValue::from(byte_size));
         *upstream.headers_mut() = headers;
         let exchange = async {
-            let response = self.client.request(upstream).await?;
+            let response = patient::request(&self.client, upstream).await?;
             Ok::<_, hyper_util::client::legacy::Error>(
                 response_from_upstream(response, provider).await,
             )
@@ -690,7 +691,7 @@ pub async fn proxy(
     );
     match tokio::time::timeout(
         std::time::Duration::from_secs(budget.response_timeout_seconds),
-        state.gateway.client.request(upstream),
+        patient::request(&state.gateway.client, upstream),
     )
     .await
     {
