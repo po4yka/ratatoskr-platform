@@ -77,9 +77,8 @@ pub struct SocialCaptureProvenance {
     /// Must be `explicit_user_capture`; this path never claims provider Saved state.
     pub saved_authority: SavedAuthority,
     /// The plain text of the captured post, as the browser of the user showed it: no comments, no
-    /// markup and nothing else of the page. Only for `instagram` and `threads`. At most 65536 bytes of
-    /// UTF-8, and no control character except tab, line feed and carriage return. A text of white
-    /// space only counts as absent.
+    /// markup and nothing else of the page. At most 65536 bytes of UTF-8, and no control character
+    /// except tab, line feed and carriage return. A text of white space only counts as absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
 }
@@ -308,7 +307,7 @@ fn social_lane(
 /// The text of the post for the command.
 ///
 /// A text that breaks the contract would make the whole command unreadable for its service, so it is
-/// refused here. X reads its posts itself, so a text for it is a mistake of the client.
+/// refused here.
 fn post_text(social: &SocialCaptureProvenance) -> Result<Option<PostText>, FailureKind> {
     let Some(text) = social.text.as_deref().filter(|text| !text.is_empty()) else {
         return Ok(None);
@@ -318,7 +317,9 @@ fn post_text(social: &SocialCaptureProvenance) -> Result<Option<PostText>, Failu
         return Ok(None);
     }
     match social.provider {
-        SocialCaptureProvider::Instagram | SocialCaptureProvider::Threads => Ok(Some(text)),
+        SocialCaptureProvider::X
+        | SocialCaptureProvider::Instagram
+        | SocialCaptureProvider::Threads => Ok(Some(text)),
         _ => Err(FailureKind::InvalidRequest),
     }
 }
@@ -520,9 +521,11 @@ honouring it would silently replace the meaning of a request already sent.\n\n\
 A link to a post of X, Instagram or Threads can go to the service of that provider. Then the \
 operation has a result of the kind `social.post` in place of `content.document`. A client sends \
 only the link; `social` is for the browser extension.\n\n\
-For a post of Instagram or Threads the extension can add the text of the post in `social.text`. A \
-link to such a post without a text is saved in the library of its service, but nothing analyses it \
-until the extension sends the same post with its text.\n\n\
+The extension can add the text of the post in `social.text`. A link to a post of Instagram or \
+Threads without a text is saved in the library of its service, but nothing analyses it until the \
+extension sends the same post with its text. The same holds for a link to a post of X that its \
+service could not read. Then the operation ends as `succeeded` with the stage \
+`capture_preserved`.\n\n\
 The address is checked only for a usable scheme and host. Fetching it, following its redirects and \
 bounding what it returns belong to the service that opens the connection, not to this one.",
     tag: "captures",
@@ -546,8 +549,8 @@ bounding what it returns belong to the service that opens the connection, not to
         ResponseDoc {
             status: 400,
             description: "No `Idempotency-Key`, a body that is not readable, an address this API \
-                          will not accept, or a `social.text` that is too long, holds a control \
-                          character or belongs to a post of X. The `code` in the envelope distinguishes them.",
+                          will not accept, or a `social.text` that is too long or holds a control \
+                          character. The `code` in the envelope distinguishes them.",
             payload: Some(Payload::Json("ErrorEnvelope")),
         },
         ResponseDoc {

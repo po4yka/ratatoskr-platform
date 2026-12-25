@@ -23,9 +23,8 @@ A capture of a post goes to the service of its provider and not to the extractor
 - The URL must be an `https` permalink on a host of that provider. For `threads` these are `threads.net`,
   `www.threads.net`, `threads.com` and `www.threads.com`. `http` and any other host, such as
   `threads.com.evil.example`, are `400`.
-- `social.text` is the plain text of the post as the browser of the user showed it. It is optional and only for
-  `instagram` and `threads`; for `x` it is `400`. It has at most 65536 bytes of UTF-8 and no control character except
-  tab, line feed and carriage return. A text that breaks this is `400` (`platform.request.invalid`), not retryable,
+- `social.text` is the plain text of the post as the browser of the user showed it. It is optional. It
+  has at most 65536 bytes of UTF-8 and no control character except tab, line feed and carriage return. A text that breaks this is `400` (`platform.request.invalid`), not retryable,
   and no operation exists afterwards.
 - A text that is `null`, empty or white space only counts as absent, and the command has no `text` member then.
 - Platform puts the text into the command unchanged and nowhere else: not into the operation, the audit record, a log,
@@ -45,9 +44,10 @@ A capture of a post goes to the service of its provider and not to the extractor
   default is none. The extractor gets the links of every service that is not named. A named service without its
   gateway route stops the start of Edge.
 - The two choices give different results:
-  - **Named:** the post is saved in the library of its provider, with the result `social.post`. X reads the text of
-    the post. Instagram and Threads save such a link without a text and without a request to Meta, so nothing
-    analyses it until the browser extension sends the same post with its text.
+  - **Named:** the post is saved in the library of its provider, with the result `social.post`. Instagram and
+    Threads save such a link without a text and without a request to Meta. X reads the post through its paid API, within
+    its own daily limit. Without a key, without room in the day or without credits it saves the link without a text too.
+    Nothing analyses a post without a text until the browser extension sends the same post with its text.
   - **Not named:** the extractor saves what the public page shows as a document, and Knowledge analyses it. When the
     page shows no text without a sign-in, the capture fails.
 - These links lead to a post. The rules are not wider than the grammar of the service that gets the link.
