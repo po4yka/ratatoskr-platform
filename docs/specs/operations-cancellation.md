@@ -9,7 +9,7 @@ does the work, Platform ends it.
 | State of the operation | Answer |
 |---|---|
 | `accepted`, `queued` or `running`, and `cancellable` | `202` with the current snapshot. The status stays what the work has reached. |
-| An archive import before its delivery starts | `200` with the operation `cancelled`. No command is published. |
+| The import of an archive or of a Data Export before its delivery starts | `200` with the operation `cancelled`. No command is published. |
 | `succeeded`, `partially_succeeded`, `failed` or `cancelled` | `200` with the snapshot unchanged. Nothing is recorded or published, and this is never an error. |
 | Running, and `cancellable` is `false` | `409 platform.operation.not_cancellable`. Nothing is recorded or published. |
 | Missing, or owned by another user | `404`, the same answer for both. Nothing is recorded or published. |
@@ -30,6 +30,8 @@ does the work, Platform ends it.
 - An `ai_archive.import` of the provider `claude` after that: the importer stops it until the commit of the import,
   and the raw archive stays. An import of a ChatGPT archive cannot be stopped after the delivery started, also when
   the delivery failed and can be repeated.
+- A `social_export.import` until the [delivery](social-export-acceptance.md) to its service starts, in the same way.
+  Afterwards nothing stops it.
 - A capture of a PDF file has no operation while its bytes arrive ([file capture](file-capture.md)). A client that
   wants to stop then sends no finalize. After the finalize it is a capture as above.
 - A capture of a social provider, a write to a vault, a site build, a digest and a

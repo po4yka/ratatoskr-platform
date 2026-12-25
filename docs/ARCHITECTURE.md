@@ -474,6 +474,8 @@ Knowledge to decide capability availability.
 `notes.vaults` requires a reachable database and a configured notes route. The notes service serves
 no capability document, so the name follows the route. `sites.manage` follows the sites route by
 the same rule, and `sessions.passkeys` follows the configured relying party id (ADR-0019).
+`social_exports.instagram` and `social_exports.threads` require staging, a healthy last probe of the
+service that names `social_export.receipt`, and a running consumer of operation reports.
 The corresponding routes derive tenant `user:<internal-user-uuid>` from the authenticated principal,
 delegate only to fixed loopback paths, and return bounded public projections with `Cache-Control:
 no-store`. Search ranking and read-state persistence remain owned by Knowledge. The fleet-visible

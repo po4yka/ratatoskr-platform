@@ -16,6 +16,7 @@ use platform_operations::authority::{AUTHORITY, Producers, producers_for};
 use platform_persistence::test_support::TestDatabase;
 use ratatoskr_identifiers::{Extensions, OperationId};
 use ratatoskr_operation_contracts::{OperationReported, OperationStatus};
+use ratatoskr_social_contracts::data_export_receipt;
 use uuid::Uuid;
 
 const CORRELATION: &str = "correlation:01a0153f-63e5-7010-a4c9-1fe6c43bcc39";
@@ -387,12 +388,12 @@ fn archive_service_message(provider: &str, operation_id: Uuid) -> Incoming {
 
 async fn accepted_import(pool: &sqlx::PgPool, provider: &str, binding_owner: Uuid) -> Uuid {
     let operation = accepted(pool, "ai_archive.import").await;
-    platform_operations::record_ai_archive_acceptance(
+    platform_operations::record_archive_acceptance(
         pool,
-        &platform_operations::AiArchiveAcceptance {
+        &platform_operations::ArchiveAcceptance {
             operation_id: operation,
             owner_user_id: binding_owner,
-            device_id: Uuid::now_v7(),
+            device_id: Some(Uuid::now_v7()),
             provider: provider.to_owned(),
             sha256: "00".repeat(32),
             byte_size: 1,
@@ -472,6 +473,41 @@ async fn an_import_report_without_a_tenant_or_an_acceptance_record_is_rejected()
 
 /// Workspace OBS-023 task 9.3: Edge mints a connect operation for the notes lane, and only that lane
 /// reports on it.
+/// The record of a Data Export is no replacement for the tenant: its service names the owner, on the
+/// subject of every other operation.
+#[tokio::test]
+async fn a_data_export_is_reported_by_its_own_service_with_the_tenant() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let pool = harness.pool();
+    let (own, other) = ("ratatoskr-threads", "ratatoskr-instagram");
+    let operation = accepted_by(pool, "social_export.import", Some(own)).await;
+    platform_operations::record_archive_acceptance(
+        pool,
+        &platform_operations::ArchiveAcceptance {
+            operation_id: operation,
+            owner_user_id: OWNER,
+            device_id: None,
+            provider: "threads".to_owned(),
+            sha256: "00".repeat(32),
+            byte_size: 1,
+            accepted_at: now(),
+        },
+    )
+    .await
+    .expect("recording the binding");
+
+    let without = message(own, None, operation);
+    expect(pool, operation, &without, Outcome::Rejected).await;
+    let foreign = message(own, Some(OTHER), operation);
+    expect(pool, operation, &foreign, Outcome::Rejected).await;
+    let wrong_service = message(other, Some(OWNER), operation);
+    expect(pool, operation, &wrong_service, Outcome::Rejected).await;
+    let report = message(own, Some(OWNER), operation);
+    expect(pool, operation, &report, Outcome::Applied).await;
+
+    harness.cleanup().await.expect("cleanup");
+}
+
 #[tokio::test]
 async fn notes_connect_accepts_only_the_notes_lane() {
     let kinds = minted_kinds();
@@ -612,7 +648,7 @@ fn minted_kinds() -> Vec<String> {
     let mut kinds = Vec::new();
     for source in [
         include_str!("../../public-api/src/captures.rs"),
-        include_str!("../../public-api/src/archives.rs"),
+        include_str!("../../public-api/src/archives/family.rs"),
         include_str!("../../public-api/src/channel_digests.rs"),
         include_str!("../../public-api/src/notes.rs"),
         include_str!("../../public-api/src/notes_writes.rs"),
@@ -632,6 +668,8 @@ fn minted_kinds() -> Vec<String> {
         .expect("Target::operation_kind");
     let body = body.split("\n    }\n").next().expect("the function body");
     kinds.extend(literal_after(body, "=> \""));
+    // Public-api takes this one from the contract, so there is no literal to scan.
+    kinds.push(data_export_receipt::IMPORT_OPERATION_KIND.to_owned());
     kinds
 }
 
@@ -641,6 +679,7 @@ fn every_minted_operation_kind_has_an_authority_row() {
     for expected in [
         "content.capture.submit",
         "ai_archive.import",
+        "social_export.import",
         "channel_digest.subscription.set",
         "channel_digest.run",
         "notes.connection.connect",

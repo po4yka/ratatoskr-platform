@@ -152,12 +152,12 @@ async fn archive_report_requires_subject_producer_and_bound_provider() {
     )
     .await
     .expect("accepting");
-    platform_operations::record_ai_archive_acceptance(
+    platform_operations::record_archive_acceptance(
         pool,
-        &platform_operations::AiArchiveAcceptance {
+        &platform_operations::ArchiveAcceptance {
             operation_id: operation.operation_id,
             owner_user_id: owner,
-            device_id: Uuid::now_v7(),
+            device_id: Some(Uuid::now_v7()),
             provider: "chatgpt".to_owned(),
             sha256: "00".repeat(32),
             byte_size: 1,

@@ -141,9 +141,14 @@ async fn an_end_that_is_no_failure_raises_nothing() {
     }
     // Edge answered the request itself, so its caller knows already.
     let import = accept(pool, "ai_archive.import", None).await;
-    platform_operations::fail_ai_archive_delivery(pool, import, now())
-        .await
-        .expect("the failure is recorded");
+    platform_operations::fail_archive_delivery(
+        pool,
+        import,
+        "platform.ai_archive.delivery_failed",
+        now(),
+    )
+    .await
+    .expect("the failure is recorded");
 
     assert_eq!(raised(pool).await, []);
 

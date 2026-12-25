@@ -17,6 +17,8 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use uuid::Uuid;
 
+use super::family::{Family, Owner};
+
 /// How many deliveries run at a time. Each one reads its archive twice from the one disk of the host.
 pub const MAX_RUNNING: usize = 4;
 
@@ -45,8 +47,8 @@ pub fn request_wait(request_timeout: Duration) -> Duration {
 pub(super) struct Key {
     pub(super) token: String,
     pub(super) operation_id: Uuid,
-    pub(super) user_id: Uuid,
-    pub(super) device_id: Option<Uuid>,
+    pub(super) family: Family,
+    pub(super) owner: Owner,
     pub(super) provider: String,
 }
 
@@ -176,7 +178,7 @@ impl Deliveries {
                 .filter(|running| running.key == *key)
                 .map(|running| running.answer.clone())
         }?;
-        Some(self.answer(waiting).await)
+        Some(self.answer(key.family, waiting).await)
     }
 
     /// Start `work` for `key` in a task, or join the one that runs, and wait for its answer.
@@ -184,13 +186,14 @@ impl Deliveries {
     where
         W: Future<Output = Ended> + Send + 'static,
     {
+        let family = key.family;
         let waiting = {
             let mut known = self.known();
             if let Some(running) = known.running.get(&key.token) {
                 running.answer.clone()
             } else {
                 if self.stop.is_cancelled() {
-                    return platform_http::reject(FailureKind::ArchiveFinalizeRunning);
+                    return platform_http::reject(key.family.finalize_running());
                 }
                 if known.running.len() >= MAX_RUNNING {
                     return platform_http::reject(FailureKind::Overloaded);
@@ -212,7 +215,7 @@ impl Deliveries {
                 answer
             }
         };
-        self.answer(waiting).await
+        self.answer(family, waiting).await
     }
 
     async fn deliver<W>(
@@ -244,14 +247,14 @@ impl Deliveries {
         let _ = sender.send(Some(answer));
     }
 
-    async fn answer(&self, mut waiting: Waiting) -> Response {
+    async fn answer(&self, family: Family, mut waiting: Waiting) -> Response {
         match tokio::time::timeout(self.wait, waiting.wait_for(Option::is_some)).await {
             Ok(Ok(answer)) => answer.clone().map_or_else(
-                || platform_http::reject(FailureKind::ArchiveFinalizeRunning),
+                || platform_http::reject(family.finalize_running()),
                 Answer::response,
             ),
             // The time of the request is over, or the task ended without an answer: a stop of Edge.
-            Ok(Err(_)) | Err(_) => platform_http::reject(FailureKind::ArchiveFinalizeRunning),
+            Ok(Err(_)) | Err(_) => platform_http::reject(family.finalize_running()),
         }
     }
 

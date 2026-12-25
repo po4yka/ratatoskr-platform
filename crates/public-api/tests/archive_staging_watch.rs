@@ -141,7 +141,7 @@ async fn the_loop_removes_an_expired_fixture_within_two_intervals() {
         "insert into operations.operations
              (operation_id, owner_user_id, kind, status, correlation_id, accepted_at, status_changed_at)
          values ($1, $2, 'ai_archive.import', 'running', 'req:watch', $3, $3)",
-        "insert into operations.ai_archive_acceptances
+        "insert into operations.archive_acceptances
              (operation_id, owner_user_id, device_id, provider, sha256, byte_size, accepted_at)
          select $1, $2, gen_random_uuid(), 'chatgpt', repeat('a', 64), 65537, $3",
     ] {

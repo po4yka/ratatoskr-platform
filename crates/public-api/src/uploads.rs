@@ -20,6 +20,7 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use uuid::Uuid;
 
 use crate::ApiState;
+use crate::archives::family::Family;
 use crate::archives::staging;
 
 /// The size of one frame of the forwarded body.
@@ -29,7 +30,7 @@ const FRAME_BYTES: usize = 64 * 1024;
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Slot<'a> {
     /// The archive of an operation that exists already.
-    Archive(Uuid),
+    Archive(Family, Uuid),
     /// A file that a user captures. Its operation begins when the file is complete.
     Capture {
         /// The user that sends the file.
@@ -42,28 +43,28 @@ pub(crate) enum Slot<'a> {
 impl<'a> Slot<'a> {
     const fn operation_id(self) -> Option<Uuid> {
         match self {
-            Self::Archive(operation_id) => Some(operation_id),
+            Self::Archive(_, operation_id) => Some(operation_id),
             Self::Capture { .. } => None,
         }
     }
 
     const fn user_id(self) -> Option<Uuid> {
         match self {
-            Self::Archive(_) => None,
+            Self::Archive(..) => None,
             Self::Capture { user_id, .. } => Some(user_id),
         }
     }
 
     const fn key(self) -> Option<&'a str> {
         match self {
-            Self::Archive(_) => None,
+            Self::Archive(..) => None,
             Self::Capture { key, .. } => Some(key),
         }
     }
 
     const fn storage_full(self) -> FailureKind {
         match self {
-            Self::Archive(_) => FailureKind::ArchiveStorageFull,
+            Self::Archive(family, _) => family.storage_full(),
             Self::Capture { .. } => FailureKind::CaptureStorageFull,
         }
     }
@@ -156,11 +157,12 @@ pub(crate) async fn is_cancelled(state: &ApiState, operation_id: Uuid) -> bool {
 /// `response`, or the answer that the operation was cancelled when that is why the step failed.
 pub(crate) async fn unless_cancelled(
     state: &ApiState,
+    family: Family,
     operation_id: Uuid,
     response: Response,
 ) -> Response {
     if !response.status().is_success() && is_cancelled(state, operation_id).await {
-        return platform_http::reject(FailureKind::ArchiveCancelled);
+        return platform_http::reject(family.cancelled());
     }
     response
 }
@@ -348,15 +350,18 @@ async fn ended(
     transaction: &mut sqlx::PgTransaction<'_>,
     slot: Slot<'_>,
 ) -> Result<Option<FailureKind>, sqlx::Error> {
+    let Slot::Archive(family, operation_id) = slot else {
+        return Ok(None);
+    };
     let status: Option<String> = sqlx::query_scalar(
         "select status from operations.operations where operation_id = $1 for share",
     )
-    .bind(slot.operation_id())
+    .bind(operation_id)
     .fetch_optional(&mut **transaction)
     .await?;
     Ok(match status.as_deref() {
-        Some("cancelled") => Some(FailureKind::ArchiveCancelled),
-        Some("succeeded" | "partially_succeeded" | "failed") => Some(FailureKind::ArchiveEnded),
+        Some("cancelled") => Some(family.cancelled()),
+        Some("succeeded" | "partially_succeeded" | "failed") => Some(family.ended()),
         _ => None,
     })
 }

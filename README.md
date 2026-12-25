@@ -222,6 +222,10 @@ name follows the route and not a sample of notes.
 (`RATATOSKR__GATEWAY__ROUTES__SITES__*`), by the same rule. The routes behind it still need the owner
 (ADR-0017).
 
+`social_exports.instagram` and `social_exports.threads` appear while Edge can stage a Data Export, the
+service of the provider answers its probe as a receiver, and the operation reports are read
+([docs/specs/social-export-acceptance.md](docs/specs/social-export-acceptance.md)).
+
 `sessions.passkeys` appears while the database is reachable and `RATATOSKR__IDENTITY__PASSKEY_RP_ID` is
 set (ADR-0019). The sign-in page has no session and cannot read the capabilities, so it learns the same
 from the `404` of the challenge route.

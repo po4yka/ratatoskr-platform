@@ -137,7 +137,7 @@ impl platform_http::PublicRoutes for EdgeRoutes {
             true,
         );
         configure_state(&mut state, config)?;
-        let archive_enabled = ["chatgpt", "claude"]
+        let archive_enabled = archives::PROVIDERS
             .iter()
             .any(|provider| state.gateway.has_archive_receiver(provider));
         let staging = archives::staging::StagingSettings {
@@ -156,7 +156,7 @@ impl platform_http::PublicRoutes for EdgeRoutes {
                 .await,
             );
         }
-        for provider in ["chatgpt", "claude"] {
+        for provider in archives::PROVIDERS {
             if state.gateway.has_archive_receiver(provider) {
                 health.set_archive_receipt_ready(provider, false);
             }
@@ -290,7 +290,7 @@ fn spawn_observer(
             let now = jiff::Timestamp::now();
             platform_public_api::capabilities::sample(&state);
             state.gateway.refresh_capabilities().await;
-            for provider in ["chatgpt", "claude"] {
+            for provider in archives::PROVIDERS {
                 if state.gateway.has_archive_receiver(provider) {
                     state.health.set_archive_receipt_ready(
                         provider,

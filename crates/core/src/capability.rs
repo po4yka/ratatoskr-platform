@@ -35,6 +35,11 @@ pub enum Capability {
     /// `sites.manage` — managing the owner's sites through the sites route, starting at
     /// `GET /v1/sites`.
     SitesManage,
+    /// `social_exports.instagram` — uploading the Data Export of Instagram, starting at
+    /// `POST /v1/social-exports/{provider}`.
+    SocialExportsInstagram,
+    /// `social_exports.threads` — the same for Threads.
+    SocialExportsThreads,
     /// `telegram.mini_app` — exchanging a `ratatoskr-telegram` identity assertion for a session, at
     /// `POST /v1/sessions/telegram`.
     TelegramMiniApp,
@@ -44,7 +49,7 @@ impl Capability {
     /// Every capability, in wire order — sorted, so two consecutive responses from an unchanged
     /// deployment are byte-identical. The array length is the documented count, so adding a variant
     /// without extending this does not compile.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 10] = [
         Self::ContentSubmit,
         Self::ContentSubmitFile,
         Self::LibraryReadState,
@@ -52,6 +57,8 @@ impl Capability {
         Self::NotesVaults,
         Self::SessionsPasskeys,
         Self::SitesManage,
+        Self::SocialExportsInstagram,
+        Self::SocialExportsThreads,
         Self::TelegramMiniApp,
     ];
 
@@ -66,6 +73,8 @@ impl Capability {
             Self::NotesVaults => "notes.vaults",
             Self::SessionsPasskeys => "sessions.passkeys",
             Self::SitesManage => "sites.manage",
+            Self::SocialExportsInstagram => "social_exports.instagram",
+            Self::SocialExportsThreads => "social_exports.threads",
             Self::TelegramMiniApp => "telegram.mini_app",
         }
     }
@@ -89,6 +98,9 @@ impl Capability {
             // The same rule for the sites route: the name follows the route that Edge needs to
             // serve `/v1/sites` and every route under it.
             Self::SitesManage => Requirement::DatabaseAndSitesRoute,
+            // The whole path: staging, the last probe of the service, and the reports that end it.
+            Self::SocialExportsInstagram => Requirement::DatabaseAndInstagramExports,
+            Self::SocialExportsThreads => Requirement::DatabaseAndThreadsExports,
             // No bus: exchanging an assertion for a session touches the database and nothing else.
             // The key is what makes it possible at all — without one, Platform cannot verify what
             // `ratatoskr-telegram` says and the route refuses everything (ADR-0011).
@@ -126,6 +138,10 @@ pub enum Requirement {
     DatabaseAndPasskeys,
     /// A reachable database and a configured sites route.
     DatabaseAndSitesRoute,
+    /// A reachable database and a healthy path for the Data Exports of Instagram.
+    DatabaseAndInstagramExports,
+    /// A reachable database and a healthy path for the Data Exports of Threads.
+    DatabaseAndThreadsExports,
 }
 
 impl Requirement {
@@ -155,6 +171,12 @@ impl Requirement {
             }
             Self::DatabaseAndSitesRoute => {
                 deployment.database_reachable && deployment.sites_route_configured
+            }
+            Self::DatabaseAndInstagramExports => {
+                deployment.database_reachable && deployment.instagram_exports_ready
+            }
+            Self::DatabaseAndThreadsExports => {
+                deployment.database_reachable && deployment.threads_exports_ready
             }
         }
     }
@@ -200,4 +222,8 @@ pub struct Deployment {
     pub passkeys_configured: bool,
     /// Whether the gateway routes the sites service.
     pub sites_route_configured: bool,
+    /// Whether a Data Export of Instagram can be staged, delivered and reported.
+    pub instagram_exports_ready: bool,
+    /// The same for Threads.
+    pub threads_exports_ready: bool,
 }

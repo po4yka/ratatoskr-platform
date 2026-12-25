@@ -19,7 +19,8 @@ use sha2::{Digest as _, Sha256};
 use uuid::Uuid;
 
 use super::deliveries::{Ended, Key};
-use super::{is_export_agent, no_session, transfer_binding};
+use super::family::Family;
+use super::{Session, transfer_of};
 use crate::uploads::{self, Chunk, Transfer, changed, frames, hex_encode, stored_chunks};
 use crate::{ApiState, Principal};
 
@@ -66,8 +67,6 @@ async fn whole_digest(chunks: &Arc<Vec<Chunk>>) -> std::io::Result<String> {
 }
 
 /// `POST /v1/ai-archives/{provider}/{operation_id}/uploads/{token}/finalize`.
-///
-/// The delivery is a task of its own ([`super::deliveries`]). This request starts it or joins it.
 pub async fn finalize_transfer(
     State(state): State<Arc<ApiState>>,
     Path((provider, operation_id, token)): Path<(String, Uuid, String)>,
@@ -75,28 +74,47 @@ pub async fn finalize_transfer(
     context: Option<axum::Extension<platform_http::RequestContext>>,
     body: Bytes,
 ) -> Response {
-    match serde_json::from_slice::<UploadFinalizeRequest>(&body) {
-        Ok(request) if request.resumption_token.as_str() == token => {}
+    let at = Session {
+        family: Family::AiArchive,
+        provider: &provider,
+        operation_id,
+        token: &token,
+    };
+    finalize(state, at, principal, crate::correlation_of(context), &body).await
+}
+
+/// Check an archive and deliver it.
+///
+/// The delivery is a task of its own ([`super::deliveries`]). This request starts it or joins it.
+pub(crate) async fn finalize(
+    state: Arc<ApiState>,
+    at: Session<'_>,
+    principal: Principal,
+    correlation: String,
+    body: &Bytes,
+) -> Response {
+    match serde_json::from_slice::<UploadFinalizeRequest>(body) {
+        Ok(request) if request.resumption_token.as_str() == at.token => {}
         _ => return platform_http::reject(FailureKind::InvalidRequest),
     }
-    if !is_export_agent(&state, principal).await {
-        return platform_http::reject(FailureKind::NotFound);
-    }
+    let owner = match at.family.owner(&state, principal).await {
+        Ok(owner) => owner,
+        Err(kind) => return platform_http::reject(kind),
+    };
     let key = Key {
-        token,
-        operation_id,
-        user_id: principal.user_id,
-        device_id: principal.device_id,
-        provider,
+        token: at.token.to_owned(),
+        operation_id: at.operation_id,
+        family: at.family,
+        owner,
+        provider: at.provider.to_owned(),
     };
     // Before the session is read, because a refused one is gone and its answer is not.
     if let Some(answer) = state.archive_deliveries.join(&key).await {
         return answer;
     }
-    let Some(binding) =
-        transfer_binding(&state, principal, &key.provider, operation_id, &key.token).await
-    else {
-        return no_session(&state, principal, &key.provider, operation_id).await;
+    let binding = match transfer_of(&state, at, principal).await {
+        Ok(binding) => binding,
+        Err(refusal) => return refusal,
     };
     if binding.finalized {
         return stored_completion(&binding, &key.provider);
@@ -106,7 +124,7 @@ pub async fn finalize_transfer(
         key.clone(),
         principal,
         binding,
-        crate::correlation_of(context),
+        correlation,
     );
     state.archive_deliveries.run(key, work).await
 }
@@ -177,12 +195,12 @@ async fn verified(
     if computed != binding.digest_sha256 || size != binding.declared_size_bytes {
         return Err(Stop::Answer(mismatch(state, binding, &computed).await));
     }
-    if !platform_operations::hand_over_ai_archive(state.database.pool(), key.operation_id)
+    if !platform_operations::hand_over_archive(state.database.pool(), key.operation_id)
         .await
         .map_err(unreadable)?
     {
         return Err(Stop::Answer(
-            platform_http::reject(FailureKind::ArchiveCancelled).into(),
+            platform_http::reject(key.family.cancelled()).into(),
         ));
     }
     Ok(chunks)
@@ -202,7 +220,7 @@ async fn deliver(
         Ok(chunks) => chunks,
         // A cancel takes the session and the chunks away, also in the middle of the check.
         Err(_) if uploads::is_cancelled(&state, key.operation_id).await => {
-            return platform_http::reject(FailureKind::ArchiveCancelled).into();
+            return platform_http::reject(key.family.cancelled()).into();
         }
         Err(Stop::Answer(ended)) => return ended,
         Err(Stop::Unreadable(error)) => {
@@ -215,7 +233,12 @@ async fn deliver(
         .gateway
         .forward_archive_receipt(crate::gateway::ArchiveReceipt {
             provider: &key.provider,
-            principal,
+            receipt_path: key.family.receipt_path(),
+            // The device is a claim only where the archive belongs to it.
+            principal: Principal {
+                device_id: key.owner.device_id,
+                ..principal
+            },
             correlation_id: &correlation,
             operation_id: key.operation_id,
             sha256: &binding.digest_sha256,
@@ -229,7 +252,7 @@ async fn deliver(
     }
     let is_final_refusal = is_permanent_refusal(response.status());
     if is_final_refusal {
-        end_delivery(&state, &binding, key.operation_id, &directory).await;
+        end_delivery(&state, &binding, &key, &directory).await;
     }
     Ended {
         response,
@@ -279,22 +302,23 @@ fn is_permanent_refusal(status: http::StatusCode) -> bool {
 }
 
 /// End a delivery the receiver refused for good, in the request that learned of it: the transfer
-/// session becomes `failed` (its token is dead from then on), the operation fails with
-/// `platform.ai_archive.delivery_failed`, and the staged bytes are removed. Each step is best
-/// effort and logged on failure, because the client already has the receiver's refusal to act on;
+/// session becomes `failed` (its token is dead from then on), the operation fails with the code of its
+/// family ([`Family::delivery_failed`]), and the staged bytes are removed. Each step is best effort
+/// and logged on failure, because the client already has the receiver's refusal to act on;
 /// a step that did not land is picked up by the stale-operation reaper and, for the directory, by the
 /// staging reaper (`archives::reaper`, XR-021 R5-04), which removes the directory of every `failed`
 /// session on its next sweep.
 async fn end_delivery(
     state: &ApiState,
     binding: &Transfer,
-    operation_id: Uuid,
+    key: &Key,
     directory: &std::path::Path,
 ) {
     uploads::fail(state, &binding.token).await;
-    if let Err(error) = platform_operations::fail_ai_archive_delivery(
+    if let Err(error) = platform_operations::fail_archive_delivery(
         state.database.pool(),
-        operation_id,
+        key.operation_id,
+        key.family.delivery_failed(),
         jiff::Timestamp::now(),
     )
     .await
@@ -310,6 +334,8 @@ fn stored_completion(binding: &Transfer, provider: &str) -> Response {
     let owner = match provider {
         "chatgpt" => "ratatoskr-chatgpt",
         "claude" => "ratatoskr-claude-archive",
+        "instagram" => "ratatoskr-instagram",
+        "threads" => "ratatoskr-threads",
         _ => return platform_http::reject(FailureKind::NotFound),
     };
     let (Ok(owner_service), Ok(hex), Ok(media_type)) = (
