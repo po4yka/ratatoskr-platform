@@ -72,6 +72,8 @@ const EXAMPLES: &[(&str, &str, &str)] = &[
         "/v1/instagram/data-exports/{data_export_id}",
         "data-export",
     ),
+    ("x", "/v1/x/posts", "posts"),
+    ("x", "/v1/x/posts/{source_id}", "post"),
     ("vault", "/v1/vault/mirrors", "mirrors"),
     ("vault", "/v1/vault/mirrors/{mirror_id}", "mirror"),
     (

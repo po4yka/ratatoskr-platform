@@ -1,0 +1,22 @@
+{
+  "acquisition": {
+    "method": "official_api",
+    "saved_authority": "authoritative_platform_state"
+  },
+  "author": "fixture_author",
+  "availability": {
+    "observed_at": "2026-08-18T06:30:05Z",
+    "state": "available"
+  },
+  "bookmark": {
+    "first_observed_saved_at": "2026-08-17T06:30:05Z",
+    "last_observed_saved_at": "2026-08-18T06:30:05Z",
+    "observed_removed_at": null
+  },
+  "collected_at": "2026-08-17T06:30:00Z",
+  "media": [],
+  "permalink": "https://x.com/fixture_author/status/1957000000000000101",
+  "published_at": "2026-08-15T09:30:00Z",
+  "source_id": "01991000-0000-7000-8000-0000000000b1",
+  "text": "A bookmarked post."
+}
