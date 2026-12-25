@@ -35,6 +35,7 @@ pub mod auth;
 mod browser_docs;
 pub mod browser_sessions;
 pub mod capabilities;
+pub mod capture_files;
 pub mod captures;
 pub mod channel_digests;
 pub mod credentials;
@@ -65,6 +66,7 @@ pub mod site_sessions;
 pub mod sites;
 pub mod status;
 pub mod stream;
+mod uploads;
 
 pub use crate::auth::Principal;
 
@@ -127,6 +129,8 @@ pub struct ApiState {
     pub archive_free_bytes: Arc<archives::staging::FreeBytes>,
     /// The social services that get the links to their posts.
     pub sent_link_services: Arc<std::collections::BTreeSet<platform_core::config::SocialService>>,
+    /// The blob root for captured files, absent when the deployment takes none.
+    pub capture_files: Option<Arc<capture_files::store::FileStore>>,
     /// The archives that are on their way to an importer.
     pub archive_deliveries: Arc<archives::deliveries::Deliveries>,
     /// The typed client for the channel-digests read API, absent when the deployment has none.
@@ -188,6 +192,7 @@ impl ApiState {
             archive_max_bytes: platform_core::config::DEFAULT_MAX_ARCHIVE_BYTES,
             archive_free_bytes: Arc::new(archives::staging::volume_free_bytes),
             sent_link_services: Arc::default(),
+            capture_files: None,
             archive_deliveries: Arc::new(archives::deliveries::Deliveries::new(
                 archives::deliveries::request_wait(std::time::Duration::from_secs(300)),
             )),
@@ -205,6 +210,7 @@ impl ApiState {
         platform_core::Deployment {
             database_reachable: self.health.database_reachable().unwrap_or(false),
             bus_configured: self.bus_configured,
+            file_root_configured: self.capture_files.is_some(),
             assertion_key_configured: self.assertion_key.is_some(),
             knowledge: if self.gateway.knowledge_available() {
                 platform_core::DependencyAvailability::Available
@@ -260,6 +266,26 @@ fn table() -> Vec<Endpoint> {
         Endpoint {
             doc: captures::BLOB_DOC,
             handler: post(captures::submit_blob),
+        },
+        Endpoint {
+            doc: capture_files::OPEN_DOC,
+            handler: post(capture_files::open),
+        },
+        Endpoint {
+            doc: capture_files::CHUNK_DOC,
+            // The same limit as for a chunk of an archive.
+            handler: put(capture_files::put_chunk).layer(DefaultBodyLimit::max(
+                usize::try_from(ratatoskr_blob_transfer_contracts::CHUNK_SIZE_MAX_BYTES)
+                    .unwrap_or(usize::MAX),
+            )),
+        },
+        Endpoint {
+            doc: capture_files::STATUS_DOC,
+            handler: get(capture_files::status),
+        },
+        Endpoint {
+            doc: capture_files::FINALIZE_DOC,
+            handler: post(capture_files::finalize),
         },
         Endpoint {
             doc: archives::PREPARE_DOC,

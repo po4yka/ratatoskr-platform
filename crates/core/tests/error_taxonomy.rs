@@ -252,6 +252,30 @@ fn the_status_and_retryability_table_is_pinned() {
             "The archive is still being delivered. Ask again later.",
         ),
         (
+            // Not retryable: a cancelled import never goes on.
+            FailureKind::ArchiveCancelled,
+            StatusCode::CONFLICT,
+            "platform.ai_archive.cancelled",
+            false,
+            "The import of this archive was cancelled.",
+        ),
+        (
+            // Retryable: a captured or an abandoned file gives its space back.
+            FailureKind::CaptureStorageFull,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "platform.capture.storage_full",
+            true,
+            "There is no room for this file now. Try again later.",
+        ),
+        (
+            // Not retryable: the same file is refused again.
+            FailureKind::UnsupportedCaptureFile,
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "platform.capture.unsupported_file",
+            false,
+            "Only a PDF file can be saved.",
+        ),
+        (
             // Retryable for a different reason: nothing about THIS caller is wrong, the process is
             // simply at its concurrency bound, and shedding is how it stays inside one.
             FailureKind::Overloaded,

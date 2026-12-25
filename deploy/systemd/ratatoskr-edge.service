@@ -33,7 +33,9 @@ User=ratatoskr-edge
 # memberships — so the shared group has to be named separately or it is not there at all.
 # Learned at milestone 10 by watching this process fail to read its own nkey seed.
 Group=ratatoskr-edge
-SupplementaryGroups=ratatoskr
+# `ratatoskr-platform-blobs` reads the files that Edge publishes for the extractor. Edge must be in the
+# group to give it to a file. This unit does not start while the group does not exist (216/GROUP).
+SupplementaryGroups=ratatoskr ratatoskr-platform-blobs
 EnvironmentFile=/etc/ratatoskr/edge.conf
 ExecStartPre=/usr/local/bin/ratatoskr-edge check-config
 ExecStart=/usr/local/bin/ratatoskr-edge
@@ -77,7 +79,7 @@ IPAddressAllow=localhost 172.16.0.0/12 100.64.0.0/10
 
 NoNewPrivileges=yes
 ProtectSystem=strict
-ReadWritePaths=/mnt/nvme/ratatoskr/archive-staging
+ReadWritePaths=/mnt/nvme/ratatoskr/archive-staging /mnt/nvme/ratatoskr/blobs/ratatoskr-platform
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

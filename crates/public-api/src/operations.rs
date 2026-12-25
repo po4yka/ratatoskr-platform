@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use platform_identity::audit::{self, AuditEvent, AuditOutcome};
 
-use crate::{ApiState, Principal};
+use crate::{ApiState, Principal, uploads};
 
 /// What the audit trail calls an accepted cancellation request.
 const CANCEL_ACTION: &str = "platform.operation.cancel_requested";
@@ -471,47 +471,79 @@ pub async fn cancel(
         }
     };
 
-    if let platform_operations::Cancellation::NotCancellable(_) = &outcome {
-        return platform_http::reject(FailureKind::OperationNotCancellable);
-    }
-    if let platform_operations::Cancellation::Requested(recorded) = &outcome {
-        // One command per request recorded. The audit record below keeps the correlation of the
-        // original acceptance, which joins it to the request that started the work.
-        if let Err(error) = platform_eventing::enqueue(
-            &mut *transaction,
-            command_id,
-            &subject,
-            &payload,
-            Some(operation_id),
-        )
-        .await
-        {
-            tracing::error!(%error, "the cancellation command could not be enqueued");
-            return platform_http::reject(FailureKind::RequestTimeout);
+    let mut withdrawn = Vec::new();
+    let recorded = match outcome {
+        platform_operations::Cancellation::NotCancellable(_) => {
+            return platform_http::reject(FailureKind::OperationNotCancellable);
         }
-
-        let event = AuditEvent {
-            audit_event_id: Uuid::now_v7(),
-            actor_user_id: Some(principal.user_id),
-            actor_session_id: Some(principal.session_id),
-            action: CANCEL_ACTION,
-            target_kind: "operation",
-            target_id: Some(operation_id),
-            outcome: AuditOutcome::Allowed,
-            correlation_id: recorded.correlation_id.clone(),
-        };
-        if let Err(error) = audit::record(&mut *transaction, &event, now).await {
-            tracing::error!(%error, "the cancellation could not be audited");
-            return platform_http::reject(FailureKind::RequestTimeout);
+        // One command per request recorded.
+        platform_operations::Cancellation::Requested(operation) => {
+            if let Err(error) = platform_eventing::enqueue(
+                &mut *transaction,
+                command_id,
+                &subject,
+                &payload,
+                Some(operation_id),
+            )
+            .await
+            {
+                tracing::error!(%error, "the cancellation command could not be enqueued");
+                return platform_http::reject(FailureKind::RequestTimeout);
+            }
+            Some(operation)
         }
+        // Only an upload was going on, and no service heard of it.
+        platform_operations::Cancellation::Ended(operation) => {
+            withdrawn = match uploads::withdraw(&mut transaction, operation_id).await {
+                Ok(tokens) => tokens,
+                Err(error) => {
+                    tracing::error!(%error, "the upload of a cancelled operation could not be ended");
+                    return platform_http::reject(FailureKind::RequestTimeout);
+                }
+            };
+            Some(operation)
+        }
+        _ => None,
+    };
+    if let Some(operation) = recorded
+        && let Err(kind) = audit_cancel(&mut transaction, principal, operation, now).await
+    {
+        return platform_http::reject(kind);
     }
 
     if let Err(error) = transaction.commit().await {
         tracing::error!(%error, "the cancellation transaction could not be committed");
         return platform_http::reject(FailureKind::RequestTimeout);
     }
+    uploads::remove_directories(&state, withdrawn).await;
 
     truth(pool, operation_id).await
+}
+
+/// The audit record keeps the correlation of the original acceptance, which joins it to the request
+/// that started the work.
+async fn audit_cancel(
+    transaction: &mut sqlx::PgTransaction<'_>,
+    principal: Principal,
+    operation: platform_operations::Operation,
+    now: jiff::Timestamp,
+) -> Result<(), FailureKind> {
+    let event = AuditEvent {
+        audit_event_id: Uuid::now_v7(),
+        actor_user_id: Some(principal.user_id),
+        actor_session_id: Some(principal.session_id),
+        action: CANCEL_ACTION,
+        target_kind: "operation",
+        target_id: Some(operation.operation_id),
+        outcome: AuditOutcome::Allowed,
+        correlation_id: operation.correlation_id,
+    };
+    audit::record(&mut **transaction, &event, now)
+        .await
+        .map_err(|error| {
+            tracing::error!(%error, "the cancellation could not be audited");
+            FailureKind::RequestTimeout
+        })
 }
 
 /// The `platform.operation.cancel_requested.v1` command. The owning service is its consumer.
@@ -595,6 +627,8 @@ the confirmation the operation keeps whatever status its work has actually reach
 The route is idempotent without an `Idempotency-Key`. Cancelling twice queues one stop request, \
 and cancelling an operation that already finished answers with its outcome as plain truth - a \
 `succeeded` capture stays `succeeded`.\n\n\
+Until an archive is on its way to its importer, Platform ends the import itself: the answer is \
+`200` with the operation `cancelled`, and the upload is gone.\n\n\
 Not every service can stop its work. Offer this only while the operation says `cancellable`; a \
 request for a running operation that does not answers `409`.",
     tag: "operations",
@@ -616,8 +650,9 @@ request for a running operation that does not answers `409`.",
         },
         ResponseDoc {
             status: 200,
-            description: "Nothing to stop: the operation had already finished, and the body \
-                          carries its outcome unchanged.",
+            description: "The operation has ended. Either it had finished before, and the body \
+                          carries its outcome unchanged, or this request ended the upload of an \
+                          archive.",
             payload: Some(Payload::Json("OperationView")),
         },
         ResponseDoc {

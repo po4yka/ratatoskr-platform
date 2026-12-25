@@ -285,7 +285,7 @@ impl Upload {
 
     async fn session_state(&self) -> String {
         sqlx::query_scalar(
-            "select session_state from operations.ai_archive_transfers where resumption_token = $1",
+            "select session_state from operations.upload_transfers where resumption_token = $1",
         )
         .bind(&self.token)
         .fetch_one(self.harness.pool())

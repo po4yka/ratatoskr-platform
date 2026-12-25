@@ -302,6 +302,21 @@ async fn a_whole_deployment_reports_content_submit() {
     assert_eq!(names(&body), vec![Capability::ContentSubmit.as_str()]);
 }
 
+/// A client offers to send a file only where Edge has a place for it.
+#[tokio::test]
+async fn a_configured_file_root_reports_content_submit_file() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    seed(harness.pool(), CREDENTIAL).await;
+    let mut state = deployment(&harness, true, true);
+    let store = platform_public_api::capture_files::store::FileStore::new("/srv/blobs".into());
+    state.capture_files = Some(Arc::new(store));
+
+    let (status, body) = send(&app(state), ask(Some(CREDENTIAL))).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(names(&body), ["content.submit", "content.submit_file"]);
+}
+
 /// P-3. No bus, no `content.submit`.
 ///
 /// The subtle case, and the reason the requirement is not simply "a database": a capture IS
@@ -393,6 +408,7 @@ fn every_capability_names_a_route_this_build_serves() {
     for capability in Capability::ALL {
         let required = match capability {
             Capability::ContentSubmit => "/v1/captures",
+            Capability::ContentSubmitFile => "/v1/captures/files",
             Capability::LibraryReadState => "/v1/library/items/{analysis_id}/read-state",
             Capability::LibrarySearch => "/v1/library/search",
             Capability::NotesVaults => "/v1/notes/connections",

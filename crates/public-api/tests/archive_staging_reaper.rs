@@ -111,7 +111,7 @@ async fn seed(pool: &sqlx::PgPool, root: &Path, spec: &Seed) -> String {
     .expect("an acceptance");
     let token = token();
     sqlx::query(
-        "insert into operations.ai_archive_transfers
+        "insert into operations.upload_transfers
              (resumption_token, operation_id, declared_size_bytes, media_type, digest_sha256,
               chunk_size_bytes, expected_chunks, session_state, expires_at, opened_at)
          values ($1, $2, 65537, 'application/zip', $3, 65536, 2, $4, $5, $6)",
@@ -135,7 +135,7 @@ async fn seed(pool: &sqlx::PgPool, root: &Path, spec: &Seed) -> String {
 
 async fn has_row(pool: &sqlx::PgPool, token: &str) -> bool {
     sqlx::query_scalar(
-        "select exists (select 1 from operations.ai_archive_transfers where resumption_token = $1)",
+        "select exists (select 1 from operations.upload_transfers where resumption_token = $1)",
     )
     .bind(token)
     .fetch_one(pool)
@@ -453,7 +453,7 @@ async fn the_oldest_two_hundred_go_first() {
         "the oldest is reaped in the first sweep"
     );
     let survivors =
-        sqlx::query_scalar::<_, i64>("select count(*) from operations.ai_archive_transfers")
+        sqlx::query_scalar::<_, i64>("select count(*) from operations.upload_transfers")
             .fetch_one(harness.pool())
             .await
             .expect("a count");

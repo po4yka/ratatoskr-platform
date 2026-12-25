@@ -4,6 +4,12 @@ use platform_api_doc::{In, Method, Parameter, Payload, ResponseDoc, RouteDoc, Se
 
 use super::{CHUNK_ROUTE, FINALIZE_ROUTE, OPEN_ROUTE, PREPARE_ROUTE, STATUS_ROUTE};
 
+const CANCELLED: ResponseDoc = ResponseDoc {
+    status: 409,
+    description: "The import was cancelled, with the code `platform.ai_archive.cancelled`. Permanent for this operation. An open or a chunk also gets `409` when it contradicts what is stored.",
+    payload: Some(Payload::Json("ErrorEnvelope")),
+};
+
 /// Generated `OpenAPI` description for preparation. The body upload is intentionally a binary
 /// transport endpoint and uses the operation-bound URL returned here.
 pub const PREPARE_DOC: RouteDoc = RouteDoc {
@@ -117,6 +123,7 @@ pub const OPEN_DOC: RouteDoc = RouteDoc {
             description: "The bound operation is unavailable to this device.",
             payload: Some(Payload::Json("ErrorEnvelope")),
         },
+        CANCELLED,
         ResponseDoc {
             status: 503,
             description: "The host has no room for this archive now, with the code `platform.ai_archive.storage_full`. The operation stays, so the same request can succeed later.",
@@ -181,6 +188,7 @@ pub const CHUNK_DOC: RouteDoc = RouteDoc {
             description: "The bound session is unavailable to this device.",
             payload: Some(Payload::Json("ErrorEnvelope")),
         },
+        CANCELLED,
         ResponseDoc {
             status: 413,
             description: "The chunk is larger than the route accepts. Permanent for this chunk: retrying the same bytes cannot help.",
@@ -233,6 +241,7 @@ pub const STATUS_DOC: RouteDoc = RouteDoc {
             description: "The bound session is unavailable to this device.",
             payload: Some(Payload::Json("ErrorEnvelope")),
         },
+        CANCELLED,
     ],
 };
 
@@ -294,6 +303,7 @@ pub const FINALIZE_DOC: RouteDoc = RouteDoc {
             description: "The bound session is unavailable to this device.",
             payload: Some(Payload::Json("ErrorEnvelope")),
         },
+        CANCELLED,
         ResponseDoc {
             status: 502,
             description: "The receiver answered something Edge cannot relay, including an \

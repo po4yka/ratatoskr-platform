@@ -809,6 +809,7 @@ create table operations.operations (
     retryable          boolean     not null default false,
     cancellation_requested_at timestamptz,
     followed_by_bot    boolean     not null default false,
+    held_by_platform   boolean     not null default false,
     accepted_at        timestamptz not null,
     status_changed_at  timestamptz not null,
     terminated_at      timestamptz,
@@ -865,7 +866,12 @@ comment on column operations.operations.followed_by_bot is
     'message, so Platform raises no notification for it. Written once, when the operation is accepted.';
 comment on column operations.operations.cancellation_requested_at is
     'A request, not a state. The operation reaches `cancelled` only when the owning service confirms '
-    'it stopped; ARCHITECTURE S14 forbids rolling back external actions that already completed.';
+    'it stopped; ARCHITECTURE S14 forbids rolling back external actions that already completed. '
+    'While `held_by_platform` is true, Platform itself is that service.';
+comment on column operations.operations.held_by_platform is
+    'True while only Platform works on the operation: an AI archive import before the delivery to its '
+    'importer starts. A cancel then ends the operation at once. The start of the delivery sets it to '
+    'false for good, and both take the lock of this row, so one of them wins.';
 
 create index operations_owner_user_id_idx
     on operations.operations (owner_user_id, accepted_at desc);
@@ -938,9 +944,11 @@ comment on table operations.ai_archive_acceptances is
 create index ai_archive_acceptances_owner_operation_idx
     on operations.ai_archive_acceptances (owner_user_id, operation_id);
 
-create table operations.ai_archive_transfers (
+create table operations.upload_transfers (
     resumption_token text        primary key,
-    operation_id     uuid        not null unique references operations.ai_archive_acceptances (operation_id) on delete cascade,
+    operation_id     uuid        unique references operations.operations (operation_id) on delete cascade,
+    capture_user_id  uuid,
+    capture_key      text,
     declared_size_bytes bigint   not null,
     media_type       text        not null,
     digest_sha256    text        not null,
@@ -950,39 +958,56 @@ create table operations.ai_archive_transfers (
     expires_at       timestamptz not null,
     opened_at        timestamptz not null,
 
-    constraint ai_archive_transfers_token_is_bounded
+    constraint upload_transfers_token_is_bounded
         check (resumption_token ~ '^rst_[0-9a-v]{24,64}$'),
-    constraint ai_archive_transfers_size_is_positive check (declared_size_bytes > 0),
-    constraint ai_archive_transfers_digest_is_lower_hex
+    constraint upload_transfers_size_is_positive check (declared_size_bytes > 0),
+    constraint upload_transfers_digest_is_lower_hex
         check (digest_sha256 ~ '^[a-f0-9]{64}$'),
-    constraint ai_archive_transfers_chunk_size_is_bounded
+    constraint upload_transfers_chunk_size_is_bounded
         check (chunk_size_bytes between 65536 and 16777216),
-    constraint ai_archive_transfers_chunk_count_is_bounded
+    constraint upload_transfers_chunk_count_is_bounded
         check (expected_chunks between 1 and 10000),
-    constraint ai_archive_transfers_state_is_known
+    constraint upload_transfers_state_is_known
         check (session_state in ('open', 'finalized', 'failed')),
-    constraint ai_archive_transfers_expiry_follows_open
-        check (expires_at > opened_at)
+    constraint upload_transfers_expiry_follows_open
+        check (expires_at > opened_at),
+    constraint upload_transfers_capture_is_unique unique (capture_user_id, capture_key),
+    constraint upload_transfers_capture_names_user_and_key
+        check ((capture_user_id is null) = (capture_key is null)),
+    -- A file has no operation before it is complete. Everything else has one.
+    constraint upload_transfers_has_an_operation
+        check (operation_id is not null or (capture_user_id is not null and session_state <> 'finalized'))
 );
 
-comment on table operations.ai_archive_transfers is
-    'One bounded resumable staging session owned by an AI archive operation. The token is opaque; '
-    'chunk bytes live under the private configured staging root.';
+comment on table operations.upload_transfers is
+    'One bounded resumable staging session: the archive of an AI archive operation, or a file that a '
+    'user captures. The token is opaque; chunk bytes live under the private configured staging root.';
 
-create table operations.ai_archive_transfer_chunks (
-    resumption_token text    not null references operations.ai_archive_transfers (resumption_token) on delete cascade,
+create table operations.upload_transfer_chunks (
+    resumption_token text    not null references operations.upload_transfers (resumption_token) on delete cascade,
     chunk_index      integer not null,
     sha256           text    not null,
     byte_size        integer not null,
     received_at      timestamptz not null,
     primary key (resumption_token, chunk_index),
 
-    constraint ai_archive_transfer_chunks_index_is_bounded
+    constraint upload_transfer_chunks_index_is_bounded
         check (chunk_index between 0 and 9999),
-    constraint ai_archive_transfer_chunks_sha256_is_lower_hex
+    constraint upload_transfer_chunks_sha256_is_lower_hex
         check (sha256 ~ '^[a-f0-9]{64}$'),
-    constraint ai_archive_transfer_chunks_size_is_positive check (byte_size > 0)
+    constraint upload_transfer_chunks_size_is_positive check (byte_size > 0)
 );
+
+-- The files that captures read from the blob root of Edge. Edge removes a file when no live operation
+-- names its digest.
+create table operations.capture_files (
+    operation_id uuid primary key references operations.operations (operation_id) on delete cascade,
+    sha256       text not null,
+
+    constraint capture_files_sha256_is_lower_hex check (sha256 ~ '^[a-f0-9]{64}$')
+);
+
+create index capture_files_sha256_idx on operations.capture_files (sha256);
 
 -- ---------------------------------------------------------------------------------------------
 -- The transition guard

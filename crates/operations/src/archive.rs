@@ -42,7 +42,8 @@ pub fn archive_service(provider: &str) -> Option<&'static str> {
     }
 }
 
-/// Persist the immutable metadata that binds an archive delivery to its operation.
+/// Persist the immutable metadata that binds an archive delivery to its operation, and record that
+/// Platform holds the work until [`hand_over_ai_archive`].
 ///
 /// Call this in the same transaction that created the operation and completed its idempotency
 /// reservation. The schema is the final authority for provider, digest and size bounds.
@@ -58,7 +59,9 @@ where
     E: PgExecutor<'e>,
 {
     sqlx::query(
-        "insert into operations.ai_archive_acceptances
+        "with held as (
+             update operations.operations set held_by_platform = true where operation_id = $1)
+         insert into operations.ai_archive_acceptances
              (operation_id, owner_user_id, device_id, provider, sha256, byte_size, accepted_at)
          values ($1, $2, $3, $4, $5, $6, $7)",
     )
@@ -115,6 +118,33 @@ where
         })
     })
     .transpose()
+}
+
+/// Record that the delivery of an archive starts now, so from here on its importer decides how the
+/// import ends. `false` when the operation was cancelled before, and then no byte may go out.
+///
+/// The statement takes the row lock that [`crate::request_cancellation`] holds for its decision, so
+/// of a cancel and a start at the same time exactly one wins.
+///
+/// # Errors
+///
+/// [`OperationError::Persistence`] if the statement fails.
+pub async fn hand_over_ai_archive<'e, E>(
+    executor: E,
+    operation_id: Uuid,
+) -> Result<bool, OperationError>
+where
+    E: PgExecutor<'e>,
+{
+    let updated = sqlx::query(
+        "update operations.operations set held_by_platform = false
+          where operation_id = $1 and status <> 'cancelled'",
+    )
+    .bind(operation_id)
+    .execute(executor)
+    .await
+    .map_err(PersistenceError::Query)?;
+    Ok(updated.rows_affected() == 1)
 }
 
 /// Terminate an archive operation when Edge observed that the configured importer refused delivery.

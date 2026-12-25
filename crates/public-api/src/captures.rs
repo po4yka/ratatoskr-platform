@@ -43,7 +43,7 @@ const BLOB_ROUTE: &str = "/v1/captures/blobs";
 const TELEGRAM_BLOB_OWNER: &str = "ratatoskr-telegram";
 
 /// The largest blob a capture may name: the extractor's own ceiling for a PDF.
-const MAX_BLOB_CAPTURE_BYTES: u64 = 52_428_800;
+pub(crate) const MAX_BLOB_CAPTURE_BYTES: u64 = 52_428_800;
 
 /// What the submitted work is. Present tense: a kind names an activity, not a completed fact.
 pub(crate) const OPERATION_KIND: &str = "content.capture.submit";
@@ -188,25 +188,36 @@ pub async fn submit_blob(
         reporter: Some(EXTRACTOR_PRODUCER),
     };
     accept(&state, principal, &intake, accepted, |operation, now| {
-        let command_id = Uuid::now_v7();
-        Ok(Prepared {
-            subject: command_subject(COMMAND_TYPE)?,
-            command_id,
-            payload: content_command(
-                command_id,
-                operation,
-                &principal,
-                &intake,
-                now,
-                CaptureSource::Blob(&submit.blob),
-            )?,
-        })
+        prepare_blob(operation, &principal, &intake, now, &submit.blob)
     })
     .await
 }
 
+/// The command that captures stored bytes.
+pub(crate) fn prepare_blob(
+    operation: &platform_operations::Operation,
+    principal: &Principal,
+    intake: &Intake<'_>,
+    now: jiff::Timestamp,
+    blob: &BlobRef,
+) -> Result<Prepared, FailureKind> {
+    let command_id = Uuid::now_v7();
+    Ok(Prepared {
+        subject: command_subject(COMMAND_TYPE)?,
+        command_id,
+        payload: content_command(
+            command_id,
+            operation,
+            principal,
+            intake,
+            now,
+            CaptureSource::Blob(blob),
+        )?,
+    })
+}
+
 /// The caller's idempotency key, or the client error for its absence.
-fn idempotency_key(headers: &HeaderMap) -> Result<String, FailureKind> {
+pub(crate) fn idempotency_key(headers: &HeaderMap) -> Result<String, FailureKind> {
     headers
         .get(IDEMPOTENCY_KEY)
         .and_then(|value| value.to_str().ok())
@@ -320,7 +331,7 @@ fn is_provider_permalink(url: &str, provider: SocialCaptureProvider) -> bool {
 
 /// The producer name of the document extractor, the service every URL and blob capture is
 /// dispatched to.
-const EXTRACTOR_PRODUCER: &str = "ratatoskr-extractor";
+pub(crate) const EXTRACTOR_PRODUCER: &str = "ratatoskr-extractor";
 
 /// The service a capture is dispatched to, and so the only producer that may report for it: the
 /// provider's own service for a social capture, the extractor for everything else.
@@ -452,7 +463,7 @@ fn social_command(
 }
 
 /// The 202 body. `ARCHITECTURE.md` S5.3: `202 Accepted` for asynchronous work.
-fn accepted(operation_id: Uuid) -> Response {
+pub(crate) fn accepted(operation_id: Uuid) -> Response {
     (
         http::StatusCode::ACCEPTED,
         Json(CaptureAccepted {

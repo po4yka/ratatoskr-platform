@@ -57,6 +57,8 @@ Tests: `crates/public-api/src/sent_links.rs`, `crates/public-api/tests/capture.r
 
 ## Blob captures
 
+A client that has the file itself sends it through [`/v1/captures/files`](file-capture.md).
+
 - `POST /v1/captures/blobs` captures a blob that Telegram already stored. Only a Telegram Mini App session may
   call it. A browser, device or API token session gets `403` (`platform.auth.forbidden`).
 - The blob is a SHA-256 `BlobRef` owned by `ratatoskr-telegram`. Another owner, such as `ratatoskr-vault`, is

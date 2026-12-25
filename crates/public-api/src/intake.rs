@@ -57,6 +57,27 @@ pub(crate) struct SiteEditRow<'a> {
     pub(crate) revision: &'a str,
 }
 
+/// A row that commits with the operation and its command.
+pub(crate) enum Companion<'a> {
+    /// The edit of a site.
+    SiteEdit(&'a SiteEditRow<'a>),
+    /// The file of a capture.
+    File(&'a crate::capture_files::CapturedFile<'a>),
+}
+
+impl Companion<'_> {
+    async fn record(
+        &self,
+        transaction: &mut sqlx::PgTransaction<'_>,
+        operation_id: Uuid,
+    ) -> Result<(), FailureKind> {
+        match self {
+            Self::SiteEdit(row) => record(transaction, operation_id, row).await,
+            Self::File(file) => file.record(transaction, operation_id).await,
+        }
+    }
+}
+
 /// What [`mint`] did with one request.
 pub(crate) enum Minted {
     /// A new operation exists, and the caller does the work that follows it.
@@ -102,13 +123,13 @@ pub(crate) async fn mint(
 }
 
 /// The one transaction of [`accept`] and [`mint`]. `prepare` returns the command to enqueue, or
-/// `None` when the route enqueues none; `site_edit` is the row of a site edit, written with them.
+/// `None` when the route enqueues none; `companion` is written with them.
 /// `Err` is the refusal to answer.
 pub(crate) async fn admit<F>(
     state: &ApiState,
     principal: Principal,
     intake: &Intake<'_>,
-    site_edit: Option<&SiteEditRow<'_>>,
+    companion: Option<Companion<'_>>,
     prepare: F,
 ) -> Result<Minted, FailureKind>
 where
@@ -118,8 +139,7 @@ where
     ) -> Result<Option<Prepared>, FailureKind>,
 {
     let now = jiff::Timestamp::now();
-    let pool = state.database.pool();
-    let Ok(mut transaction) = pool.begin().await else {
+    let Ok(mut transaction) = state.database.pool().begin().await else {
         tracing::error!("a transaction could not be started");
         return Err(FailureKind::RequestTimeout);
     };
@@ -192,8 +212,10 @@ where
         return Err(FailureKind::RequestTimeout);
     }
 
-    if let Some(row) = site_edit {
-        record(&mut transaction, operation.operation_id, row).await?;
+    if let Some(companion) = companion {
+        companion
+            .record(&mut transaction, operation.operation_id)
+            .await?;
     }
 
     if let Err(error) = platform_idempotency::complete(

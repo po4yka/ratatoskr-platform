@@ -10,6 +10,7 @@ use sqlx::PgPool;
 
 use super::deliveries::Deliveries;
 use super::reaper::{SweepLimits, sweep_once};
+use crate::capture_files::{store::FileStore, sweep::sweep_files};
 
 /// The free space that archives never use: 1 GiB. The database, the bus and the other services write
 /// to the same volume, so an upload stops before the volume is full.
@@ -30,6 +31,8 @@ pub struct StagingSettings {
     pub interval: Duration,
     /// The bounds of one sweep.
     pub limits: SweepLimits,
+    /// The captured files, which the same loop removes.
+    pub files: Option<Arc<FileStore>>,
 }
 
 /// The free space of the volume holding `path`, in bytes available to this process.
@@ -86,7 +89,7 @@ where
 /// # Errors
 ///
 /// The error of the database.
-pub(super) async fn lock_room(connection: &mut sqlx::PgConnection) -> Result<(), sqlx::Error> {
+pub(crate) async fn lock_room(connection: &mut sqlx::PgConnection) -> Result<(), sqlx::Error> {
     sqlx::query("select pg_advisory_xact_lock($1)")
         .bind(ROOM_LOCK_KEY)
         .execute(connection)
@@ -94,33 +97,30 @@ pub(super) async fn lock_room(connection: &mut sqlx::PgConnection) -> Result<(),
         .map(|_| ())
 }
 
-/// Whether the staging volume holds an archive of `declared_bytes` for `operation_id`.
+/// Whether the staging volume holds an upload of `declared_bytes`.
 ///
-/// An archive needs twice its size: the chunks, and the copy that the importer stores on the same
-/// volume while the chunks are still there. The live transfers of other operations keep what they
-/// still need: twice their size without the chunks that are on the volume already. A volume that
+/// An upload needs twice its size: the chunks, and the copy that the importer or Edge stores on the
+/// same volume while the chunks are still there. The other live transfers keep what they still
+/// need: twice their size without the chunks that are on the volume already. A volume that
 /// cannot be measured has no room.
 ///
 /// # Errors
 ///
 /// The error of the database.
-pub(super) async fn has_room(
+pub(crate) async fn has_room(
     connection: &mut sqlx::PgConnection,
     root: &Path,
     free_bytes: &FreeBytes,
-    operation_id: Option<uuid::Uuid>,
     declared_bytes: u64,
 ) -> Result<bool, sqlx::Error> {
     let promised: i64 = sqlx::query_scalar(
         "select coalesce(sum(2 * t.declared_size_bytes - coalesce(c.stored, 0)), 0)::bigint
-           from operations.ai_archive_transfers t
+           from operations.upload_transfers t
            left join lateral (
-                select sum(byte_size) as stored from operations.ai_archive_transfer_chunks
+                select sum(byte_size) as stored from operations.upload_transfer_chunks
                  where resumption_token = t.resumption_token) c on true
-          where t.session_state = 'open' and t.expires_at > now()
-            and t.operation_id is distinct from $1",
+          where t.session_state = 'open' and t.expires_at > now()",
     )
-    .bind(operation_id)
     .fetch_one(connection)
     .await?;
     let needed = declared_bytes
@@ -137,7 +137,7 @@ pub(super) async fn has_room(
             tracing::warn!(
                 free,
                 needed,
-                "the archive staging volume has no room for an archive"
+                "the archive staging volume has no room for an upload"
             );
             Ok(false)
         }
@@ -196,6 +196,13 @@ pub async fn run<F>(
                 }
             }
             Err(error) => tracing::warn!(%error, "an archive staging sweep failed"),
+        }
+        if let Some(files) = &settings.files {
+            match sweep_files(&pool, files, jiff::Timestamp::now(), &settings.limits).await {
+                Ok(0) => {}
+                Ok(removed) => tracing::info!(removed, "captured files were removed"),
+                Err(error) => tracing::warn!(%error, "a sweep of the captured files failed"),
+            }
         }
     }
 }

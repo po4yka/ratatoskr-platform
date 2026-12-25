@@ -32,7 +32,7 @@ use sha2::{Digest as _, Sha256};
 use uuid::Uuid;
 
 use crate::gateway::{Claims, claim_headers};
-use crate::intake::{Intake, Minted, SiteEditRow, admit};
+use crate::intake::{Companion, Intake, Minted, SiteEditRow, admit};
 use crate::site_docs::{
     SiteBlobUploaded, SiteConflict, SiteConflictTexts, SiteEditAccepted, SiteEditRequest,
     SiteMergeProposal,
@@ -374,10 +374,16 @@ async fn accept_edit(
         source_ref: &request.source_ref,
         revision: &request.content_hash,
     };
-    let minted = admit(state, principal, &intake, Some(&row), |operation, now| {
-        command.operation_id = ratatoskr_identifiers::OperationId(operation.operation_id);
-        notes_writes::envelope(&command, principal.user_id, now).map(Some)
-    })
+    let minted = admit(
+        state,
+        principal,
+        &intake,
+        Some(Companion::SiteEdit(&row)),
+        |operation, now| {
+            command.operation_id = ratatoskr_identifiers::OperationId(operation.operation_id);
+            notes_writes::envelope(&command, principal.user_id, now).map(Some)
+        },
+    )
     .await?;
     let (Minted::Fresh(operation_id) | Minted::Replayed(operation_id)) = minted;
     Ok(operation_id)

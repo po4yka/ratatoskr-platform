@@ -40,6 +40,7 @@ fn settings(root: &Path) -> StagingSettings {
         // the test seam that lets the real loop be observed in seconds.
         interval: Duration::from_secs(1),
         limits: SweepLimits::default(),
+        files: None,
     }
 }
 
@@ -153,7 +154,7 @@ async fn the_loop_removes_an_expired_fixture_within_two_intervals() {
             .expect("a fixture row");
     }
     sqlx::query(
-        "insert into operations.ai_archive_transfers
+        "insert into operations.upload_transfers
              (resumption_token, operation_id, declared_size_bytes, media_type, digest_sha256,
               chunk_size_bytes, expected_chunks, expires_at, opened_at)
          values ($1, $2, 65537, 'application/zip', repeat('a', 64), 65536, 2,
@@ -179,7 +180,7 @@ async fn the_loop_removes_an_expired_fixture_within_two_intervals() {
         !root.join(&token).exists()
     })
     .await;
-    let rows: i64 = sqlx::query_scalar("select count(*) from operations.ai_archive_transfers")
+    let rows: i64 = sqlx::query_scalar("select count(*) from operations.upload_transfers")
         .fetch_one(harness.pool())
         .await
         .expect("a count");
