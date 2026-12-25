@@ -264,20 +264,25 @@ docker exec victoriametrics wget -q -O- --timeout=4 \
 `ratatoskr-scheduler` publishes from `operations.schedules`. Domain services register their own
 named cron schedules by publishing `cmd.platform.schedule.registration_requested.v1`; Edge consumes
 that command through its durable inbox and scheduler reads the reconciled row. The fleet configures
-`RATATOSKR__SCHEDULING__ALLOWED_REGISTRARS` on Edge. This is an envelope-level interim allowlist,
-not cryptographic service authentication: provision a distinct NATS identity per service, restricted
-to this exact subject, before relying on it as an authorization boundary.
+`RATATOSKR__SCHEDULING__ALLOWED_REGISTRARS` on Edge. This allowlist reads the producer that the
+envelope names. The authorization boundary is the NATS identity: in `deploy/nats/ratatoskr.conf` only
+the identities of the two registrars below may publish this subject.
 
-The allowlist names two registrars: `ratatoskr-github`, for its synchronizations, and
-`ratatoskr-channel-digests`, which registers its daily digest (`daily-digest`, cron from its own
-`RATATOSKR__SCHEDULE__CRON`, default `0 6 * * *`) when its worker starts. The registration is the
+The allowlist names two registrars. `ratatoskr-github` registers `incremental-sync-<user uuid>` and
+`full-sync-<user uuid>` for each user who has a GitHub account there. The name holds the user,
+because Edge knows a schedule by its service and name alone: a name that two users share would be one
+schedule, and the last registration would take it over. `ratatoskr-channel-digests`
+registers its daily digest (`daily-digest`, cron from its own `RATATOSKR__SCHEDULE__CRON`, default
+`0 6 * * *`) when its worker starts. The registration is the
 contract command `platform.schedule.registration_requested.v1`, and Edge refuses a document that is
 not exactly that envelope or whose producer is not the `service_name` it names. **Operator
-prerequisite:** the channel-digests worker's `RATATOSKR__SCHEDULE__OWNER_USER_ID` must be a user that
-already exists in `identity.users`. Platform has no system principal, and every occurrence creates an
-operation owned by that user, who is the only one who can read it. The schema has no foreign key to
-enforce this (`DATA_MODEL.md` forbids cross-schema references), so a schedule owned by an id that is
-not a user registers and publishes without complaint, and its operations belong to nobody.
+prerequisite:** the owner of a schedule must be an active user in `identity.users`. For the
+channel-digests worker that is `RATATOSKR__SCHEDULE__OWNER_USER_ID`. Platform has no system principal,
+and every occurrence creates an operation owned by that user, who is the only one who can read it.
+Edge refuses a registration whose owner is not an active user: it writes no schedule, records the
+refusal in the audit trail (`schedule.registration`, denied), logs the class `schedule_owner_unknown`
+and sends the service no answer. After the user exists, the service must register again. All reasons
+for a refusal: `docs/specs/schedule-registration.md`.
 
 ```sql
 -- docker exec -i shared-postgres psql -U postgres -d ratatoskr
