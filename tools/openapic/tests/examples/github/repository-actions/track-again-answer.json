@@ -1,0 +1,13 @@
+{
+  "aggregate": "succeeded",
+  "desired_backup": {
+    "status": "already_applied"
+  },
+  "metadata": {
+    "status": "already_applied"
+  },
+  "provider_star": {
+    "reason": "not_applicable",
+    "status": "skipped"
+  }
+}

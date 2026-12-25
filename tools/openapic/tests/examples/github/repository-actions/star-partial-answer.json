@@ -1,0 +1,14 @@
+{
+  "aggregate": "partial",
+  "desired_backup": {
+    "reason": "prerequisite_failed",
+    "status": "skipped"
+  },
+  "metadata": {
+    "status": "already_applied"
+  },
+  "provider_star": {
+    "reason": "provider_unavailable",
+    "status": "failed"
+  }
+}

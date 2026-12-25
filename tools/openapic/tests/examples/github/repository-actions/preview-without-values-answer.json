@@ -1,0 +1,15 @@
+{
+  "account_ref": null,
+  "available_actions": [
+    "metadata",
+    "track"
+  ],
+  "description": null,
+  "primary_language": null,
+  "stargazer_count": 0,
+  "target": {
+    "canonical_url": "https://github.com/owner/bare",
+    "github_repository_numeric_id": 43,
+    "repository_full_name": "owner/bare"
+  }
+}

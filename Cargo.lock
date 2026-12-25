@@ -3192,6 +3192,7 @@ dependencies = [
  "ratatoskr-document-contracts",
  "ratatoskr-error-contracts",
  "ratatoskr-event-envelope",
+ "ratatoskr-github-contracts",
  "ratatoskr-identifiers",
  "ratatoskr-notes-contracts",
  "ratatoskr-operation-contracts",
