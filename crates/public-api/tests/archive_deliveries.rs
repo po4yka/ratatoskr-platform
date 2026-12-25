@@ -605,6 +605,36 @@ async fn a_cancel_during_the_upload_ends_the_import() {
     edge.harness.cleanup().await.expect("cleanup");
 }
 
+/// The same archive under a new key is a new import, also while bytes of the cancelled one still lie
+/// in the staging.
+#[tokio::test]
+async fn the_same_archive_can_be_sent_again_after_a_cancel() {
+    let mut importer = Importer::start().await;
+    importer.go.add_permits(1);
+    let edge = Edge::start(&importer, LIMIT).await;
+    let bytes = archive(2 * CHUNK);
+    let first = edge.upload("round-1", &bytes, CHUNK).await;
+    let (status, body) = edge.cancel(&first).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let left = edge.directory(&first);
+    std::fs::create_dir(&left).expect("a directory that was not removed");
+    std::fs::write(left.join("0.chunk"), &bytes[..CHUNK]).expect("a chunk that stays");
+
+    let second = edge.upload("round-2", &bytes, CHUNK).await;
+    assert_ne!(second.operation(), first.operation());
+    assert_ne!(second.token, first.token);
+    let (status, body) = edge.finalize(&second).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["outcome"], "stored");
+    assert_eq!(importer.wait_until_it_ended().await, (bytes.len(), true));
+
+    // The first one stays cancelled, and its own rest changes nothing.
+    edge.assert_upload_is_over(&first, &bytes).await;
+    assert!(left.exists(), "the reaper removes it later");
+
+    edge.harness.cleanup().await.expect("cleanup");
+}
+
 /// An importer that got one byte decides itself, and the one for `ChatGPT` archives obeys no cancel.
 #[tokio::test]
 async fn a_cancel_after_the_delivery_began_changes_nothing() {
