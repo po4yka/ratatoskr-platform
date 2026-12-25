@@ -5261,6 +5261,16 @@
             },
             "description": "The bound operation is unavailable to this device."
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The import was cancelled, with the code `platform.ai_archive.cancelled`. Permanent for this operation. An open or a chunk also gets `409` when it contradicts what is stored."
+          },
           "503": {
             "content": {
               "application/json": {
@@ -5370,6 +5380,16 @@
               }
             },
             "description": "The bound session is unavailable to this device."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The import was cancelled, with the code `platform.ai_archive.cancelled`. Permanent for this operation. An open or a chunk also gets `409` when it contradicts what is stored."
           },
           "413": {
             "content": {
@@ -5481,6 +5501,16 @@
             },
             "description": "The bound session is unavailable to this device."
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The import was cancelled, with the code `platform.ai_archive.cancelled`. Permanent for this operation. An open or a chunk also gets `409` when it contradicts what is stored."
+          },
           "502": {
             "content": {
               "application/json": {
@@ -5570,6 +5600,16 @@
               }
             },
             "description": "The bound session is unavailable to this device."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The import was cancelled, with the code `platform.ai_archive.cancelled`. Permanent for this operation. An open or a chunk also gets `409` when it contradicts what is stored."
           }
         },
         "security": [
@@ -10253,7 +10293,7 @@
     },
     "/v1/operations/{operation_id}/cancel": {
       "post": {
-        "description": "Records a request to stop one of your operations and delivers it to the service executing the work, which stops cooperatively and reports the outcome like any other progress report. The response carries the operation's CURRENT state, never the requested one: between the request and the confirmation the operation keeps whatever status its work has actually reached.\n\nThe route is idempotent without an `Idempotency-Key`. Cancelling twice queues one stop request, and cancelling an operation that already finished answers with its outcome as plain truth - a `succeeded` capture stays `succeeded`.\n\nNot every service can stop its work. Offer this only while the operation says `cancellable`; a request for a running operation that does not answers `409`.",
+        "description": "Records a request to stop one of your operations and delivers it to the service executing the work, which stops cooperatively and reports the outcome like any other progress report. The response carries the operation's CURRENT state, never the requested one: between the request and the confirmation the operation keeps whatever status its work has actually reached.\n\nThe route is idempotent without an `Idempotency-Key`. Cancelling twice queues one stop request, and cancelling an operation that already finished answers with its outcome as plain truth - a `succeeded` capture stays `succeeded`.\n\nUntil an archive is on its way to its importer, Platform ends the import itself: the answer is `200` with the operation `cancelled`, and the upload is gone.\n\nNot every service can stop its work. Offer this only while the operation says `cancellable`; a request for a running operation that does not answers `409`.",
         "operationId": "cancelOperation",
         "parameters": [
           {
@@ -10276,7 +10316,7 @@
                 }
               }
             },
-            "description": "Nothing to stop: the operation had already finished, and the body carries its outcome unchanged."
+            "description": "The operation has ended. Either it had finished before, and the body carries its outcome unchanged, or this request ended the upload of an archive."
           },
           "202": {
             "content": {

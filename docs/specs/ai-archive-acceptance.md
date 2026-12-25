@@ -103,6 +103,16 @@ All paths start with `/v1/ai-archives/{provider}`, and the provider is `chatgpt`
 
 Tests: `crates/public-api/tests/archive_deliveries.rs`.
 
+### A cancel
+
+- Until the delivery starts, a [cancel](operations-cancellation.md) of the operation ends the import, for both
+  providers. The delivery starts when the check has passed. The cancel removes the session and its chunks.
+- From then on an open, a chunk, a status read and a finalize of its device are `409`
+  (`platform.ai_archive.cancelled`), not retryable. Preparation with the same key returns the cancelled operation.
+- After the start of the delivery the importer decides, also when that delivery failed and the device repeats it.
+
+### Answers of the importer
+
 | Answer of the importer | Result |
 |---|---|
 | `4xx` other than `401`, `407`, `408` and `429` | The client gets the refusal unchanged. The session and the operation are `failed`, with `platform.ai_archive.delivery_failed` at stage `delivery`. The staging directory is removed, and another finalize gets the same refusal. |

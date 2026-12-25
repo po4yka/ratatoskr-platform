@@ -723,3 +723,48 @@ async fn a_cancel_before_the_start_of_the_delivery_wins() {
 async fn a_start_of_the_delivery_before_the_cancel_wins() {
     race(false).await;
 }
+
+/// The chunk that is on its way during a cancel leaves nothing behind.
+#[tokio::test]
+async fn a_chunk_that_loses_against_a_cancel_leaves_no_bytes() {
+    let importer = Importer::start().await;
+    let edge = Edge::start(&importer, LIMIT).await;
+    let bytes = archive(2 * CHUNK);
+    let (_, path, token) = prepare_and_open(
+        &edge.api,
+        &edge.credential,
+        "chunk",
+        &sha256_hex(&bytes),
+        bytes.len(),
+        u32::try_from(CHUNK).expect("a chunk size"),
+    )
+    .await;
+    let upload = Upload { path, token };
+
+    let mut connection = sqlx::PgConnection::connect(&edge.harness.url())
+        .await
+        .expect("a connection");
+    let mut cancel = connection.begin().await.expect("a transaction");
+    for statement in [
+        "update operations.operations set status = 'cancelled', terminated_at = now(),
+                status_changed_at = greatest(now(), accepted_at)",
+        "delete from operations.upload_transfers",
+    ] {
+        sqlx::query(statement)
+            .execute(&mut *cancel)
+            .await
+            .expect("the cancel");
+    }
+    let chunk = format!("{}/{}/chunks/0", upload.path, upload.token);
+    let first = bytes.get(..CHUNK).expect("the first chunk").to_vec();
+    let ((status, body), ()) = tokio::join!(edge.call("PUT", &chunk, Body::from(first)), async {
+        wait_for_waiters(&mut cancel, 1).await;
+        cancel.commit().await.expect("the cancel is stored");
+    });
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["code"], "platform.ai_archive.cancelled");
+    assert!(!edge.directory(&upload).exists());
+
+    connection.close().await.expect("the connection ends");
+    edge.harness.cleanup().await.expect("cleanup");
+}
