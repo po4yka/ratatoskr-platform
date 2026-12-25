@@ -398,6 +398,17 @@ async fn a_live_upload_session_keeps_its_operation() {
     database.cleanup().await.expect("cleanup");
 }
 
+/// Whether a session of the test database waits for a lock.
+async fn someone_waits(connection: &mut sqlx::PgConnection) -> bool {
+    sqlx::query_scalar(
+        "select exists (select 1 from pg_stat_activity
+                         where datname = current_database() and wait_event_type = 'Lock')",
+    )
+    .fetch_one(connection)
+    .await
+    .expect("the activity")
+}
+
 /// A device can replace its expired session while the reaper waits for the operation.
 #[tokio::test]
 async fn a_session_that_opens_before_the_lock_keeps_its_operation() {
@@ -425,17 +436,7 @@ async fn a_session_that_opens_before_the_lock_keeps_its_operation() {
     let pass = platform_operations::reconcile::run_once(pool, day, 100, now);
     let reopen = async {
         tokio::time::timeout(core::time::Duration::from_secs(10), async {
-            loop {
-                let waiting: i64 = sqlx::query_scalar(
-                    "select count(*) from pg_stat_activity
-                      where datname = current_database() and wait_event_type = 'Lock'",
-                )
-                .fetch_one(&mut *row)
-                .await
-                .expect("a count");
-                if waiting > 0 {
-                    return;
-                }
+            while !someone_waits(&mut row).await {
                 tokio::time::sleep(core::time::Duration::from_millis(10)).await;
             }
         })
