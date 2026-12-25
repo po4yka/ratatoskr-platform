@@ -25,3 +25,18 @@
 
 A stale or unknown fact is never reported as operational. The observation time of the connected services is the
 oldest one among them.
+
+## An answer of a service
+
+About every 15 seconds Edge asks each routed service for its capability document (`capabilities_path`).
+
+- An answer is a complete HTTP response with a status below `500` within 5 seconds, a `404` too. Most services serve
+  no capability document and still answer.
+- No connection, a time limit that passed, a response that breaks off, a body above 65536 bytes and every `5xx` are
+  not an answer.
+- What the service says does not count here. The sections of `GET /v1/capabilities` need the
+  [document](edge-gateway.md#capabilities-and-readiness), so a service without one has a stale section and is
+  operational here.
+- A routed service that does not run makes the whole status `degraded`.
+
+Tests: `crates/public-api/tests/status.rs`, `crates/public-api/tests/status_answers.rs`.

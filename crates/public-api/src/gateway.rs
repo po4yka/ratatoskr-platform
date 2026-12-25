@@ -22,6 +22,7 @@ use ratatoskr_error_contracts::ErrorEnvelope;
 
 use crate::{ApiState, Principal};
 
+mod answers;
 mod headers;
 pub(crate) mod paths;
 mod public;
@@ -75,6 +76,7 @@ pub struct Gateway {
     routes: Arc<BTreeMap<String, GatewayRouteConfig>>,
     budgets: GatewayRouteBudgets,
     capabilities: Arc<tokio::sync::RwLock<BTreeMap<String, ServiceCapabilities>>>,
+    answers: Arc<answers::Answers>,
     knowledge_available: Arc<AtomicBool>,
 }
 
@@ -104,6 +106,7 @@ impl Gateway {
             routes: Arc::new(config.routes.clone()),
             budgets: config.budgets.clone(),
             capabilities: Arc::new(tokio::sync::RwLock::new(BTreeMap::new())),
+            answers: Arc::default(),
             knowledge_available: Arc::new(AtomicBool::new(false)),
         }
     }
@@ -325,23 +328,7 @@ impl Gateway {
             let Ok(request) = hyper::Request::builder().uri(uri).body(Body::empty()) else {
                 continue;
             };
-            let document =
-                match tokio::time::timeout(Duration::from_secs(5), self.client.request(request))
-                    .await
-                {
-                    Ok(Ok(response)) if response.status().is_success() => {
-                        match axum::body::to_bytes(
-                            Body::new(response.into_body()),
-                            MAX_ERROR_ENVELOPE_BYTES,
-                        )
-                        .await
-                        {
-                            Ok(bytes) => serde_json::from_slice(&bytes).ok(),
-                            Err(_) => None,
-                        }
-                    }
-                    _ => None,
-                };
+            let document = self.probe(service, request).await;
             let now = jiff::Timestamp::now().to_string();
             if service == "knowledge" {
                 self.knowledge_available.store(
