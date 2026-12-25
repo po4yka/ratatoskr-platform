@@ -1,0 +1,16 @@
+{
+  "account_ref": "github-account:018f0000-0000-7000-8000-000000000a03",
+  "available_actions": [
+    "metadata",
+    "track",
+    "star"
+  ],
+  "description": "A tracked repository.",
+  "primary_language": "Rust",
+  "stargazer_count": 123,
+  "target": {
+    "canonical_url": "https://github.com/owner/repository",
+    "github_repository_numeric_id": 42,
+    "repository_full_name": "owner/repository"
+  }
+}

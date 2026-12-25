@@ -1,0 +1,11 @@
+{
+  "account_ref": "github-account:018f0000-0000-7000-8000-000000000a03",
+  "confirmation_evidence_ref": "telegram-confirmation:018f0000-0000-7000-8000-000000000613",
+  "idempotency_key": "repository-action.018f0000-0000-7000-8000-000000000703",
+  "mode": "star",
+  "target": {
+    "canonical_url": "https://github.com/owner/repository",
+    "github_repository_numeric_id": 42,
+    "repository_full_name": "owner/repository"
+  }
+}

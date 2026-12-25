@@ -38,8 +38,9 @@ service behind a route, see this. The decision is in [ADR-0015](../adr/0015-edge
 - Vault and X serve no listener yet. Edge answers `503` on their routes and shows their
   capabilities as stale.
 - The public document `openapi/openapi.json` describes the reads that clients use of `/v1/gh`, `/v1/claude`,
-  `/v1/threads` and `/v1/instagram`. Edge has no handler for them and does not check the answers. The service owns the
-  rules: `docs/specs/catalog-read-api.md` of `ratatoskr-github`, and `docs/specs/read-routes.md` of each of the other
+  `/v1/threads` and `/v1/instagram`, and the preview of a GitHub repository with the action on it. Edge has no
+  handler for them and does not check the answers. The service owns the rules: `docs/specs/catalog-read-api.md` and
+  `docs/specs/repository-interaction-api.md` of `ratatoskr-github`, and `docs/specs/read-routes.md` of each of the other
   three repositories. A test compares each description with an example that the service produced
   (`tools/openapic/tests/service_examples.rs`).
 - A configuration with a route that is not in the table, or with another prefix or port, is refused.

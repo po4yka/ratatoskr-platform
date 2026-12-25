@@ -7,6 +7,7 @@
 
 pub mod claude;
 pub mod github;
+pub mod github_actions;
 pub mod instagram;
 pub mod threads;
 
@@ -135,6 +136,7 @@ const fn read(
 pub fn docs() -> impl Iterator<Item = RouteDoc> {
     github::DOCS
         .into_iter()
+        .chain(github_actions::DOCS)
         .chain(claude::docs())
         .chain(threads::DOCS)
         .chain(instagram::DOCS)
@@ -142,6 +144,7 @@ pub fn docs() -> impl Iterator<Item = RouteDoc> {
 
 pub(crate) fn register(generator: &mut schemars::SchemaGenerator) {
     github::register(generator);
+    github_actions::register(generator);
     claude::register(generator);
     threads::register(generator);
     instagram::register(generator);

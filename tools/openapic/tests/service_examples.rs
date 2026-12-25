@@ -69,6 +69,25 @@ const EXAMPLES: &[(&str, &str, &str)] = &[
     ),
 ];
 
+/// The routes of `ratatoskr-github` that take a body, and the names of their examples: a request and an
+/// answer each.
+const ACTIONS: &[(&str, &[&str])] = &[
+    (
+        "/v1/gh/repositories/preview",
+        &["preview", "preview-without-values"],
+    ),
+    (
+        "/v1/gh/repositories/actions",
+        &[
+            "track",
+            "track-again",
+            "star",
+            "star-partial",
+            "star-refused",
+        ],
+    ),
+];
+
 fn example(service: &str, name: &str) -> Value {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/examples")
@@ -79,7 +98,8 @@ fn example(service: &str, name: &str) -> Value {
 }
 
 /// Compare `value` with `schema`, in both directions: a member that is not described, a described
-/// one that is missing or not required, and a value of another type all count.
+/// one that is missing or not required, and a value of another type all count. Of a tagged union
+/// exactly one variant must fit.
 fn compare(document: &Value, schema: &Value, value: &Value, at: &str, wrong: &mut Vec<String>) {
     if let Some(reference) = schema["$ref"].as_str() {
         let target = document
@@ -97,6 +117,28 @@ fn compare(document: &Value, schema: &Value, value: &Value, at: &str, wrong: &mu
             wrong.push(format!("{at}: {value} fits no choice"));
         }
         return;
+    }
+    if let Some(variants) = schema["oneOf"].as_array() {
+        let fitting = variants
+            .iter()
+            .filter(|variant| {
+                let mut found = Vec::new();
+                compare(document, variant, value, at, &mut found);
+                found.is_empty()
+            })
+            .count();
+        if fitting != 1 {
+            wrong.push(format!("{at}: {value} fits {fitting} variants"));
+        }
+        return;
+    }
+    let other = |allowed: &Value| !allowed.is_null() && allowed != value;
+    if other(&schema["const"])
+        || schema["enum"]
+            .as_array()
+            .is_some_and(|values| !values.contains(value))
+    {
+        wrong.push(format!("{at}: {value} is not a described value"));
     }
     let kind = match value {
         Value::Null => "null",
@@ -168,4 +210,71 @@ fn the_described_answers_of_the_services_are_their_real_answers() {
         compare(&document, schema, &example(service, name), path, &mut wrong);
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Whether `value` can be sent as `schema`: like [`compare`], but an optional member may be absent.
+fn accepts(document: &Value, schema: &Value, value: &Value, at: &str, wrong: &mut Vec<String>) {
+    let mut found = Vec::new();
+    compare(document, schema, value, at, &mut found);
+    let optional = |line: &String| {
+        line.ends_with("is always there and not required")
+            || line.ends_with("is described and missing")
+    };
+    wrong.extend(found.into_iter().filter(|line| !optional(line)));
+    let schema = schema["$ref"].as_str().map_or(schema, |reference| {
+        document
+            .pointer(reference.trim_start_matches('#'))
+            .expect("a component")
+    });
+    for name in schema["required"].as_array().into_iter().flatten() {
+        if value.get(name.as_str().expect("a name")).is_none() {
+            wrong.push(format!("{at}.{name} is required and missing"));
+        }
+    }
+}
+
+#[test]
+fn the_described_actions_of_github_take_and_give_what_the_service_does() {
+    let surfaces = vec![platform_public_api::surface()];
+    let document =
+        platform_api_doc::document(env!("CARGO_PKG_VERSION"), &surfaces).expect("a document");
+    let mut wrong = Vec::new();
+    for (path, names) in ACTIONS {
+        let route = &document["paths"][path]["post"];
+        if route.is_null() {
+            wrong.push(format!("{path} is not described"));
+            continue;
+        }
+        let request = &route["requestBody"]["content"]["application/json"]["schema"];
+        let answer = &route["responses"]["200"]["content"]["application/json"]["schema"];
+        for name in *names {
+            let example = |side| example("github", &format!("repository-actions/{name}-{side}"));
+            let at = format!("{path} {name}");
+            accepts(&document, request, &example("request"), &at, &mut wrong);
+            compare(&document, answer, &example("answer"), &at, &mut wrong);
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A step has a `reason` only with `refused`, `failed` and `skipped`, and there always.
+#[test]
+fn a_step_of_an_action_has_a_reason_only_where_the_contract_has_one() {
+    let surfaces = vec![platform_public_api::surface()];
+    let document =
+        platform_api_doc::document(env!("CARGO_PKG_VERSION"), &surfaces).expect("a document");
+    let step = &document["components"]["schemas"]["RepositoryDesiredBackupOutcome"];
+    let fits = |value: Value| {
+        let mut wrong = Vec::new();
+        compare(&document, step, &value, "step", &mut wrong);
+        wrong.is_empty()
+    };
+    assert!(fits(serde_json::json!({ "status": "accepted" })));
+    assert!(fits(
+        serde_json::json!({ "status": "skipped", "reason": "not_applicable" })
+    ));
+    assert!(!fits(
+        serde_json::json!({ "status": "accepted", "reason": null })
+    ));
+    assert!(!fits(serde_json::json!({ "status": "skipped" })));
 }

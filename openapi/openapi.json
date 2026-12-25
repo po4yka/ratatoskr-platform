@@ -1599,6 +1599,16 @@
         ],
         "type": "object"
       },
+      "ConfirmationEvidenceRef": {
+        "description": "Opaque bounded reference to the caller's completed confirmation evidence.",
+        "examples": [
+          "telegram-confirmation:018f0000-0000-7000-8000-000000000605"
+        ],
+        "maxLength": 161,
+        "pattern": "^[a-z][a-z0-9_-]{0,31}:[A-Za-z0-9][A-Za-z0-9._~:@+-]{0,127}$",
+        "title": "ConfirmationEvidenceRef",
+        "type": "string"
+      },
       "ContentDigest": {
         "additionalProperties": false,
         "description": "A content digest with an explicit algorithm.",
@@ -1929,6 +1939,16 @@
         "type": "object",
         "x-ratatoskr-unknown-policy": "preserve"
       },
+      "GitHubAccountRef": {
+        "description": "Opaque reference to one connected GitHub account; never a credential.",
+        "examples": [
+          "github-account:018f0000-0000-7000-8000-000000000604"
+        ],
+        "maxLength": 51,
+        "pattern": "^github-account:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        "title": "GitHubAccountRef",
+        "type": "string"
+      },
       "GitHubRepositoryBinding": {
         "additionalProperties": false,
         "description": "One repository whose signed builds the owner approves for a site.\n\nBoth fields are part of the manifest digest and the approval event. A changed name or id needs\na new owner approval. Absence in a legacy manifest grants no deploy authority.",
@@ -1966,6 +1986,25 @@
         "maxLength": 140,
         "pattern": "^[a-z0-9][a-z0-9-]{0,38}/[a-z0-9._-]{1,100}$",
         "title": "GitHubRepositoryName",
+        "type": "string"
+      },
+      "GitHubRepositoryNumericId": {
+        "description": "Stable positive GitHub numeric repository identity.",
+        "examples": [
+          42
+        ],
+        "minimum": 1,
+        "title": "GitHubRepositoryNumericId",
+        "type": "integer"
+      },
+      "GitHubRepositoryUrl": {
+        "description": "Canonical HTTPS GitHub repository URL with exactly an owner and repository path.",
+        "examples": [
+          "https://github.com/owner/repository"
+        ],
+        "maxLength": 220,
+        "pattern": "^https://github\\.com/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$",
+        "title": "GitHubRepositoryUrl",
         "type": "string"
       },
       "GithubAccount": {
@@ -2281,6 +2320,70 @@
         "required": [
           "items",
           "next_cursor"
+        ],
+        "type": "object"
+      },
+      "GithubRepositoryPreview": {
+        "description": "A repository at GitHub, before the user acts on it.",
+        "properties": {
+          "account_ref": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GitHubAccountRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The account that would give the star. It is there exactly when `available_actions` has `star`."
+          },
+          "available_actions": {
+            "description": "What the user can do with the repository.",
+            "items": {
+              "$ref": "#/components/schemas/RepositoryActionCapability"
+            },
+            "type": "array"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryDescription"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The description at GitHub, as plain text that can contain markup."
+          },
+          "primary_language": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryLanguage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The main language."
+          },
+          "stargazer_count": {
+            "description": "Stars now.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "target": {
+            "$ref": "#/components/schemas/RepositoryPreviewTarget",
+            "description": "The repository. An action names it with the same three members."
+          }
+        },
+        "required": [
+          "account_ref",
+          "available_actions",
+          "description",
+          "primary_language",
+          "stargazer_count",
+          "target"
         ],
         "type": "object"
       },
@@ -4611,6 +4714,536 @@
           "read_state"
         ],
         "type": "object"
+      },
+      "RepositoryActionAggregate": {
+        "description": "Aggregate truth derived from the three repository-action components.",
+        "oneOf": [
+          {
+            "const": "succeeded",
+            "description": "Every applicable attempted component reached a positive state.",
+            "type": "string"
+          },
+          {
+            "const": "partial",
+            "description": "Positive and negative component facts both exist.",
+            "type": "string"
+          },
+          {
+            "const": "failed",
+            "description": "No component reached a positive state.",
+            "type": "string"
+          }
+        ]
+      },
+      "RepositoryActionCapability": {
+        "description": "Repository actions currently available to the authenticated caller.",
+        "oneOf": [
+          {
+            "const": "metadata",
+            "description": "Catalog metadata only.",
+            "type": "string"
+          },
+          {
+            "const": "track",
+            "description": "Catalog metadata plus desired backup tracking.",
+            "type": "string"
+          },
+          {
+            "const": "star",
+            "description": "Provider star plus the catalog and desired backup steps.",
+            "type": "string"
+          }
+        ]
+      },
+      "RepositoryActionFailureReason": {
+        "description": "Safe failure classes for an attempted repository-action component.",
+        "oneOf": [
+          {
+            "const": "dependency_unavailable",
+            "description": "A required internal dependency was unavailable.",
+            "type": "string"
+          },
+          {
+            "const": "provider_unavailable",
+            "description": "GitHub did not complete the provider request.",
+            "type": "string"
+          },
+          {
+            "const": "outcome_unknown",
+            "description": "The provider outcome may exist but no final response was observed.",
+            "type": "string"
+          },
+          {
+            "const": "catalog_persistence_failed",
+            "description": "Catalog could not persist the observed metadata truth.",
+            "type": "string"
+          },
+          {
+            "const": "policy_publication_failed",
+            "description": "The desired backup policy could not be accepted for publication.",
+            "type": "string"
+          }
+        ]
+      },
+      "RepositoryActionIdempotencyKey": {
+        "description": "Bounded opaque identity of one logical repository action.",
+        "examples": [
+          "telegram-github-action.018f0000-0000-7000-8000-000000000606"
+        ],
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._~:@+-]{0,127}$",
+        "title": "RepositoryActionIdempotencyKey",
+        "type": "string"
+      },
+      "RepositoryActionRefusalReason": {
+        "description": "Safe reasons why a repository-action component was refused.",
+        "oneOf": [
+          {
+            "const": "not_authorized",
+            "description": "The authenticated user is not authorized for the target or account.",
+            "type": "string"
+          },
+          {
+            "const": "account_required",
+            "description": "No connected account can perform the requested provider action.",
+            "type": "string"
+          },
+          {
+            "const": "account_selection_required",
+            "description": "More than one account is available and a richer selection flow is required.",
+            "type": "string"
+          },
+          {
+            "const": "scope_missing",
+            "description": "The connected account lacks the required provider scope.",
+            "type": "string"
+          },
+          {
+            "const": "target_changed",
+            "description": "The stable target no longer matches the provider repository.",
+            "type": "string"
+          }
+        ]
+      },
+      "RepositoryActionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "account_ref": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GitHubAccountRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Acting connected account when required by the mode."
+          },
+          "confirmation_evidence_ref": {
+            "$ref": "#/components/schemas/ConfirmationEvidenceRef",
+            "description": "Opaque reference proving the caller completed its confirmation flow."
+          },
+          "idempotency_key": {
+            "$ref": "#/components/schemas/RepositoryActionIdempotencyKey",
+            "description": "Opaque key that gives one logical action a stable request identity."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/RepositoryActionCapability",
+            "description": "Requested repository mode."
+          },
+          "target": {
+            "$ref": "#/components/schemas/RepositoryPreviewTarget",
+            "description": "Exact stable target returned by preview."
+          }
+        },
+        "required": [
+          "mode",
+          "target",
+          "confirmation_evidence_ref",
+          "idempotency_key"
+        ],
+        "type": "object"
+      },
+      "RepositoryActionResult": {
+        "additionalProperties": false,
+        "properties": {
+          "aggregate": {
+            "$ref": "#/components/schemas/RepositoryActionAggregate",
+            "description": "Aggregate outcome derived from the three component facts."
+          },
+          "desired_backup": {
+            "$ref": "#/components/schemas/RepositoryDesiredBackupOutcome",
+            "description": "Desired-backup component fact."
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/RepositoryMetadataOutcome",
+            "description": "Metadata component fact."
+          },
+          "provider_star": {
+            "$ref": "#/components/schemas/RepositoryProviderStarOutcome",
+            "description": "Provider-star component fact."
+          }
+        },
+        "required": [
+          "aggregate",
+          "metadata",
+          "provider_star",
+          "desired_backup"
+        ],
+        "type": "object"
+      },
+      "RepositoryActionSkipReason": {
+        "description": "Safe reasons why a repository-action component was not attempted.",
+        "oneOf": [
+          {
+            "const": "not_applicable",
+            "description": "The selected mode does not include this component.",
+            "type": "string"
+          },
+          {
+            "const": "prerequisite_failed",
+            "description": "A prerequisite component did not establish the state required to continue.",
+            "type": "string"
+          }
+        ]
+      },
+      "RepositoryDescription": {
+        "description": "Bounded repository description supplied as analysis input.",
+        "examples": [
+          "A small repository description."
+        ],
+        "maxLength": 1024,
+        "pattern": "^[^\\x00-\\x1f\\x7f]{1,1024}$",
+        "title": "RepositoryDescription",
+        "type": "string"
+      },
+      "RepositoryDesiredBackupOutcome": {
+        "description": "Truthful outcome of desired-backup-policy handling.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "The desired policy was accepted for publication; backup completion is not implied.",
+            "properties": {
+              "status": {
+                "const": "accepted",
+                "type": "string"
+              }
+            },
+            "required": [
+              "status"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "The same desired policy had already been accepted.",
+            "properties": {
+              "status": {
+                "const": "already_applied",
+                "type": "string"
+              }
+            },
+            "required": [
+              "status"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Policy refused the component before accepting desired state.",
+            "properties": {
+              "reason": {
+                "$ref": "#/components/schemas/RepositoryActionRefusalReason",
+                "description": "Safe refusal class."
+              },
+              "status": {
+                "const": "refused",
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "The attempted desired-policy component failed.",
+            "properties": {
+              "reason": {
+                "$ref": "#/components/schemas/RepositoryActionFailureReason",
+                "description": "Safe failure class."
+              },
+              "status": {
+                "const": "failed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "The component was not attempted.",
+            "properties": {
+              "reason": {
+                "$ref": "#/components/schemas/RepositoryActionSkipReason",
+                "description": "Safe skip class."
+              },
+              "status": {
+                "const": "skipped",
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "reason"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "RepositoryFullName": {
+        "description": "GitHub owner/name alias observed for the repository revision.",
+        "examples": [
+          "owner/repository"
+        ],
+        "maxLength": 201,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$",
+        "title": "RepositoryFullName",
+        "type": "string"
+      },
+      "RepositoryLanguage": {
+        "description": "Bounded primary-language label supplied as analysis input.",
+        "examples": [
+          "Rust"
+        ],
+        "maxLength": 64,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9+.# -]{0,63}$",
+        "title": "RepositoryLanguage",
+        "type": "string"
+      },
+      "RepositoryMetadataOutcome": {
+        "description": "Truthful outcome of the metadata component.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "Metadata was observed and persisted for this action.",
+            "properties": {
+              "status": {
+                "const": "succeeded",
+                "type": "string"
+              }
+            },
+            "required": [
+              "status"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "The same metadata state had already been applied.",
+            "properties": {
+              "status": {
+                "const": "already_applied",
+                "type": "string"
+              }
+            },
+            "required": [
+              "status"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Policy refused the component before it was attempted.",
+            "properties": {
+              "reason": {
+                "$ref": "#/components/schemas/RepositoryActionRefusalReason",
+                "description": "Safe refusal class."
+              },
+              "status": {
+                "const": "refused",
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "The attempted component failed.",
+            "properties": {
+              "reason": {
+                "$ref": "#/components/schemas/RepositoryActionFailureReason",
+                "description": "Safe failure class."
+              },
+              "status": {
+                "const": "failed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "The component was not attempted.",
+            "properties": {
+              "reason": {
+                "$ref": "#/components/schemas/RepositoryActionSkipReason",
+                "description": "Safe skip class."
+              },
+              "status": {
+                "const": "skipped",
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "reason"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "RepositoryPreviewRequest": {
+        "additionalProperties": false,
+        "description": "A read-only repository preview request.",
+        "properties": {
+          "repository_url": {
+            "$ref": "#/components/schemas/GitHubRepositoryUrl",
+            "description": "Canonical GitHub repository URL supplied by the caller."
+          }
+        },
+        "required": [
+          "repository_url"
+        ],
+        "type": "object"
+      },
+      "RepositoryPreviewTarget": {
+        "additionalProperties": false,
+        "description": "Stable provider identity and current display alias returned by a preview.",
+        "properties": {
+          "canonical_url": {
+            "$ref": "#/components/schemas/GitHubRepositoryUrl",
+            "description": "Canonical HTTPS GitHub repository URL."
+          },
+          "github_repository_numeric_id": {
+            "$ref": "#/components/schemas/GitHubRepositoryNumericId",
+            "description": "Stable positive GitHub numeric repository identity."
+          },
+          "repository_full_name": {
+            "$ref": "#/components/schemas/RepositoryFullName",
+            "description": "Current GitHub owner/name alias."
+          }
+        },
+        "required": [
+          "github_repository_numeric_id",
+          "repository_full_name",
+          "canonical_url"
+        ],
+        "type": "object"
+      },
+      "RepositoryProviderStarOutcome": {
+        "description": "Truthful outcome of the provider-star component.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "GitHub acknowledged the provider star mutation.",
+            "properties": {
+              "status": {
+                "const": "succeeded",
+                "type": "string"
+              }
+            },
+            "required": [
+              "status"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "GitHub already had the repository starred by the acting account.",
+            "properties": {
+              "status": {
+                "const": "already_applied",
+                "type": "string"
+              }
+            },
+            "required": [
+              "status"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Policy refused the component before a provider mutation was attempted.",
+            "properties": {
+              "reason": {
+                "$ref": "#/components/schemas/RepositoryActionRefusalReason",
+                "description": "Safe refusal class."
+              },
+              "status": {
+                "const": "refused",
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "The attempted provider component failed.",
+            "properties": {
+              "reason": {
+                "$ref": "#/components/schemas/RepositoryActionFailureReason",
+                "description": "Safe failure class."
+              },
+              "status": {
+                "const": "failed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "The component was not attempted.",
+            "properties": {
+              "reason": {
+                "$ref": "#/components/schemas/RepositoryActionSkipReason",
+                "description": "Safe skip class."
+              },
+              "status": {
+                "const": "skipped",
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "reason"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "RequestRun": {
         "additionalProperties": false,
@@ -11123,6 +11756,274 @@
           }
         ],
         "summary": "List the user's repositories",
+        "tags": [
+          "github"
+        ]
+      }
+    },
+    "/v1/gh/repositories/actions": {
+      "post": {
+        "description": "`metadata` brings the repository into the catalog. `track` also watches it for the user and asks for its backup. `star` stars it at GitHub with the account of the preview and asks for its backup. `target` is the one of the preview. Send the request only after the user confirmed that repository: `confirmation_evidence_ref` names this confirmation, for example `web-confirmation:<uuid>`. The idempotency key is the member `idempotency_key` of the body, not a header: the same request with the same key gives the recorded result again, also a failed one, so a new attempt needs a new key. The answer tells what became of each step. A step has a `reason` only when its `status` is `refused`, `failed` or `skipped`. An `accepted` backup is a wish that was taken, not a backup that exists.",
+        "operationId": "actOnGithubRepository",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepositoryActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryActionResult"
+                }
+              }
+            },
+            "description": "What became of each step. This is the answer also when steps were refused or failed, so read `aggregate`."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The body breaks its rules: `star` needs `account_ref`, and the other modes refuse it."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This deployment does not serve the route."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The `idempotency_key` belongs to another request, or to one that has no recorded result."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The body is larger than Edge relays."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot use its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time. Steps can have been done all the same: a repeat with a new key stars and tracks nothing twice."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Add, track or star a repository",
+        "tags": [
+          "github"
+        ]
+      }
+    },
+    "/v1/gh/repositories/preview": {
+      "post": {
+        "description": "Reads the repository at GitHub and changes nothing. The URL is exactly `https://github.com/<owner>/<repository>`. Show the answer to the user and ask for a confirmation before an action.",
+        "operationId": "previewGithubRepository",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepositoryPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubRepositoryPreview"
+                }
+              }
+            },
+            "description": "The repository."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The body breaks its rules, or the URL is not one of a repository."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "GitHub shows no such repository to the user, or it has another name now."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The body is larger than Edge relays."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller or the GitHub account has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service, its database or GitHub is not there now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Look at a repository before an action",
         "tags": [
           "github"
         ]
