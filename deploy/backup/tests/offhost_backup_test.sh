@@ -67,11 +67,13 @@ make_fixture() {
     age-keygen -o "$root/identity.txt" > /dev/null 2>&1
 }
 
-run_replication() {
-    local root="$1"
+# The first argument is the repository of Borg, and an empty one means a host without Borg.
+replicate() {
+    local borg_repository="$1"
+    local root="$2"
     local recipient
 
-    shift
+    shift 2
     recipient="$(awk '/public key/ { print $4 }' "$root/identity.txt")"
     env \
         PATH="$root/bin:$PATH" \
@@ -83,8 +85,15 @@ run_replication() {
         RATATOSKR_OFFHOST_BUCKET="backup-test" \
         RATATOSKR_OFFHOST_PREFIX="ratatoskr-platform" \
         RATATOSKR_OFFHOST_AGE_RECIPIENT="$recipient" \
-        RATATOSKR_BORG_REPOSITORY="fixture-repository" \
-        "$backup_script" --date 2026-08-27 "$@"
+        RATATOSKR_BORG_REPOSITORY="$borg_repository" \
+        "$backup_script" "$@"
+}
+
+run_replication() {
+    local root="$1"
+
+    shift
+    replicate fixture-repository "$root" --date 2026-08-27 "$@"
 }
 
 replication_encrypts_and_round_trips_dump() {
@@ -136,6 +145,49 @@ replication_rejects_dump_from_another_utc_day() {
     [[ ! -e "$root/s3/backup-test" ]] || fail 'replication uploaded a stale dump under today prefix'
 }
 
+replication_needs_no_borg_on_a_host_without_it() {
+    local root
+    local output
+
+    root="$(mktemp -d "${TMPDIR:-/tmp}/ratatoskr-offhost-test.XXXXXX")"
+    trap 'rm -rf "$root"' RETURN
+    make_fake_commands "$root"
+    make_fixture "$root"
+    printf '%s\n' '#!/usr/bin/env bash' 'exit 64' > "$root/bin/borg"
+    output="$(replicate '' "$root" --dry-run)"
+    ! grep -Fqi 'borg' <<< "$output" || fail 'dry-run named Borg on a host without it'
+    replicate '' "$root"
+    [[ "$(find "$root/s3/backup-test" -name '*.age' -type f | wc -l | tr -d '[:space:]')" == 2 ]] || \
+        fail 'replication without Borg did not upload exactly the dump and the configuration'
+}
+
+# A host east of UTC dumps at night before midnight UTC and copies after it.
+replication_names_the_set_by_the_day_of_the_dump() {
+    local root
+
+    root="$(mktemp -d "${TMPDIR:-/tmp}/ratatoskr-offhost-test.XXXXXX")"
+    trap 'rm -rf "$root"' RETURN
+    make_fake_commands "$root"
+    make_fixture "$root"
+    replicate '' "$root"
+    [[ -d "$root/s3/backup-test/ratatoskr-platform/2026-08-27/postgresql" ]] || \
+        fail 'replication did not name the set by the UTC day in the name of the dump'
+}
+
+replication_rejects_a_dump_older_than_a_day() {
+    local root
+
+    root="$(mktemp -d "${TMPDIR:-/tmp}/ratatoskr-offhost-test.XXXXXX")"
+    trap 'rm -rf "$root"' RETURN
+    make_fake_commands "$root"
+    make_fixture "$root"
+    touch -t 202608270230 "$root/dumps/ratatoskr-20260827T023000Z.dump"
+    if replicate '' "$root"; then
+        fail 'replication accepted a dump that is older than a day'
+    fi
+    [[ ! -e "$root/s3/backup-test" ]] || fail 'replication uploaded a dump that is older than a day'
+}
+
 configuration_snapshot_is_allowlisted_and_excludes_recovery_credentials() {
     local root
     local encrypted_config
@@ -171,16 +223,15 @@ replication_dry_run_does_not_upload() {
     [[ ! -e "$root/stage/.offhost" ]] || fail 'replication dry-run staged recovery material'
 }
 
-lifecycle_policy_covers_all_prefixes_for_ninety_days() {
+# The store reads the prefix of a rule as literal text, so a rule with `*` in it matches no object.
+lifecycle_policy_covers_every_object_for_ninety_days() {
     local policy
 
     policy="$($lifecycle_script --remote-keep-days 90)"
-    for prefix in postgresql borg configuration; do
-        grep -Fq "\"Prefix\": \"ratatoskr-platform/*/$prefix/\"" <<< "$policy" || \
-            fail "lifecycle policy omitted $prefix prefix"
-    done
-    [[ "$(grep -Fc '"Days": 90' <<< "$policy")" == 3 ]] || \
-        fail 'lifecycle policy did not retain every recovery prefix for ninety days'
+    grep -Fq '"Prefix": "ratatoskr-platform/"' <<< "$policy" || \
+        fail 'lifecycle policy did not name the literal prefix of the recovery sets'
+    [[ "$(grep -Fc '"Days": 90' <<< "$policy")" == 1 ]] || \
+        fail 'lifecycle policy did not retain the recovery sets for ninety days'
     grep -Fq '"DaysAfterInitiation": 7' <<< "$policy" || \
         fail 'lifecycle policy did not abort incomplete multipart uploads after seven days'
 }
@@ -203,9 +254,12 @@ remote_retention_is_independent_of_local_keep_count() {
 replication_encrypts_and_round_trips_dump
 replication_rejects_incomplete_input
 replication_rejects_dump_from_another_utc_day
+replication_needs_no_borg_on_a_host_without_it
+replication_names_the_set_by_the_day_of_the_dump
+replication_rejects_a_dump_older_than_a_day
 configuration_snapshot_is_allowlisted_and_excludes_recovery_credentials
 replication_dry_run_does_not_upload
-lifecycle_policy_covers_all_prefixes_for_ninety_days
+lifecycle_policy_covers_every_object_for_ninety_days
 lifecycle_policy_example_matches_generator
 remote_retention_is_independent_of_local_keep_count
 printf 'PASS: off-host replication tests\n'

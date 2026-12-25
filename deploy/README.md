@@ -23,8 +23,7 @@ which is host state no repository owns and which a reflash resets to the boot de
 | `JetStream` store | `/mnt/nvme/ratatoskr/nats` | `deploy/nats/ratatoskr.conf` |
 | Service logs | `/mnt/nvme/ratatoskr/logs` | the units, rotated by `deploy/logrotate/ratatoskr` |
 | Database dumps | `/mnt/nvme/backups/ratatoskr` | daily local custom dumps and transient off-host staging |
-| Local Borg copy | `/mnt/backup/borg` | a second volume on the SAME machine, never an off-host replica |
-| Off-host copies | configured S3-compatible bucket | age-encrypted dump, Borg export, and configuration recovery set |
+| Off-host copies | configured S3-compatible bucket | age-encrypted dump and configuration recovery set, and the Borg export of a host with Borg |
 | AI archive staging | `/mnt/nvme/ratatoskr/archive-staging` | `ratatoskr-edge`, mode `0700`, provisioned by `deploy/tmpfiles.d/ratatoskr-platform.conf` |
 | Files to capture | `/mnt/nvme/ratatoskr/blobs/ratatoskr-platform` | `ratatoskr-edge`, group `ratatoskr-platform-blobs`, mode `2750`, provisioned by the same file |
 

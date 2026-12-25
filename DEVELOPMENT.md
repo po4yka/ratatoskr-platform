@@ -158,9 +158,9 @@ lifecycle fields but not the heavy payload collections. Cancellation reaches `ca
 the owning service reports it back; a stop request is not a sign of life, and the reaper still fails
 an operation that stays silent past its staleness bound.
 
-Present since off-host recovery: the daily NVMe dump and Borg export are encrypted with an age
-recipient held off the Pi and copied to a single S3-compatible bucket through root-only environment
-files. Remote lifecycle policy is independently ninety days rather than the local fourteen dumps,
+Present since off-host recovery: the daily NVMe dump, the configuration and, on a host with Borg, its
+export are encrypted with an age recipient whose identity is held off the Pi, and copied to a single
+S3-compatible bucket through root-only environment files. Remote lifecycle policy is independently ninety days rather than the local fourteen dumps,
 and an off-host verifier's weekly systemd timer downloads, decrypts, and restores yesterday's dump
 into a disposable PostgreSQL 17 database. The verifier runs no Ratatoskr process; it exists only to
 prove recovery. `deploy/backup/README.md` installs both sides and gives the replacement-board

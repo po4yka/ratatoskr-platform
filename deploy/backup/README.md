@@ -1,21 +1,23 @@
 # Backup, off-host recovery, and the restore that proves it
 
-A backup nobody has restored is a file. Platform keeps a short local recovery path for a failed
-disk and an encrypted off-host recovery path for loss of the Raspberry Pi.
+A backup nobody has restored is a file. Platform keeps local dumps for a damaged database and an
+encrypted off-host copy for the loss of the disk or of the Raspberry Pi.
 
 ## Scope and recovery copies
 
 Platform state is the `ratatoskr` PostgreSQL custom dump: `identity`, `operations`, and
-`platform_ingest`. The existing daily dump writes to `/mnt/nvme/backups/ratatoskr` at 02:30; the
-host's Borg job copies `/mnt/nvme` to `/mnt/backup` at 03:00. That second volume is useful for a disk
+`platform_ingest`. The daily dump writes to `/mnt/nvme/backups/ratatoskr` at 02:30. A host with a
+second volume can copy `/mnt/nvme` there with a Borg job of its own. That copy is useful for a disk
 failure but is **not** off-host.
 
 At 04:00, `ratatoskr-offhost-backup.timer` makes a dated recovery set in one S3-compatible bucket:
 
 - the completed PostgreSQL custom dump;
-- an export of the latest completed Borg archive; and
 - an allowlisted configuration archive: the three Platform environment files and units, NATS
-  configuration, and Platform's logrotate file.
+  configuration, and Platform's logrotate file; and
+- on a host with Borg, an export of its latest completed archive.
+
+The date of the set is the UTC day in the name of the dump.
 
 Each object is encrypted with the configured public age recipient before upload. The Pi has no age
 private identity. The configuration archive intentionally excludes
@@ -29,12 +31,12 @@ Vault and AI blobs are also out of scope: their owners replicate them independen
 
 ## Install the Pi replication job
 
-The Pi needs Debian's `age`, AWS CLI v2 and Borg client. AWS CLI receives S3-compatible endpoint,
+The Pi needs Debian's `age` and AWS CLI v2. AWS CLI receives S3-compatible endpoint,
 bucket and scoped upload credentials from the root-only environment file; no remote address or secret
 is committed here.
 
 ```bash
-sudo apt-get install age awscli borgbackup
+sudo apt-get install age awscli
 sudo install -d -m 0700 /mnt/nvme/backups/ratatoskr/offhost-stage
 sudo install -m 0755 deploy/backup/ratatoskr-dump.sh /usr/local/bin/ratatoskr-dump.sh
 sudo install -m 0755 deploy/backup/ratatoskr-offhost-backup.sh /usr/local/bin/ratatoskr-offhost-backup.sh
@@ -48,9 +50,9 @@ sudo systemctl enable --now ratatoskr-backup.timer ratatoskr-offhost-backup.time
 sudo systemctl start ratatoskr-backup.service
 ```
 
-Set `RATATOSKR_BORG_REPOSITORY` to the repository the existing root Borg job writes. If the host's
-03:00 Borg schedule changes or cannot finish within its window, move the 04:00 timer with it. The
-replication job fails rather than silently uploading an older archive.
+Leave `RATATOSKR_BORG_REPOSITORY` empty on a host without Borg. On a host with Borg, install the client
+and set the variable to the repository that the root job writes. That job must end before 04:00, or
+the timer must move with it.
 
 The Pi credential is limited to `ListBucket`, `GetObject`, and `PutObject` under the Platform prefix.
 It has neither `DeleteObject` nor permission to change lifecycle rules.
@@ -74,8 +76,8 @@ aws s3api put-bucket-lifecycle-configuration --bucket "$RECOVERY_BUCKET" \
 aws s3api get-bucket-lifecycle-configuration --bucket "$RECOVERY_BUCKET"
 ```
 
-It expires each `postgresql/`, `borg/`, and `configuration/` prefix after 90 days and aborts
-incomplete multipart uploads after seven days. Object-lock, bucket versioning, or a second cloud are
+It expires every object under the prefix after 90 days and aborts incomplete multipart uploads after
+seven days. Object-lock, bucket versioning, or a second cloud are
 not required by this change; enable them only as a separately designed storage policy.
 
 ### Mandatory dry-runs
@@ -167,9 +169,9 @@ configuration archive overwrites `/etc` paths by design.
    sudo systemctl enable --now ratatoskr-edge ratatoskr-ingest ratatoskr-scheduler
    ```
 
-4. Remove the temporary decrypted files and identity when the restore is checked. The remote Borg
-   export is an additional recovery artifact; Platform state is restored from the database dump and
-   configuration archive, not from another service's blobs.
+4. Remove the temporary decrypted files and identity when the restore is checked. A remote Borg
+   export, if there is one, is an additional recovery artifact; Platform state is restored from the
+   database dump and configuration archive, not from another service's blobs.
 
 Continuous WAL shipping is intentionally deferred. It would change this bounded daily recovery point
 into a continuously credentialed remote transport with its own archive retention, monitoring,
