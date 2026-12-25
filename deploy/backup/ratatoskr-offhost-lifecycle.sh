@@ -37,20 +37,18 @@ if "$dry_run"; then
         "$prefix" "$keep_days" >&2
 fi
 
-printf '%s\n' '{'
-printf '%s\n' '  "Rules": ['
-for material in postgresql borg configuration; do
-    comma=','
-    if [[ "$material" == configuration ]]; then
-        comma=''
-    fi
-    printf '%s\n' '    {'
-    printf '      "ID": "ratatoskr-%s-retention",\n' "$material"
-    printf '      "Filter": { "Prefix": "%s/*/%s/" },\n' "$prefix" "$material"
-    printf '%s\n' '      "Status": "Enabled",'
-    printf '      "Expiration": { "Days": %s },\n' "$keep_days"
-    printf '%s\n' '      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 7 }'
-    printf '    }%s\n' "$comma"
-done
-printf '%s\n' '  ]'
-printf '%s\n' '}'
+# One rule for the whole prefix: a store reads a prefix as literal text, so `<prefix>/*/borg/` would
+# match no object, and every kind of object has the same retention.
+cat <<POLICY
+{
+  "Rules": [
+    {
+      "ID": "ratatoskr-recovery-set-retention",
+      "Filter": { "Prefix": "$prefix/" },
+      "Status": "Enabled",
+      "Expiration": { "Days": $keep_days },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 7 }
+    }
+  ]
+}
+POLICY

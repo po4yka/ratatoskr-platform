@@ -5,12 +5,15 @@ tested. Operators follow [deploy/backup/README.md](../../deploy/backup/README.md
 
 ## The daily recovery set
 
-- After the daily dump and the local Borg archive, `deploy/backup/ratatoskr-offhost-backup.sh` uploads three
-  objects under the prefix of that UTC day to S3-compatible storage: the PostgreSQL custom dump, the export of the
-  selected Borg archive, and the allowlisted Platform configuration.
+- After the daily dump, `deploy/backup/ratatoskr-offhost-backup.sh` uploads two objects to S3-compatible storage:
+  the PostgreSQL custom dump and the allowlisted Platform configuration. A host that names a Borg repository also
+  uploads the export of its selected Borg archive. A host that names none needs no Borg client.
+- The prefix of the set is the UTC day in the name of the dump, not the day of the run. East of UTC the dump of
+  02:30 local time has the day before in its name.
 - Every object is encrypted with age before the upload. The job never uploads plain recovery data.
-- The job exits nonzero and uploads nothing when the dump or the Borg archive is missing or empty, or when an
-  allowlisted configuration file is missing. The same holds when the newest dump has another UTC date in its name than the day of the run.
+- The job exits nonzero and uploads nothing when the dump or the named Borg archive is missing or empty, or when an
+  allowlisted configuration file is missing. The same holds when the newest dump is older than 24 hours, or, for a
+  run with `--date`, when it has another UTC date in its name.
 - The storage does not enforce that an object stays unchanged: a second run for the same day writes the same
   names again. Object lock and bucket versioning are not required.
 - The Pi holds only the age recipient. It never stores the private age identity.
@@ -24,10 +27,8 @@ tested. Operators follow [deploy/backup/README.md](../../deploy/backup/README.md
 - It keeps daily sets for 90 days by default, and a deployment keeps them for at least that long. The window is
   independent of the fourteen local dumps, so changing the local count does not change it. The script accepts any
   positive number of days, so it does not stop an operator who sets a shorter window.
-- It has one rule for each kind of object (dump, Borg, configuration), and each rule aborts an incomplete
-  multipart upload after 7 days.
-- The rules filter on `<prefix>/*/<kind>/`. Amazon S3 reads a lifecycle prefix as literal text, so check on the
-  real target that the rules match before you rely on them.
+- It has one rule for the whole prefix, because a store reads the prefix of a rule as literal text. The rule also
+  aborts an incomplete multipart upload after 7 days.
 
 ## The restore drill
 
