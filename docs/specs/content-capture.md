@@ -31,7 +31,8 @@ A capture of a post goes to the service of its provider and not to the extractor
 - Platform puts the text into the command unchanged and nowhere else: not into the operation, the audit record, a log,
   a metric or an error. The outbox row holds the whole command, so the text stays there for
   `RATATOSKR__RETENTION__OUTBOX_DAYS` after the publication: 30 days by default. A row that waits goes when its
-  operation ends, and one that the broker refused for good stays until an operator resolves it. The command stream of the broker keeps a message for 7 days.
+  operation ends, and one that the broker refused for good stays until an operator resolves it. The command stream
+  of the broker keeps a message for 7 days.
 - The longest text takes at most 393216 bytes in the JSON of the request and 131072 in the command. The default body
   limit is 1 MiB, and an outbox row holds up to 786432 bytes. The ledger compares a repeated body by its hash.
 
