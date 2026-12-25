@@ -26,8 +26,11 @@ credential and recovery identity are operator-held bootstrap credentials, while 
 regenerated following [`deploy/nats/README.md`](../nats/README.md).
 
 `JetStream` is not backed up. It is a replayable delivery cache around `operations.outbox` and the
-producers' event records; restoring it could replay work the database says is complete. Service-owned
-Vault and AI blobs are also out of scope: their owners replicate them independently.
+producers' event records; restoring it could replay work the database says is complete.
+
+The files that the services keep are not in the set. Only `ratatoskr-vault` copies its snapshots to
+S3 itself. After the loss of the disk the restored database names files that no longer exist, for
+example the texts of the Claude messages.
 
 ## Install the Pi replication job
 

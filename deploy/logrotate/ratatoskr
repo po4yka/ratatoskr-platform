@@ -1,8 +1,8 @@
 # /etc/logrotate.d/ratatoskr
 #
-# The three units write to files rather than to the journal, because /var/log on this host is a
-# 128 MiB log2ram tmpfs (`ratatoskr-workspace/docs/DEPLOYMENT_TARGET.md`). Nothing rotates a file
-# systemd opened, so this does.
+# The three units write to files rather than to the journal, because /var/log is on the SD
+# card of the host (`ratatoskr-workspace/docs/DEPLOYMENT_TARGET.md`). Nothing rotates a file systemd
+# opened, so this does.
 #
 # `copytruncate` rather than `create`: systemd holds the file descriptor for the life of the
 # service and would keep writing to a renamed inode. It is safe here because `StandardOutput=append:`
