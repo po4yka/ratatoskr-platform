@@ -290,10 +290,11 @@ pub(crate) async fn open(
         tracing::error!("archive transfer transaction could not be started");
         return platform_http::reject(FailureKind::RequestTimeout);
     };
-    // A cancel takes the lock of this row, so no session opens behind it.
-    match may_open(&mut transaction, slot).await {
-        Ok(true) => {}
-        Ok(false) => return platform_http::reject(FailureKind::ArchiveCancelled),
+    // A cancel and the reaper of stale operations take the lock of this row, so no session opens
+    // behind them.
+    match ended(&mut transaction, slot).await {
+        Ok(None) => {}
+        Ok(Some(kind)) => return platform_http::reject(kind),
         Err(error) => {
             tracing::error!(%error, "the operation of an upload could not be read");
             return platform_http::reject(FailureKind::RequestTimeout);
@@ -342,17 +343,22 @@ pub(crate) async fn open(
     opened(token, request.chunk_size_bytes, expires_at)
 }
 
-async fn may_open(
+/// Why the operation of `slot` takes no upload any more. A file has no operation before it is complete.
+async fn ended(
     transaction: &mut sqlx::PgTransaction<'_>,
     slot: Slot<'_>,
-) -> Result<bool, sqlx::Error> {
+) -> Result<Option<FailureKind>, sqlx::Error> {
     let status: Option<String> = sqlx::query_scalar(
         "select status from operations.operations where operation_id = $1 for share",
     )
     .bind(slot.operation_id())
     .fetch_optional(&mut **transaction)
     .await?;
-    Ok(status.as_deref() != Some("cancelled"))
+    Ok(match status.as_deref() {
+        Some("cancelled") => Some(FailureKind::ArchiveCancelled),
+        Some("succeeded" | "partially_succeeded" | "failed") => Some(FailureKind::ArchiveEnded),
+        _ => None,
+    })
 }
 
 fn opened(

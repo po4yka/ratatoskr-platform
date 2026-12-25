@@ -225,6 +225,8 @@ pub enum FailureKind {
     ArchiveFinalizeRunning,
     /// The owner cancelled the import before its archive went to the importer.
     ArchiveCancelled,
+    /// The import has ended in another way, so no new upload can belong to it.
+    ArchiveEnded,
     /// The staging volume has no room for this file now.
     CaptureStorageFull,
     /// The file is not of a type that a capture can read, by its declaration or by its first bytes.
@@ -240,7 +242,7 @@ pub enum FailureKind {
 impl FailureKind {
     /// Every kind, in status order. The array length is the documented count, so adding a variant
     /// without updating it does not compile.
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 29] = [
         Self::RouteNotFound,
         Self::MethodNotAllowed,
         Self::PayloadTooLarge,
@@ -264,6 +266,7 @@ impl FailureKind {
         Self::ArchiveStorageFull,
         Self::ArchiveFinalizeRunning,
         Self::ArchiveCancelled,
+        Self::ArchiveEnded,
         Self::CaptureStorageFull,
         Self::UnsupportedCaptureFile,
         Self::UpstreamUnavailable,
@@ -316,6 +319,7 @@ impl FailureKind {
             Self::ArchiveStorageFull => &ARCHIVE_STORAGE_FULL,
             Self::ArchiveFinalizeRunning => &ARCHIVE_FINALIZE_RUNNING,
             Self::ArchiveCancelled => &ARCHIVE_CANCELLED,
+            Self::ArchiveEnded => &ARCHIVE_ENDED,
             Self::CaptureStorageFull => &CAPTURE_STORAGE_FULL,
             Self::UnsupportedCaptureFile => &UNSUPPORTED_CAPTURE_FILE,
             Self::UpstreamUnavailable => &UPSTREAM_UNAVAILABLE,
@@ -432,6 +436,17 @@ static ARCHIVE_CANCELLED: LazyLock<PublicFault> = LazyLock::new(|| {
         StatusCode::CONFLICT,
         "platform.ai_archive.cancelled",
         "The import of this archive was cancelled.",
+        false,
+    )
+});
+
+/// `platform.ai_archive.ended` — 409. Not retryable: an operation never leaves its end. How it ended
+/// is in the operation.
+static ARCHIVE_ENDED: LazyLock<PublicFault> = LazyLock::new(|| {
+    entry(
+        StatusCode::CONFLICT,
+        "platform.ai_archive.ended",
+        "The import of this archive has ended. Its operation says how.",
         false,
     )
 });
