@@ -52,9 +52,9 @@ RATATOSKR__ARCHIVE_STAGING__SWEEP_INTERVAL_SECONDS=300
 # POST /v1/notes/connections itself: it mints the operation and forwards the body, which holds
 # Obsidian secrets, without keeping any part of it. Only a paired device reaches those three device
 # paths, and a device reaches no other notes path than the connect. The reads of the two
-# archive services are on their receipt listeners. Vault 8093 and X 8094 do not listen yet, so Edge
-# reports those capabilities stale on purpose: that is the truthful answer, and a route is not removed
-# to hide it.
+# archive services are on their receipt listeners. Vault 8093 serves no capability document and
+# X 8094 does not listen yet, so Edge reports those capabilities stale on purpose: that is
+# the truthful answer, and a route is not removed to hide it.
 RATATOSKR__GATEWAY__ROUTES__KNOWLEDGE__PREFIX=/v1/k
 RATATOSKR__GATEWAY__ROUTES__KNOWLEDGE__LISTENER=127.0.0.1:8091
 RATATOSKR__GATEWAY__ROUTES__KNOWLEDGE__CLASS=stream

@@ -1,0 +1,27 @@
+{
+  "mirrors": 2,
+  "space": {
+    "mirrors": {
+      "budget_bytes": 1000000,
+      "used_bytes": 5000
+    },
+    "snapshots": {
+      "budget_bytes": null,
+      "used_bytes": 13296
+    }
+  },
+  "states": {
+    "cloning": 0,
+    "degraded": 1,
+    "deleted": 0,
+    "deleting": 0,
+    "excluded": 0,
+    "fetching": 0,
+    "healthy": 1,
+    "paused": 0,
+    "ready": 0,
+    "requested": 0,
+    "snapshotting": 0,
+    "verifying": 0
+  }
+}

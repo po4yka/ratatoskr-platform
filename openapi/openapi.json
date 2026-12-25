@@ -6994,6 +6994,693 @@
         "title": "UserId",
         "type": "string"
       },
+      "VaultCheck": {
+        "description": "A check of the stored bytes of a snapshot.",
+        "properties": {
+          "failure_code": {
+            "description": "Why it failed, for example `hash_mismatch` or `timed_out`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finished_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "When it ended."
+          },
+          "outcome": {
+            "description": "`passed` or `failed`.",
+            "type": "string"
+          },
+          "snapshot_id": {
+            "description": "The snapshot.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "failure_code",
+          "finished_at",
+          "outcome",
+          "snapshot_id"
+        ],
+        "type": "object"
+      },
+      "VaultCopy": {
+        "description": "The copy of a snapshot in an S3 storage.",
+        "properties": {
+          "copied_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "When its last object was there."
+          },
+          "snapshot_id": {
+            "description": "The snapshot.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "verified_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "The oldest time at which one of its objects was last read back and compared."
+          }
+        },
+        "required": [
+          "copied_at",
+          "snapshot_id",
+          "verified_at"
+        ],
+        "type": "object"
+      },
+      "VaultDrill": {
+        "description": "One restore drill: Vault restored a snapshot and compared the result.",
+        "properties": {
+          "drill_id": {
+            "description": "The drill.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "expected_refs": {
+            "description": "The number of refs that the snapshot has.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "failure_code": {
+            "description": "Why it failed, for example `ref_mismatch` or `disk_full`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finished_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "When it ended. The listing follows this time."
+          },
+          "full_name": {
+            "description": "Owner and name, or `null` when no policy named them.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "description": "`repository` or `wiki`.",
+            "type": "string"
+          },
+          "lfs_restored": {
+            "description": "Whether the LFS objects came back, or `null` when the snapshot has none.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "mirror_id": {
+            "description": "The mirror of the snapshot.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "outcome": {
+            "description": "`passed` or `failed`.",
+            "type": "string"
+          },
+          "restored_refs": {
+            "description": "The number of refs that came back.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "snapshot_id": {
+            "description": "The snapshot. It can be deleted since.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "source": {
+            "description": "Where the bytes came from: `local`, or `replica` for the S3 storage.",
+            "type": "string"
+          },
+          "started_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "When it began."
+          }
+        },
+        "required": [
+          "drill_id",
+          "expected_refs",
+          "failure_code",
+          "finished_at",
+          "full_name",
+          "kind",
+          "lfs_restored",
+          "mirror_id",
+          "outcome",
+          "restored_refs",
+          "snapshot_id",
+          "source",
+          "started_at"
+        ],
+        "type": "object"
+      },
+      "VaultDrillPage": {
+        "description": "One page of a listing, the first entry first.",
+        "properties": {
+          "items": {
+            "description": "The entries of this page.",
+            "items": {
+              "$ref": "#/components/schemas/VaultDrill"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "The `cursor` of the next page, or `null` on the last one. It has no meaning for a client.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
+      "VaultLastDrill": {
+        "description": "The newest restore drill of a mirror or a snapshot.",
+        "properties": {
+          "drill_id": {
+            "description": "The drill.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "failure_code": {
+            "description": "Why it failed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finished_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "When it ended."
+          },
+          "outcome": {
+            "description": "`passed` or `failed`.",
+            "type": "string"
+          },
+          "snapshot_id": {
+            "description": "The snapshot that it restored.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "drill_id",
+          "failure_code",
+          "finished_at",
+          "outcome",
+          "snapshot_id"
+        ],
+        "type": "object"
+      },
+      "VaultLastSnapshot": {
+        "description": "The newest snapshot of a mirror.",
+        "properties": {
+          "created_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "When it was built."
+          },
+          "includes_lfs": {
+            "description": "Whether it has LFS objects.",
+            "type": "boolean"
+          },
+          "size_bytes": {
+            "description": "Its bytes, with the LFS objects and without the manifest.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "snapshot_id": {
+            "description": "The snapshot.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "created_at",
+          "includes_lfs",
+          "size_bytes",
+          "snapshot_id"
+        ],
+        "type": "object"
+      },
+      "VaultMirror": {
+        "description": "One repository or wiki that Vault keeps for the user.",
+        "properties": {
+          "added_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "When Vault first heard of the repository. The listing follows this time."
+          },
+          "failure_code": {
+            "description": "Why the state is `degraded`, a code that starts with `vault.`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "full_name": {
+            "description": "Owner and name, or `null` when no policy named them.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "description": "`repository` or `wiki`.",
+            "type": "string"
+          },
+          "last_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VaultCheck"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest check of a snapshot, passed or failed. The snapshot can be deleted since."
+          },
+          "last_copy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VaultCopy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest kept snapshot that is complete in an S3 storage."
+          },
+          "last_drill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VaultLastDrill"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest restore drill, passed or failed. The snapshot can be deleted since."
+          },
+          "last_fetch_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The end of the last fetch that succeeded. It is not the age of the backup."
+          },
+          "last_snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VaultLastSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest kept snapshot, checked or not."
+          },
+          "last_verified_snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VaultVerifiedSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest kept snapshot whose last check passed. Show this one as the age of the backup."
+          },
+          "mirror_id": {
+            "description": "The identity in Vault. It stays when the repository gets another name.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "parent_mirror_id": {
+            "description": "For a wiki, the mirror of its repository.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "policy": {
+            "$ref": "#/components/schemas/VaultPolicy",
+            "description": "What the user wants to be kept."
+          },
+          "repository_id": {
+            "description": "The `id` of the repository below `/v1/gh/repositories`. A wiki has the one of its repository.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size_bytes": {
+            "description": "The space of the mirror on the host, without its snapshots.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "The state, for example `cloning`, `healthy`, `degraded` or `paused`. Only `healthy` means that\nthe policy is met.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "added_at",
+          "failure_code",
+          "full_name",
+          "kind",
+          "last_check",
+          "last_copy",
+          "last_drill",
+          "last_fetch_at",
+          "last_snapshot",
+          "last_verified_snapshot",
+          "mirror_id",
+          "parent_mirror_id",
+          "policy",
+          "repository_id",
+          "size_bytes",
+          "state"
+        ],
+        "type": "object"
+      },
+      "VaultMirrorPage": {
+        "description": "One page of a listing, the first entry first.",
+        "properties": {
+          "items": {
+            "description": "The entries of this page.",
+            "items": {
+              "$ref": "#/components/schemas/VaultMirror"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "The `cursor` of the next page, or `null` on the last one. It has no meaning for a client.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
+      "VaultOverview": {
+        "description": "The mirrors of the user by state, and the space of Vault.",
+        "properties": {
+          "mirrors": {
+            "description": "The mirrors of the user, with the wikis.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "space": {
+            "$ref": "#/components/schemas/VaultSpace",
+            "description": "The space of all users together, not only of this one."
+          },
+          "states": {
+            "additionalProperties": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "description": "How many of them are in each state. Every state is there, also with 0.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "mirrors",
+          "space",
+          "states"
+        ],
+        "type": "object"
+      },
+      "VaultPin": {
+        "description": "What protects a snapshot from deletion.",
+        "properties": {
+          "pin_id": {
+            "description": "The pin. The command of the operator that releases it takes this identity.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "pinned_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "Since when it protects the snapshot."
+          },
+          "source": {
+            "description": "`operator`, `user` or `replaced_history`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pin_id",
+          "pinned_at",
+          "source"
+        ],
+        "type": "object"
+      },
+      "VaultPolicy": {
+        "description": "What the user wants to be kept of a repository.",
+        "properties": {
+          "cadence": {
+            "description": "How often the mirror is fetched, for example `daily`.",
+            "type": "string"
+          },
+          "include_issues": {
+            "description": "Whether the issues are wanted.",
+            "type": "boolean"
+          },
+          "include_releases": {
+            "description": "Whether the releases are wanted.",
+            "type": "boolean"
+          },
+          "include_wiki": {
+            "description": "Whether the wiki is wanted.",
+            "type": "boolean"
+          },
+          "level": {
+            "description": "How much is kept, for example `git_mirror`. `none` when the repository left the policy.",
+            "type": "string"
+          },
+          "pinned": {
+            "description": "Whether the user pinned the repository.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cadence",
+          "include_issues",
+          "include_releases",
+          "include_wiki",
+          "level",
+          "pinned"
+        ],
+        "type": "object"
+      },
+      "VaultSnapshot": {
+        "description": "One kept snapshot of a mirror.",
+        "properties": {
+          "created_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "When it was built. The listing follows this time."
+          },
+          "includes_lfs": {
+            "description": "Whether it has LFS objects.",
+            "type": "boolean"
+          },
+          "last_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VaultCheck"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its newest check, passed or failed."
+          },
+          "last_copy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VaultCopy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its copy, when it is complete in an S3 storage."
+          },
+          "last_drill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VaultLastDrill"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its newest restore drill, passed or failed."
+          },
+          "pins": {
+            "description": "What protects it from deletion now, the oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/VaultPin"
+            },
+            "type": "array"
+          },
+          "size_bytes": {
+            "description": "Its bytes, with the LFS objects and without the manifest.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "snapshot_id": {
+            "description": "The snapshot.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "state": {
+            "description": "The state, for example `built` or `restorable`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "created_at",
+          "includes_lfs",
+          "last_check",
+          "last_copy",
+          "last_drill",
+          "pins",
+          "size_bytes",
+          "snapshot_id",
+          "state"
+        ],
+        "type": "object"
+      },
+      "VaultSnapshotPage": {
+        "description": "One page of a listing, the first entry first.",
+        "properties": {
+          "items": {
+            "description": "The entries of this page.",
+            "items": {
+              "$ref": "#/components/schemas/VaultSnapshot"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "The `cursor` of the next page, or `null` on the last one. It has no meaning for a client.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
+      "VaultSpace": {
+        "description": "The space that Vault uses for all users together, because they share the budgets.",
+        "properties": {
+          "mirrors": {
+            "$ref": "#/components/schemas/VaultUsage",
+            "description": "The mirrors of all users."
+          },
+          "snapshots": {
+            "$ref": "#/components/schemas/VaultUsage",
+            "description": "The snapshots of all users. Equal bytes count once."
+          }
+        },
+        "required": [
+          "mirrors",
+          "snapshots"
+        ],
+        "type": "object"
+      },
+      "VaultUsage": {
+        "description": "Used and allowed space, for all users together.",
+        "properties": {
+          "budget_bytes": {
+            "description": "The budget, or `null` when none is configured.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "used_bytes": {
+            "description": "The space in use, without the reservations of running work.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "budget_bytes",
+          "used_bytes"
+        ],
+        "type": "object"
+      },
+      "VaultVerifiedSnapshot": {
+        "description": "A snapshot that passed its last check.",
+        "properties": {
+          "created_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "When it was built."
+          },
+          "includes_lfs": {
+            "description": "Whether it has LFS objects.",
+            "type": "boolean"
+          },
+          "size_bytes": {
+            "description": "Its bytes, with the LFS objects and without the manifest.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "snapshot_id": {
+            "description": "The snapshot.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "verified_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "When its last check passed."
+          }
+        },
+        "required": [
+          "created_at",
+          "includes_lfs",
+          "size_bytes",
+          "snapshot_id",
+          "verified_at"
+        ],
+        "type": "object"
+      },
       "VaultWritePath": {
         "description": "A path that a write may change: a [`crate::VaultPath`] whose first segment is not\n`.obsidian` in any ASCII case.\n\nNot empty, at most 1024 UTF-8 bytes, segments separated by `/`, no leading or trailing\n`/`, no empty, `.` or `..` segment, no colon or backslash, and no C0 or DEL control\ncharacter. No segment ends in a dot or an ASCII space. These rules keep names portable\nacross the supported vault adapters. A path can never name a file outside the vault. `.obsidian/` is the vault configuration, and\nRatatoskr never writes it; a case-insensitive file system maps `.OBSIDIAN/` to the same\nfolder, so every case is refused. The pattern spells the first segment without\nlook-ahead: any segment, except one that starts with `.o` and continues with exactly\n`bsidian`.\n\nThe path is in Unicode NFC. This contract does not check NFC: the producer normalises\nevery path before it sends one.",
         "examples": [
@@ -19321,6 +20008,636 @@
         "summary": "Read one post",
         "tags": [
           "threads"
+        ]
+      }
+    },
+    "/v1/vault/drills": {
+      "get": {
+        "description": "The restore drills of the user's mirrors, the one that ended last first. A drill stays in the list after its snapshot was deleted.",
+        "operationId": "listVaultDrills",
+        "parameters": [
+          {
+            "description": "Page size from 1 through 100; defaults to 25.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the page before, with the same filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultDrillPage"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This deployment does not serve the route."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "List the restore drills",
+        "tags": [
+          "vault"
+        ]
+      }
+    },
+    "/v1/vault/mirrors": {
+      "get": {
+        "description": "The repositories and wikis that Vault keeps for the user, the one that it heard of last first. A repository that left the policy can stay in the list with the level `none`.",
+        "operationId": "listVaultMirrors",
+        "parameters": [
+          {
+            "description": "Page size from 1 through 100; defaults to 25.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the page before, with the same filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultMirrorPage"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This deployment does not serve the route."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "List the backed up repositories",
+        "tags": [
+          "vault"
+        ]
+      }
+    },
+    "/v1/vault/mirrors/{mirror_id}": {
+      "get": {
+        "description": "One mirror of the user, with its newest snapshot, check, copy and restore drill. A successful fetch is not a backup: `last_verified_snapshot` is the age of the backup.",
+        "operationId": "readVaultMirror",
+        "parameters": [
+          {
+            "description": "The `mirror_id` of a mirror.",
+            "in": "path",
+            "name": "mirror_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultMirror"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The user has no such mirror."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Read one backed up repository",
+        "tags": [
+          "vault"
+        ]
+      }
+    },
+    "/v1/vault/mirrors/{mirror_id}/snapshots": {
+      "get": {
+        "description": "The snapshots of one mirror whose bytes Vault keeps, newest first. Failed, quarantined, expired and deleted ones are not in the list.",
+        "operationId": "listVaultSnapshots",
+        "parameters": [
+          {
+            "description": "The `mirror_id` of a mirror.",
+            "in": "path",
+            "name": "mirror_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size from 1 through 100; defaults to 25.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the page before, with the same filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultSnapshotPage"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The user has no such mirror."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "List the snapshots of a repository",
+        "tags": [
+          "vault"
+        ]
+      }
+    },
+    "/v1/vault/overview": {
+      "get": {
+        "description": "The number of the user's mirrors in each state, and the space of Vault. The space counts the mirrors and snapshots of ALL users, because they share the budgets.",
+        "operationId": "readVaultOverview",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultOverview"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This deployment does not serve the route."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Read the state of the backups",
+        "tags": [
+          "vault"
         ]
       }
     }

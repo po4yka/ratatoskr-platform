@@ -1,0 +1,51 @@
+{
+  "added_at": "2026-06-01T12:01:00Z",
+  "failure_code": null,
+  "full_name": "acme/widget-1",
+  "kind": "repository",
+  "last_check": {
+    "failure_code": null,
+    "finished_at": "2026-06-02T08:03:00Z",
+    "outcome": "passed",
+    "snapshot_id": "018f0000-0000-7000-8000-000000000201"
+  },
+  "last_copy": {
+    "copied_at": "2026-06-02T08:10:00Z",
+    "snapshot_id": "018f0000-0000-7000-8000-000000000201",
+    "verified_at": "2026-06-09T08:10:00Z"
+  },
+  "last_drill": {
+    "drill_id": "018f0000-0000-7000-8000-000000000602",
+    "failure_code": null,
+    "finished_at": "2026-06-02T11:01:00Z",
+    "outcome": "passed",
+    "snapshot_id": "018f0000-0000-7000-8000-000000000201"
+  },
+  "last_fetch_at": "2026-06-03T08:00:00.5Z",
+  "last_snapshot": {
+    "created_at": "2026-06-03T08:01:00Z",
+    "includes_lfs": false,
+    "size_bytes": 9000,
+    "snapshot_id": "018f0000-0000-7000-8000-000000000202"
+  },
+  "last_verified_snapshot": {
+    "created_at": "2026-06-02T08:01:00Z",
+    "includes_lfs": false,
+    "size_bytes": 4096,
+    "snapshot_id": "018f0000-0000-7000-8000-000000000201",
+    "verified_at": "2026-06-02T08:03:00Z"
+  },
+  "mirror_id": "018f0000-0000-7000-8000-000000000101",
+  "parent_mirror_id": null,
+  "policy": {
+    "cadence": "daily",
+    "include_issues": false,
+    "include_releases": false,
+    "include_wiki": true,
+    "level": "git_mirror",
+    "pinned": false
+  },
+  "repository_id": "018f0000-0000-7000-8000-000000000001",
+  "size_bytes": 5000,
+  "state": "healthy"
+}
