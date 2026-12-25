@@ -125,6 +125,7 @@ fn expected_platform_and_social() -> Vec<(&'static str, Vec<String>)> {
                 trio(CMD, "threads_browser_capture"),
                 trio(EVT, "ratatoskr_threads_deletion_acks"),
                 subjects(&social_facts()),
+                subjects(&["evt.platform.notification.raised.v1"]),
             ]),
         ),
     ]

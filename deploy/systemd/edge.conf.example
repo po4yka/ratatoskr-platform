@@ -163,11 +163,13 @@ RATATOSKR__TELEMETRY__LOG_FORMAT=json
 RATATOSKR__SCHEDULING__ALLOWED_REGISTRARS=["ratatoskr-github","ratatoskr-channel-digests"]
 
 # The social services that get the links to their posts: any of "x", "instagram" and "threads".
-# Without this line the extractor gets every link. Add a service only when its unit runs here with a
-# release that accepts the acquisition `sent_link`; an older one leaves each such capture without an
-# end until the reaper ends it. It needs its gateway route above (rule V27). Instagram and Threads save
-# such a link without the text of the post, so nothing analyses it.
-#RATATOSKR__CAPTURES__SENT_LINK_SERVICES=["x"]
+# Without this line the extractor gets every link. The services come first: ratatoskr-instagram and
+# ratatoskr-threads must run here with a release that accepts the acquisition `sent_link` before Edge
+# starts with this line. An older one leaves each such capture without an end until the reaper ends it.
+# A service needs its gateway route above (rule V27). Instagram and Threads save such a link without a
+# text, so nothing analyses it until the browser extension sends the post with its text. X is not
+# here, because each of its captures is a paid request.
+RATATOSKR__CAPTURES__SENT_LINK_SERVICES=["instagram","threads"]
 # The blob root for the PDF files that clients send (rule V28). ratatoskr-extractor reads the same
 # directory as its RATATOSKR__BLOBS__PLATFORM_ROOT, so install a release of it that knows this root
 # first. Without this line Edge takes no files.

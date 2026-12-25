@@ -300,6 +300,11 @@ fn edge_profile_declares_the_canonical_domain_gateway_table() {
         setting(&text, "RATATOSKR__CAPTURES__FILE_ROOT").as_deref(),
         Some("/mnt/nvme/ratatoskr/blobs/ratatoskr-platform")
     );
+    // Not X: each of its captures is a paid request.
+    assert_eq!(
+        setting(&text, "RATATOSKR__CAPTURES__SENT_LINK_SERVICES").as_deref(),
+        Some(r#"["instagram","threads"]"#)
+    );
     let edge = unit(RuntimeRole::Edge);
     assert!(edge.contains(" /mnt/nvme/ratatoskr/blobs/ratatoskr-platform\n"));
     assert!(edge.contains("SupplementaryGroups=ratatoskr ratatoskr-platform-blobs\n"));

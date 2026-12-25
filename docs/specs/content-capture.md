@@ -23,6 +23,18 @@ A capture of a post goes to the service of its provider and not to the extractor
 - The URL must be an `https` permalink on a host of that provider. For `threads` these are `threads.net`,
   `www.threads.net`, `threads.com` and `www.threads.com`. `http` and any other host, such as
   `threads.com.evil.example`, are `400`.
+- `social.text` is the plain text of the post as the browser of the user showed it. It is optional and only for
+  `instagram` and `threads`; for `x` it is `400`. It has at most 65536 bytes of UTF-8 and no control character except
+  tab, line feed and carriage return. A text that breaks this is `400` (`platform.request.invalid`), not retryable,
+  and no operation exists afterwards.
+- A text that is `null`, empty or white space only counts as absent, and the command has no `text` member then.
+- Platform puts the text into the command unchanged and nowhere else: not into the operation, the audit record, a log,
+  a metric or an error. The outbox row holds the whole command, so the text stays there for
+  `RATATOSKR__RETENTION__OUTBOX_DAYS` after the publication: 30 days by default. A row that waits goes when its
+  operation ends, and one that the broker refused for good stays until an operator resolves it. The command stream
+  of the broker keeps a message for 7 days.
+- The longest text takes at most 393216 bytes in the JSON of the request and 131072 in the command. The default body
+  limit is 1 MiB, and an outbox row holds up to 786432 bytes. The ledger compares a repeated body by its hash.
 
 ### From a sent link
 
@@ -34,7 +46,8 @@ A capture of a post goes to the service of its provider and not to the extractor
   gateway route stops the start of Edge.
 - The two choices give different results:
   - **Named:** the post is saved in the library of its provider, with the result `social.post`. X reads the text of
-    the post. Instagram and Threads save such a link without a text, so nothing analyses it.
+    the post. Instagram and Threads save such a link without a text and without a request to Meta, so nothing
+    analyses it until the browser extension sends the same post with its text.
   - **Not named:** the extractor saves what the public page shows as a document, and Knowledge analyses it. When the
     page shows no text without a sign-in, the capture fails.
 - These links lead to a post. The rules are not wider than the grammar of the service that gets the link.
@@ -53,6 +66,7 @@ A capture of a post goes to the service of its provider and not to the extractor
   of the user.
 
 Tests: `crates/public-api/src/sent_links.rs`, `crates/public-api/tests/capture.rs`,
+`crates/public-api/tests/capture_text.rs`,
 `crates/core/tests/config_captures.rs`.
 
 ## The key of a capture

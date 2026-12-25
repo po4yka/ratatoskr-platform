@@ -608,6 +608,7 @@ async fn threads_identity_matrix() {
             "evt.social.source.captured.v1",
             "evt.social.source.updated.v1",
             "evt.social.source.removed.v1",
+            NOTIFICATION,
         ],
     )
     .await;
