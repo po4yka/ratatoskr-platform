@@ -268,7 +268,7 @@ that command through its durable inbox and scheduler reads the reconciled row. T
 not cryptographic service authentication: provision a distinct NATS identity per service, restricted
 to this exact subject, before relying on it as an authorization boundary.
 
-The allowlist names two registrars: `ratatoskr-github` (allowlisted, no producer wired) and
+The allowlist names two registrars: `ratatoskr-github`, for its synchronizations, and
 `ratatoskr-channel-digests`, which registers its daily digest (`daily-digest`, cron from its own
 `RATATOSKR__SCHEDULE__CRON`, default `0 6 * * *`) when its worker starts. The registration is the
 contract command `platform.schedule.registration_requested.v1`, and Edge refuses a document that is

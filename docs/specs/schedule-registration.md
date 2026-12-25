@@ -37,7 +37,8 @@ A rejected command changes no schedule. It is recorded as rejected, audited as d
 rejects a registration when:
 
 - the producer is not in `scheduling.allowed_registrars`, or differs from the service name in the payload. The
-  shipped configuration allows `ratatoskr-github` and `ratatoskr-channel-digests`;
+  shipped configuration allows `ratatoskr-github` and `ratatoskr-channel-digests`, and only the NATS identities of
+  these two may publish the command;
 - the cron expression cannot be evaluated or never occurs;
 - the operation kind breaks its grammar;
 - the command type is not in the table above, or the payload is not the payload of that type;

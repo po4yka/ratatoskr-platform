@@ -522,6 +522,7 @@ async fn github_identity_matrix() {
         &[
             "evt.knowledge.repository_analysis.requested.v1",
             "cmd.vault.backup_policy.apply_requested.v1",
+            "cmd.platform.schedule.registration_requested.v1",
             NOTIFICATION,
         ],
     )
