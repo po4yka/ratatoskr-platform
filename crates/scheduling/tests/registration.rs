@@ -271,6 +271,51 @@ async fn update_and_disable_keep_the_schedule_identity() {
     database.cleanup().await.expect("cleanup");
 }
 
+/// A disabled schedule misses its times on purpose, so enabling it again starts from the
+/// registration.
+#[tokio::test]
+async fn a_schedule_that_is_enabled_again_publishes_nothing_it_missed() {
+    let database = TestDatabase::create().await.expect("a test database");
+    let start: Timestamp = "2026-10-10T08:38:00Z".parse().expect("a timestamp");
+    let owner = create_user(database.pool(), start).await.expect("an owner");
+    let handler = RegistrationHandler::new(vec!["ratatoskr-github".to_owned()]);
+    let mut message = registration("*/5 * * * *", "ratatoskr-github");
+    message.payload["payload"]["owner_user_id"] = serde_json::json!(owner.user_id);
+
+    // The second registration disables it while 08:40 is due and not published yet.
+    for (enabled, at) in [
+        (true, "2026-10-10T08:38:00Z"),
+        (false, "2026-10-10T08:40:00.5Z"),
+        (true, "2026-10-11T08:45:15Z"),
+    ] {
+        message.message_id = Uuid::now_v7();
+        message.payload["payload"]["enabled"] = serde_json::json!(enabled);
+        let at = at.parse().expect("a timestamp");
+        assert_eq!(
+            handler
+                .register(database.pool(), &message, at)
+                .await
+                .expect("a registration"),
+            ScheduleRegistration::Applied
+        );
+    }
+
+    let next: time::OffsetDateTime =
+        sqlx::query_scalar("select next_due_at from operations.schedules")
+            .fetch_one(database.pool())
+            .await
+            .expect("the schedule");
+    let expected: Timestamp = "2026-10-11T08:50:00Z".parse().expect("a timestamp");
+    assert_eq!(next.unix_timestamp(), expected.as_second());
+    let enabled_at = "2026-10-11T08:45:16Z".parse().expect("a timestamp");
+    let report = run_once(database.pool(), 32, enabled_at)
+        .await
+        .expect("a pass");
+    assert_eq!(report.due, 0, "nothing of the disabled day goes out");
+
+    database.cleanup().await.expect("cleanup");
+}
+
 #[tokio::test]
 async fn due_occurrence_survives_a_schedule_edit_once() {
     let database = TestDatabase::create().await.expect("a test database");

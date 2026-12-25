@@ -265,29 +265,30 @@ async fn a_due_time_that_has_already_been_published_is_suppressed_and_still_adva
     database.cleanup().await.expect("cleanup");
 }
 
-/// S-5. A cron schedule advances to the next cron occurrence after its due instant.
+/// S-5. A digest schedule advances to the next cron occurrence after its due instant, because each
+/// digest covers the window before its own due time.
 #[tokio::test]
 async fn cron_advances_from_the_due_occurrence() {
     let database = TestDatabase::create().await.expect("a test database");
     let pool = database.pool();
 
     let due = at(1_700_000_000);
-    let fixture = Fixture::new(due);
-    fixture.insert(pool).await;
+    let schedule_id = Uuid::now_v7();
+    insert_digest_schedule(pool, schedule_id, Uuid::now_v7(), "* * * * *", due).await;
 
     let now = due + SignedDuration::from_secs(600);
     let report = run_once(pool, 32, now).await.expect("the pass must run");
     assert_eq!(report.published, 1);
-    assert_eq!(occurrence_count(pool, fixture.schedule_id).await, 1);
+    assert_eq!(occurrence_count(pool, schedule_id).await, 1);
     assert_eq!(
-        next_due_at(pool, fixture.schedule_id).await,
+        next_due_at(pool, schedule_id).await,
         due + SignedDuration::from_secs(60)
     );
 
     database.cleanup().await.expect("cleanup");
 }
 
-/// S-6. A delayed cron schedule publishes each selected due occurrence once, each with its own
+/// S-6. A delayed digest schedule publishes each selected due occurrence once, each with its own
 /// identifier.
 #[tokio::test]
 async fn cron_publishes_a_delayed_sequence_one_occurrence_per_pass() {
@@ -295,14 +296,14 @@ async fn cron_publishes_a_delayed_sequence_one_occurrence_per_pass() {
     let pool = database.pool();
 
     let due = at(1_700_000_000);
-    let fixture = Fixture::new(due);
-    fixture.insert(pool).await;
+    let schedule_id = Uuid::now_v7();
+    insert_digest_schedule(pool, schedule_id, Uuid::now_v7(), "* * * * *", due).await;
 
     let now = due + SignedDuration::from_secs(300);
     for expected in 1..=5_i64 {
         let report = run_once(pool, 32, now).await.expect("the pass must run");
         assert_eq!(report.published, 1, "pass {expected}");
-        assert_eq!(occurrence_count(pool, fixture.schedule_id).await, expected);
+        assert_eq!(occurrence_count(pool, schedule_id).await, expected);
     }
 
     // Five minutes of backlog on a one-minute schedule is five occurrences, and then it is level.
@@ -315,7 +316,7 @@ async fn cron_publishes_a_delayed_sequence_one_occurrence_per_pass() {
     let due_times: Vec<time::OffsetDateTime> = sqlx::query_scalar(
         "select due_at from operations.schedule_occurrences where schedule_id = $1 order by due_at",
     )
-    .bind(fixture.schedule_id)
+    .bind(schedule_id)
     .fetch_all(pool)
     .await
     .expect("the due times must read");
@@ -324,6 +325,42 @@ async fn cron_publishes_a_delayed_sequence_one_occurrence_per_pass() {
         let expected = due + SignedDuration::from_secs(60 * i64::try_from(index).unwrap());
         assert_eq!(from_offset(*stored), expected, "occurrence {index}");
     }
+
+    database.cleanup().await.expect("cleanup");
+}
+
+/// Every sync reads the current state, so the times that passed while the scheduler did not run are
+/// worth one sync. The next one is due in the future.
+#[tokio::test]
+async fn a_delayed_sync_schedule_publishes_once_for_all_the_times_that_passed() {
+    let database = TestDatabase::create().await.expect("a test database");
+    let pool = database.pool();
+
+    let due = at(1_700_000_000);
+    let fixture = Fixture::new(due);
+    fixture.insert(pool).await;
+
+    // On a grid point: the time that is due right now passed too.
+    let now = due + SignedDuration::from_secs(24 * 60 * 60);
+    let report = run_once(pool, 32, now).await.expect("the pass must run");
+    assert_eq!((report.due, report.published), (1, 1));
+    let settled = run_once(pool, 32, now).await.expect("the pass must run");
+    assert_eq!(settled.due, 0, "nothing is left of the day");
+
+    let (stored, drift): (time::OffsetDateTime, i64) = sqlx::query_as(
+        "select due_at, drift_seconds::bigint from operations.schedule_occurrences
+          where schedule_id = $1",
+    )
+    .bind(fixture.schedule_id)
+    .fetch_one(pool)
+    .await
+    .expect("exactly one occurrence");
+    assert_eq!(from_offset(stored), due, "the first time that passed");
+    assert_eq!(drift, 24 * 60 * 60);
+    assert_eq!(
+        next_due_at(pool, fixture.schedule_id).await,
+        now + SignedDuration::from_secs(60)
+    );
 
     database.cleanup().await.expect("cleanup");
 }
@@ -432,15 +469,15 @@ async fn retention_removes_occurrences_outside_the_window() {
     let pool = database.pool();
 
     let due = at(1_700_000_000);
-    let fixture = Fixture::new(due);
-    fixture.insert(pool).await;
+    let schedule_id = Uuid::now_v7();
+    insert_digest_schedule(pool, schedule_id, Uuid::now_v7(), "* * * * *", due).await;
 
     // Three occurrences, published a minute apart at a due time far in the past.
     let now = due + SignedDuration::from_secs(180);
     for _ in 0..3 {
         run_once(pool, 32, now).await.expect("the pass must run");
     }
-    assert_eq!(occurrence_count(pool, fixture.schedule_id).await, 3);
+    assert_eq!(occurrence_count(pool, schedule_id).await, 3);
 
     // A window that ends before all of them, then one that ends after.
     let removed = platform_scheduling::collect_occurrences_before(
@@ -460,7 +497,7 @@ async fn retention_removes_occurrences_outside_the_window() {
     .await
     .expect("collecting");
     assert_eq!(removed, 3);
-    assert_eq!(occurrence_count(pool, fixture.schedule_id).await, 0);
+    assert_eq!(occurrence_count(pool, schedule_id).await, 0);
 
     database.cleanup().await.expect("cleanup");
 }

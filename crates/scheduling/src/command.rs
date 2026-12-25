@@ -49,6 +49,16 @@ impl Template {
             _ => None,
         }
     }
+
+    /// Whether each due time asks for work of its own. A digest covers the window that ends at its
+    /// due time, so a time that passed is still owed. A synchronization reads the current state, so
+    /// one stands for every time that passed.
+    pub(crate) const fn owes_each_due_time(&self) -> bool {
+        match self {
+            Self::DigestOccurrence => true,
+            Self::GitHubSync(_) => false,
+        }
+    }
 }
 
 /// The envelope of one occurrence of `schedule`.

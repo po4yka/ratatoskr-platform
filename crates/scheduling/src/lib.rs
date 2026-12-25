@@ -19,6 +19,7 @@
 //! still records the occurrence durably, and a broker outage becomes a backlog with an operator
 //! signal instead of a lost occurrence. This crate therefore has no NATS dependency at all.
 
+use crate::command::Template;
 use crate::registration::next_after;
 use jiff::Timestamp;
 use platform_eventing::{MessageClass, Subject};
@@ -231,7 +232,12 @@ async fn handle(
         true
     };
 
-    let Some(next_due_at) = next_after(&schedule.cron_expression, due_at) else {
+    // The times between `due_at` and `now` passed without a pass, for example while the host was
+    // off. They stay due only for a command that owes each of them.
+    let owes_each = Template::read(&schedule.command_type, &schedule.payload)
+        .is_none_or(|template| template.owes_each_due_time());
+    let covered_until = if owes_each { due_at } else { due_at.max(now) };
+    let Some(next_due_at) = next_after(&schedule.cron_expression, covered_until) else {
         return Err(SchedulingError::UnusableRow {
             schedule_id,
             column: "cron_expression",
