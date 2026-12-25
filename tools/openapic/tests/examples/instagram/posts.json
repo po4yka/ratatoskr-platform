@@ -1,0 +1,44 @@
+{
+  "items": [
+    {
+      "acquisition": {
+        "data_export_id": null,
+        "method": "browser_extension",
+        "saved_authority": "explicit_user_capture"
+      },
+      "author": null,
+      "availability": {
+        "observed_at": "2026-08-17T06:31:00Z",
+        "state": "available"
+      },
+      "collected_at": "2026-08-17T06:30:00Z",
+      "excerpt": null,
+      "media": [
+        {
+          "archived": false,
+          "type": "reel"
+        }
+      ],
+      "permalink": "https://www.instagram.com/reel/Example1/",
+      "source_id": "398b382a-2a10-5f4c-8bb3-cebf630bba3e"
+    },
+    {
+      "acquisition": {
+        "data_export_id": "01991000-0000-7000-8000-0000000000e1",
+        "method": "data_export",
+        "saved_authority": "export_observation"
+      },
+      "author": "example.creator",
+      "availability": {
+        "observed_at": null,
+        "state": "unknown"
+      },
+      "collected_at": "2026-08-17T05:30:00Z",
+      "excerpt": null,
+      "media": [],
+      "permalink": "https://www.instagram.com/p/Example2/",
+      "source_id": "ac24c6e9-f160-58ee-a965-4352a7c128da"
+    }
+  ],
+  "next_cursor": null
+}

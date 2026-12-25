@@ -1,0 +1,22 @@
+{
+  "acquisition": {
+    "data_export_id": null,
+    "method": "browser_extension",
+    "saved_authority": "explicit_user_capture"
+  },
+  "author": null,
+  "availability": {
+    "observed_at": "2026-08-17T06:31:00Z",
+    "state": "available"
+  },
+  "collected_at": "2026-08-17T06:30:00Z",
+  "media": [
+    {
+      "archived": false,
+      "type": "reel"
+    }
+  ],
+  "permalink": "https://www.instagram.com/reel/Example1/",
+  "source_id": "398b382a-2a10-5f4c-8bb3-cebf630bba3e",
+  "text": null
+}

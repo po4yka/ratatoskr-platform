@@ -7,6 +7,8 @@
 
 pub mod claude;
 pub mod github;
+pub mod instagram;
+pub mod threads;
 
 use platform_api_doc::{In, Method, Parameter, Payload, ResponseDoc, RouteDoc, Security};
 
@@ -131,10 +133,16 @@ const fn read(
 
 /// Every route that is described here.
 pub fn docs() -> impl Iterator<Item = RouteDoc> {
-    github::DOCS.into_iter().chain(claude::docs())
+    github::DOCS
+        .into_iter()
+        .chain(claude::docs())
+        .chain(threads::DOCS)
+        .chain(instagram::DOCS)
 }
 
 pub(crate) fn register(generator: &mut schemars::SchemaGenerator) {
     github::register(generator);
     claude::register(generator);
+    threads::register(generator);
+    instagram::register(generator);
 }

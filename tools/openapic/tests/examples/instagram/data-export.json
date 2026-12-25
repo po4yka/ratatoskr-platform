@@ -1,0 +1,26 @@
+{
+  "completeness": {
+    "capture_only": 1,
+    "categories": [
+      "saved_posts",
+      "unknown"
+    ],
+    "disclaimer": "An export is one observation; it does not prove complete account history or Instagram native Saved membership, and absence does not prove unsave or deletion.",
+    "export_only": 1,
+    "matched": 0,
+    "not_comparable": 0,
+    "warnings": [
+      "unknown_archive_section"
+    ]
+  },
+  "data_export_id": "01991000-0000-7000-8000-0000000000e1",
+  "failure": null,
+  "received_at": "2026-08-17T07:30:00Z",
+  "records": {
+    "posts": 1,
+    "unknown_records": 0,
+    "unknown_sections": 1
+  },
+  "size_bytes": 435,
+  "state": "reconciled"
+}
