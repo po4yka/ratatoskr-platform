@@ -10,6 +10,11 @@ failure or partial success. The decision is in [ADR-0014](../adr/0014-stale-oper
 - Only a report that advances the status writes a progress entry. A repeated report with the same status
   records nothing, so it does not keep an operation alive. Work that stays `running` for longer than the window
   is ended too.
+- An operation with a live upload session is not stale, however old its last fact is. A session is live until it
+  expires, unless it is `failed`. The upload of an archive takes [up to 7 days](ai-archive-acceptance.md#open-and-resume),
+  and no chunk is a fact of the operation.
+- A delivered archive keeps its session for one day. The importer has this day for its first report, also when the
+  window is shorter. The same holds for a [captured file](file-capture.md).
 
 ## What the reaper does
 
@@ -25,7 +30,7 @@ failure or partial success. The decision is in [ADR-0014](../adr/0014-stale-oper
 - It selects at most 100 operations per pass, oldest first, and runs every minute. A larger backlog takes later
   passes.
 - Each operation has its own transaction, which checks again under a row lock that the operation is still
-  stale. A fact that arrived in between wins.
+  stale. A fact or an upload session that arrived in between wins.
 - A second pass over the same rows changes nothing.
 - A later report never moves the operation out of the status that the reaper wrote.
 

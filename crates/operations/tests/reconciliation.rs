@@ -18,7 +18,7 @@ use platform_eventing::{Incoming, MessageClass, Subject};
 use platform_persistence::test_support::TestDatabase;
 use ratatoskr_identifiers::{Extensions, OperationId};
 use ratatoskr_operation_contracts::{OperationReported, OperationStatus};
-use sqlx::{PgPool, Row};
+use sqlx::{Connection as _, PgPool, Row};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -287,6 +287,173 @@ async fn an_operation_that_reported_inside_the_window_is_never_harvested() {
     assert!(terminated_at_of(pool, fixture.operation_id).await.is_none());
 
     harness.cleanup().await.expect("cleanup");
+}
+
+/// What the upload session of an operation says while the reaper passes.
+struct Upload {
+    name: &'static str,
+    state: &'static str,
+    /// When the session opened and when it expires, in hours from the pass.
+    opened: i64,
+    expires: i64,
+}
+
+impl Upload {
+    /// The operation of this session. It was accepted when the session opened, and no fact came since.
+    async fn seed(&self, pool: &PgPool, now: Timestamp) -> Uuid {
+        let opened = now + SignedDuration::from_hours(self.opened);
+        let operation_id = Uuid::now_v7();
+        Fixture::silent(operation_id, opened).seed(pool).await;
+        sqlx::query(
+            "insert into operations.upload_transfers
+                 (resumption_token, operation_id, declared_size_bytes, media_type, digest_sha256,
+                  chunk_size_bytes, expected_chunks, session_state, opened_at, expires_at)
+             values ($1, $2, 65537, 'application/zip', $3, 65536, 2, $4, $5, $6)",
+        )
+        .bind(format!("rst_{}", operation_id.simple()))
+        .bind(operation_id)
+        .bind("ab".repeat(32))
+        .bind(self.state)
+        .bind(to_offset(opened))
+        .bind(to_offset(now + SignedDuration::from_hours(self.expires)))
+        .execute(pool)
+        .await
+        .expect("seeding a session");
+        operation_id
+    }
+}
+
+/// An upload takes up to 7 days, and its chunks are no facts of the operation. After the delivery the
+/// session lives for one day more, in which the importer has to speak.
+#[tokio::test]
+async fn a_live_upload_session_keeps_its_operation() {
+    let database = TestDatabase::create().await.expect("a test database");
+    let pool = database.pool();
+    let now = at(T0);
+    let day = SignedDuration::from_hours(24);
+    let live = [
+        Upload {
+            name: "a chunk came just now",
+            state: "open",
+            opened: -25,
+            expires: 24,
+        },
+        Upload {
+            name: "delivered just now after 3 days",
+            state: "finalized",
+            opened: -72,
+            expires: 24,
+        },
+    ];
+    let dead = [
+        Upload {
+            name: "expired",
+            state: "open",
+            opened: -48,
+            expires: -1,
+        },
+        Upload {
+            name: "failed",
+            state: "failed",
+            opened: -25,
+            expires: 24,
+        },
+    ];
+    let mut kept = Vec::new();
+    for upload in &live {
+        kept.push((upload.name, upload.seed(pool, now).await));
+    }
+    let mut ended = Vec::new();
+    for upload in &dead {
+        ended.push((upload.name, upload.seed(pool, now).await));
+    }
+
+    let report = platform_operations::reconcile::run_once(pool, day, 100, now)
+        .await
+        .expect("a pass");
+    for (name, operation_id) in &kept {
+        assert_eq!(status_of(pool, *operation_id).await, "accepted", "{name}");
+    }
+    for (name, operation_id) in &ended {
+        assert_eq!(status_of(pool, *operation_id).await, "failed", "{name}");
+    }
+    assert_eq!((report.reconciled, report.skipped), (2, 0));
+
+    // A day later the sessions are over, and still nobody spoke.
+    let later = now + day;
+    for expected in [2, 0] {
+        let report = platform_operations::reconcile::run_once(pool, day, 100, later)
+            .await
+            .expect("a pass");
+        assert_eq!(report.reconciled, expected);
+    }
+    for (name, operation_id) in &kept {
+        assert_eq!(status_of(pool, *operation_id).await, "failed", "{name}");
+        let (code, _, retryable, _) = error_row_of(pool, *operation_id).await;
+        assert_eq!(
+            (code.as_str(), retryable),
+            ("platform.operation.stale", true)
+        );
+    }
+    database.cleanup().await.expect("cleanup");
+}
+
+/// Whether a session of the test database waits for a lock.
+async fn someone_waits(connection: &mut sqlx::PgConnection) -> bool {
+    sqlx::query_scalar(
+        "select exists (select 1 from pg_stat_activity
+                         where datname = current_database() and wait_event_type = 'Lock')",
+    )
+    .fetch_one(connection)
+    .await
+    .expect("the activity")
+}
+
+/// A device can replace its expired session while the reaper waits for the operation.
+#[tokio::test]
+async fn a_session_that_opens_before_the_lock_keeps_its_operation() {
+    let database = TestDatabase::create().await.expect("a test database");
+    let pool = database.pool();
+    let now = at(T0);
+    let upload = Upload {
+        name: "replaced",
+        state: "open",
+        opened: -48,
+        expires: -1,
+    };
+    let operation_id = upload.seed(pool, now).await;
+
+    let mut connection = sqlx::PgConnection::connect(&database.url())
+        .await
+        .expect("a connection");
+    let mut row = connection.begin().await.expect("a transaction");
+    sqlx::query("select 1 from operations.operations where operation_id = $1 for update")
+        .bind(operation_id)
+        .execute(&mut *row)
+        .await
+        .expect("the lock");
+    let day = SignedDuration::from_hours(24);
+    let pass = platform_operations::reconcile::run_once(pool, day, 100, now);
+    let reopen = async {
+        tokio::time::timeout(core::time::Duration::from_secs(10), async {
+            while !someone_waits(&mut row).await {
+                tokio::time::sleep(core::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("the pass waits for the row");
+        sqlx::query("update operations.upload_transfers set expires_at = $1")
+            .bind(to_offset(now + day))
+            .execute(&mut *row)
+            .await
+            .expect("a new session");
+        row.commit().await.expect("commit");
+    };
+    let (report, ()) = tokio::join!(pass, reopen);
+    let report = report.expect("a pass");
+    assert_eq!((report.reconciled, report.skipped), (0, 1));
+    assert_eq!(status_of(pool, operation_id).await, "accepted");
+    database.cleanup().await.expect("cleanup");
 }
 
 /// R-3. A report arriving after reconciliation is ordinary stale traffic (ADR-0002's rank rule),

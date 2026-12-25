@@ -6,6 +6,8 @@
 > Amended: 2026-12-24. A stale operation that has a recorded result ends as `partially_succeeded` with a
 > `platform.operation.stale` warning, not as `failed`, because a capture stays open until its analysis ends and
 > its document is already saved. The rules are in `docs/specs/operations-reconciliation.md`.
+> Amended: 2026-12-25. An operation with a live upload session is not stale, because an upload takes up to 7 days
+> and its chunks are no facts of the operation.
 
 ## Context
 
