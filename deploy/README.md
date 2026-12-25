@@ -133,8 +133,8 @@ for role in edge ingest scheduler; do
   sudo install -m 0640 -o root -g "ratatoskr-$role" \
     "deploy/systemd/$role.conf.example" "/etc/ratatoskr/$role.conf"
 done
-# Edit each one: the CHANGE-ME passwords, edge's assertion key (see "The Telegram assertion key"
-# below) and its OAuth completion URL.
+# Edit each one: the CHANGE-ME passwords and edge's assertion key (see "The Telegram assertion key"
+# below).
 sudo cp deploy/systemd/ratatoskr-*.service deploy/systemd/ratatoskr.target /etc/systemd/system/
 sudo cp deploy/logrotate/ratatoskr /etc/logrotate.d/ratatoskr
 sudo systemctl daemon-reload

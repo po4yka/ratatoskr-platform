@@ -207,8 +207,8 @@ impl platform_http::PublicRoutes for EdgeRoutes {
     }
 }
 
-/// Copy the configuration into the API state: the assertion key, the OAuth completion URL, the
-/// web origin, the per-actor allowance, the gateway, the staging root and ceiling, and the channel-digests client.
+/// Copy the configuration into the API state: the assertion key, the web origin,
+/// the per-actor allowance, the gateway, the staging root and ceiling, and the channel-digests client.
 fn configure_state(
     state: &mut platform_public_api::ApiState,
     config: &PlatformConfig,
@@ -222,9 +222,6 @@ fn configure_state(
             .map_err(|error| format!("the assertion key could not be decoded: {error}"))?;
         state.assertion_key = Some(decoded);
     }
-    state
-        .oauth_completion_url
-        .clone_from(&config.identity.oauth_completion_url);
     state.web_origin = config
         .identity
         .web_origin
@@ -394,18 +391,12 @@ async fn sweep(pool: &PgPool, windows: &RetentionConfig) {
         .unwrap_or(jiff::Timestamp::MIN)
     };
 
-    // Two of these need no window at all: both tables carry their own expiry, written by whoever
-    // created the row, so "expired" is a fact rather than a policy.
+    // This one needs no window at all: the table carries its own expiry, written by whoever created
+    // the row, so "expired" is a fact rather than a policy.
     let idempotency = platform_idempotency::collect_expired(pool, now)
         .await
         .unwrap_or_else(|error| {
             tracing::warn!(%error, "the idempotency ledger could not be collected");
-            0
-        });
-    let relays = platform_identity::relay::collect_expired(pool, now)
-        .await
-        .unwrap_or_else(|error| {
-            tracing::warn!(%error, "the OAuth relays could not be collected");
             0
         });
 
@@ -427,9 +418,9 @@ async fn sweep(pool: &PgPool, windows: &RetentionConfig) {
         0
     });
 
-    let removed = idempotency + relays + audit + occurrences;
+    let removed = idempotency + audit + occurrences;
     if removed > 0 {
-        tracing::info!(idempotency, relays, audit, occurrences, "retention sweep",);
+        tracing::info!(idempotency, audit, occurrences, "retention sweep",);
     }
 }
 

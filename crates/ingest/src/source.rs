@@ -102,8 +102,8 @@ where
 ///
 /// There is no HTTP route for this at milestone 7 and deliberately so: registering a source is an
 /// operator action with no client-facing half yet, and a route for it would need its own
-/// authorization model — who may create a source, and on whose behalf — which is the OAuth and
-/// grant work of milestone 8. Until then a source is created by an operator through this function,
+/// authorization model — who may create a source, and on whose behalf — which nobody has
+/// designed yet. Until then a source is created by an operator through this function,
 /// and the function exists so that creation still goes through the same bounds and the same closed
 /// target list the request path relies on.
 ///

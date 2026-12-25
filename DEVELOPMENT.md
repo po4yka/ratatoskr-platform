@@ -34,11 +34,8 @@ contradict.
 
 Present since milestone 8: `POST /v1/sessions/telegram`, which exchanges a `ratatoskr-telegram`
 identity assertion for a session (ADR-0011 — Platform holds only the issuer's Ed25519 PUBLIC key, so
-it can verify an assertion and cannot issue one); the OAuth callback facade at
-`GET /v1/oauth/{provider}/callback` and `POST /v1/oauth/relays/{relay_id}` (ADR-0012 — the
-authorization code reaches the owning service through a one-time record and appears in no command,
-no log and no redirect); `identity.grants` finally has a reader, and it is what authorizes a claim;
-and `identity.audit_events` finally has a writer, for both the grants and the denials.
+it can verify an assertion and cannot issue one); and `identity.audit_events` finally has a writer.
+The OAuth callback facade of the same milestone is gone (ADR-0012).
 
 Present since ADR-0016: device pairing and lifecycle management — an authenticated primary session
 creates a ten-minute, single-use pairing code; `POST /v1/devices/pair` exchanges it for a

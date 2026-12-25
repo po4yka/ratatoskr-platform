@@ -48,7 +48,6 @@ mod library_organize_docs;
 pub mod library_reader;
 pub mod notes;
 pub mod notes_writes;
-pub mod oauth;
 pub mod operations;
 mod passkey_docs;
 pub mod passkeys;
@@ -95,9 +94,6 @@ pub struct ApiState {
     /// not accept identity assertions, and both the exchange route and the capability say so
     /// (ADR-0011).
     pub assertion_key: Option<Vec<u8>>,
-    /// Where a browser goes after a provider callback has been relayed. Configured, never taken
-    /// from the callback (ADR-0012).
-    pub oauth_completion_url: Option<url::Url>,
     /// The origin of the web client as a browser sends it, `https://app.example.org`. `None` means
     /// that this deployment has no browser sign-in and reads no session cookie (ADR-0018).
     pub web_origin: Option<String>,
@@ -183,7 +179,6 @@ impl ApiState {
             health,
             bus_configured,
             assertion_key: None,
-            oauth_completion_url: None,
             web_origin: None,
             passkeys: None,
             passkey_challenge_limit: Arc::new(platform_http::ActorLimiter::new(60)),
@@ -567,14 +562,6 @@ fn table() -> Vec<Endpoint> {
             doc: devices::DELETE_DOC,
             handler: delete(devices::delete_device),
         },
-        Endpoint {
-            doc: oauth::CALLBACK_DOC,
-            handler: get(oauth::callback),
-        },
-        Endpoint {
-            doc: oauth::CLAIM_DOC,
-            handler: post(oauth::claim),
-        },
     ]
 }
 
@@ -761,7 +748,6 @@ fn register_schemas(generator: &mut schemars::SchemaGenerator) {
     generator.subschema_for::<devices::PairDevice>();
     generator.subschema_for::<devices::Paired>();
     generator.subschema_for::<devices::DeviceList>();
-    generator.subschema_for::<oauth::RelayedCallback>();
     generator.subschema_for::<site_approvals::ApproveManifest>();
     generator.subschema_for::<site_approvals::SiteApproval>();
     generator.subschema_for::<site_releases::BuildAccepted>();

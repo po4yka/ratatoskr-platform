@@ -57,9 +57,9 @@ pub struct PlatformConfig {
 
     /// What this deployment needs to authenticate people through another service.
     ///
-    /// Always present, with every member optional: a deployment without Telegram sign-in and
-    /// without provider OAuth configures nothing here, and the routes that need one of them then
-    /// refuse rather than half-work.
+    /// Always present, with every member optional: a deployment without Telegram, browser
+    /// or passkey sign-in configures nothing here, and the routes that need one of them then refuse
+    /// rather than half-work.
     #[serde(default)]
     pub identity: IdentityConfig,
 
@@ -633,15 +633,6 @@ pub struct IdentityConfig {
     /// it tries.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assertion_key: Option<String>,
-
-    /// `RATATOSKR__IDENTITY__OAUTH_COMPLETION_URL`. Where a browser is sent after a provider
-    /// callback has been relayed.
-    ///
-    /// Configured, never taken from the callback. Every parameter of that request is
-    /// attacker-supplied, so a redirect target read out of one is an open redirect — the one
-    /// vulnerability an OAuth facade is most likely to ship (ADR-0012).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub oauth_completion_url: Option<Url>,
 
     /// `RATATOSKR__IDENTITY__WEB_ORIGIN`. The origin of the web client, which it shares with this
     /// API, such as `https://app.example.org` (rule V25, ADR-0018).

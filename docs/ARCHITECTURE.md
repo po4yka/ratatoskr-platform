@@ -280,16 +280,16 @@ The site owner session is implemented. Its rules:
 
 Platform never receives the Telegram bot token.
 
-### 6.4. Provider OAuth facade
+### 6.4. Provider accounts
 
-Edge may host public callback routes, but the owning provider service:
+Platform takes no part in the authorization at a provider. It has no callback route, and it never receives an authorization code or a provider token. The service that owns the provider:
 
-- generates or validates provider-specific state;
+- generates and validates provider-specific state;
 - exchanges authorization codes;
 - stores encrypted tokens;
 - records granted scopes.
 
-Callbacks are relayed using one-time, audience-bound records. Provider tokens never enter Platform persistence.
+An account is connected with an operator command of that service, not through Edge. [ADR-0012](adr/0012-oauth-callback-relay.md) says why the former callback relay is gone.
 
 ## 7. Authorization
 

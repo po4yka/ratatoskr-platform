@@ -33,7 +33,6 @@ pub mod grant;
 pub mod pairing;
 pub mod passkey;
 pub mod refresh;
-pub mod relay;
 pub mod session;
 pub mod site_sign_in;
 pub mod user;
@@ -41,7 +40,6 @@ pub mod user;
 pub use crate::assertion::{AssertionClaims, AssertionRejected};
 pub use crate::audit::{AuditEvent, AuditOutcome};
 pub use crate::device::{Device, DeviceKind};
-pub use crate::relay::{CallbackOutcome, ClaimedRelay};
 pub use crate::session::{NewSession, RefreshToken, Session, SessionKind};
 pub use crate::user::{ExternalIdentity, IdentityProvider, User, UserStatus};
 

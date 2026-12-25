@@ -1,9 +1,8 @@
 //! Capability grants — tests G-1 … G-4.
 //!
-//! `identity.grants` was built at milestone 2 and read by nothing until milestone 8 needed to say
-//! who may claim an OAuth relay. `ARCHITECTURE.md` S7 makes authorization a capability question, so
-//! liveness has three parts and all three are enforced in one statement rather than by a caller who
-//! has to remember them.
+//! `ARCHITECTURE.md` S7 makes authorization a capability question. The liveness of a grant has three
+//! parts, and all three are enforced in one statement rather than by a caller who has to remember
+//! them.
 
 #![allow(
     clippy::expect_used,
@@ -16,7 +15,7 @@ use platform_identity::grant;
 use platform_persistence::test_support::TestDatabase;
 use uuid::Uuid;
 
-const CAPABILITY: &str = "oauth.claim.github";
+const CAPABILITY: &str = "operations.inspect";
 
 /// The instant the whole file runs at, so no assertion depends on the day the suite runs.
 fn now() -> jiff::Timestamp {

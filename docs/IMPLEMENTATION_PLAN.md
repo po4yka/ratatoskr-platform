@@ -36,7 +36,8 @@ the contracts repository's closed fixture vocabulary.
 5. Implement authenticated capture API and idempotency. *(implemented)*
 6. Project progress/results and expose SSE. *(implemented)*
 7. Add capabilities and generic ingress. *(implemented)*
-8. Add OAuth callback facade and Telegram assertion exchange. *(implemented)*
+8. Add Telegram assertion exchange. *(implemented)* The OAuth callback facade of this step was removed
+   again (ADR-0012).
 9. Add thin Scheduler command publication **and the single-host deployment profile**: the `deploy/`
    systemd units with their resource limits and start ordering, stream and consumer naming with
    explicit retention limits, the NATS credential, the three database roles inside the host's

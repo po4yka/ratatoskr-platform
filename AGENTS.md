@@ -138,7 +138,7 @@ Code and ADRs cite 1 to 10 by number and title, so keep both.
 8. **Public contracts are versioned.** A breaking change edits version 1 and its clients.
 9. **Authorization is resource-based.** Check the owner on reads, streams, retries and cancellation.
 10. **No provider secrets cross the public boundary.** OAuth `state`, PKCE, nonce, user binding
-    and scope checks are mandatory where they apply. Codes use the protected internal flow (ADR-0012).
+    and scope checks are mandatory where they apply. No OAuth code reaches Platform (ADR-0012).
 11. **Schemas are private.** Never read, write or reference another service's schema.
 12. **Delivery is at least once.** Use contracts from `ratatoskr-contracts`, the transactional
     outbox and the inbox. Exhausted work goes to a diagnosable dead-letter path.
@@ -154,7 +154,7 @@ Code and ADRs cite 1 to 10 by number and title, so keep both.
 | When you change | Read in [docs/ENGINEERING_RULES.md](docs/ENGINEERING_RULES.md) |
 |---|---|
 | a route, an operation, a command or an event | [Edge](docs/ENGINEERING_RULES.md#edge), [Identity](docs/ENGINEERING_RULES.md#identity-and-authentication), [Operations](docs/ENGINEERING_RULES.md#operations), [Commands and events](docs/ENGINEERING_RULES.md#commands-and-events) |
-| ingest, scheduler, sign-in or an OAuth callback | [Ingest](docs/ENGINEERING_RULES.md#ingest), [Scheduler](docs/ENGINEERING_RULES.md#scheduler), [Identity](docs/ENGINEERING_RULES.md#identity-and-authentication) |
+| ingest, scheduler or sign-in | [Ingest](docs/ENGINEERING_RULES.md#ingest), [Scheduler](docs/ENGINEERING_RULES.md#scheduler), [Identity](docs/ENGINEERING_RULES.md#identity-and-authentication) |
 | `schema.sql`, a dependency, telemetry (outbox lag, rate-limit decisions, request and correlation IDs), tests, or a pull request | [Data](docs/ENGINEERING_RULES.md#data-and-schema), [Dependencies](docs/ENGINEERING_RULES.md#dependencies), [Telemetry](docs/ENGINEERING_RULES.md#telemetry), [Tests](docs/ENGINEERING_RULES.md#tests), [Pull requests](docs/ENGINEERING_RULES.md#pull-requests) |
 
 ## Deployment target
