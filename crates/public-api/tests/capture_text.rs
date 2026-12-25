@@ -1,4 +1,4 @@
-//! The text of an Instagram or Threads post that the browser extension sends with its capture.
+//! The text of a post that the browser extension sends with its capture.
 
 #![allow(
     clippy::expect_used,
@@ -96,7 +96,7 @@ async fn the_text_goes_into_the_command_and_nowhere_else() {
     let pool = harness.pool();
     let text = "first line of Mimisbrunnr\r\n\tsecond line \u{1F9ED}";
 
-    for source in [INSTAGRAM, THREADS] {
+    for source in [INSTAGRAM, THREADS, X] {
         let body = capture(source, &json!(text).to_string());
         let (status, answer) = submit(&app, source.0, body).await;
         assert_eq!(status, StatusCode::ACCEPTED, "{answer}");
@@ -133,9 +133,8 @@ async fn a_text_that_no_service_could_read_is_refused_before_an_operation_exists
     let (harness, app) = start().await;
     let too_long = json!("é".repeat(LONGEST / 2 + 1)).to_string();
     for (name, source, text) in [
-        ("x", X, r#""a post of X""#),
         ("too-long", INSTAGRAM, too_long.as_str()),
-        ("nul", INSTAGRAM, r#""a\u0000b""#),
+        ("nul", X, r#""a\u0000b""#),
         ("escape", THREADS, r#""a\u001b[31mb""#),
         ("delete", THREADS, r#""a\u007fb""#),
         ("vertical-tab", THREADS, r#"" \u000b ""#),
