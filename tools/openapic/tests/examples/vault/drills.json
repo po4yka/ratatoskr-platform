@@ -1,0 +1,35 @@
+{
+  "items": [
+    {
+      "drill_id": "018f0000-0000-7000-8000-000000000602",
+      "expected_refs": 3,
+      "failure_code": null,
+      "finished_at": "2026-06-02T11:01:00Z",
+      "full_name": "acme/widget-1",
+      "kind": "repository",
+      "lfs_restored": null,
+      "mirror_id": "018f0000-0000-7000-8000-000000000101",
+      "outcome": "passed",
+      "restored_refs": 3,
+      "snapshot_id": "018f0000-0000-7000-8000-000000000201",
+      "source": "local",
+      "started_at": "2026-06-02T11:00:00Z"
+    },
+    {
+      "drill_id": "018f0000-0000-7000-8000-000000000601",
+      "expected_refs": 3,
+      "failure_code": "ref_mismatch",
+      "finished_at": "2026-06-02T10:01:00Z",
+      "full_name": "acme/widget-1",
+      "kind": "repository",
+      "lfs_restored": null,
+      "mirror_id": "018f0000-0000-7000-8000-000000000101",
+      "outcome": "failed",
+      "restored_refs": 2,
+      "snapshot_id": "018f0000-0000-7000-8000-000000000201",
+      "source": "local",
+      "started_at": "2026-06-02T10:00:00Z"
+    }
+  ],
+  "next_cursor": null
+}

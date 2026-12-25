@@ -10,6 +10,7 @@ pub mod github;
 pub mod github_actions;
 pub mod instagram;
 pub mod threads;
+pub mod vault;
 
 use platform_api_doc::{In, Method, Parameter, Payload, ResponseDoc, RouteDoc, Security};
 
@@ -140,6 +141,7 @@ pub fn docs() -> impl Iterator<Item = RouteDoc> {
         .chain(claude::docs())
         .chain(threads::DOCS)
         .chain(instagram::DOCS)
+        .chain(vault::DOCS)
 }
 
 pub(crate) fn register(generator: &mut schemars::SchemaGenerator) {
@@ -148,4 +150,5 @@ pub(crate) fn register(generator: &mut schemars::SchemaGenerator) {
     claude::register(generator);
     threads::register(generator);
     instagram::register(generator);
+    vault::register(generator);
 }

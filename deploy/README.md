@@ -58,8 +58,8 @@ configured in `systemd/edge.conf.example`. Each is bound by the owning service's
 than its operator listener: Knowledge's API listener on 8091, GitHub's on 8092, the ChatGPT and
 Claude receipt listeners on 8096 and 8097, the `ratatoskr-notes` API listener on 8099, and the `ratatoskr-sites` API
 listener on 8100, whose content routes are the anonymous `public` class of ADR-0017. Instagram listens on 8095 and
-Threads on 8101. Vault (8093) and X (8094) do not listen yet, so Edge reports their capability stale on
-purpose. That is the truthful answer, not a fault to silence.
+Threads on 8101. Vault listens on 8093 and serves no capability document, and X (8094) does not listen yet, so Edge
+reports the capability of both stale on purpose. That is the truthful answer, not a fault to silence.
 
 `8081` is deliberately unused: it is held by another process, which is why `ratatoskr-ingest` carries
 no compiled default public port and rule V1 refuses to start it until an operator names one.

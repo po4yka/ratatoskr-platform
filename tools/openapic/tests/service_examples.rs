@@ -67,6 +67,15 @@ const EXAMPLES: &[(&str, &str, &str)] = &[
         "/v1/instagram/data-exports/{data_export_id}",
         "data-export",
     ),
+    ("vault", "/v1/vault/mirrors", "mirrors"),
+    ("vault", "/v1/vault/mirrors/{mirror_id}", "mirror"),
+    (
+        "vault",
+        "/v1/vault/mirrors/{mirror_id}/snapshots",
+        "snapshots",
+    ),
+    ("vault", "/v1/vault/drills", "drills"),
+    ("vault", "/v1/vault/overview", "overview"),
 ];
 
 /// The routes of `ratatoskr-github` that take a body, and the names of their examples: a request and an

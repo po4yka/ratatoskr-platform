@@ -1,0 +1,48 @@
+{
+  "items": [
+    {
+      "created_at": "2026-06-03T08:01:00Z",
+      "includes_lfs": false,
+      "last_check": null,
+      "last_copy": null,
+      "last_drill": null,
+      "pins": [],
+      "size_bytes": 9000,
+      "snapshot_id": "018f0000-0000-7000-8000-000000000202",
+      "state": "built"
+    },
+    {
+      "created_at": "2026-06-02T08:01:00Z",
+      "includes_lfs": false,
+      "last_check": {
+        "failure_code": null,
+        "finished_at": "2026-06-02T08:03:00Z",
+        "outcome": "passed",
+        "snapshot_id": "018f0000-0000-7000-8000-000000000201"
+      },
+      "last_copy": {
+        "copied_at": "2026-06-02T08:10:00Z",
+        "snapshot_id": "018f0000-0000-7000-8000-000000000201",
+        "verified_at": "2026-06-09T08:10:00Z"
+      },
+      "last_drill": {
+        "drill_id": "018f0000-0000-7000-8000-000000000602",
+        "failure_code": null,
+        "finished_at": "2026-06-02T11:01:00Z",
+        "outcome": "passed",
+        "snapshot_id": "018f0000-0000-7000-8000-000000000201"
+      },
+      "pins": [
+        {
+          "pin_id": "018f0000-0000-7000-8000-000000000702",
+          "pinned_at": "2026-06-02T11:00:00Z",
+          "source": "replaced_history"
+        }
+      ],
+      "size_bytes": 4096,
+      "snapshot_id": "018f0000-0000-7000-8000-000000000201",
+      "state": "restorable"
+    }
+  ],
+  "next_cursor": null
+}
