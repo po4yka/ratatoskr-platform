@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "description": "Everything that grows",
+      "first_seen_at": "2026-12-24T12:00:00Z",
+      "source_id": "01991000-0000-7000-8000-000000000001",
+      "title": "Garden",
+      "upstream_state": "present"
+    }
+  ],
+  "next_cursor": null
+}

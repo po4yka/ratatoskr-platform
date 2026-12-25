@@ -792,6 +792,813 @@
         "title": "ChannelUsername",
         "type": "string"
       },
+      "ClaudeArtifact": {
+        "description": "One Artifact.",
+        "properties": {
+          "artifact_id": {
+            "description": "The identity of the Artifact.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "conversation_id": {
+            "description": "The conversation that made it.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "first_seen_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the archive first saw it. The listing follows this time."
+          },
+          "language": {
+            "description": "The programming language.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latest_version_id": {
+            "description": "The newest version.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "description": "The project that it belongs to when no conversation made it.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "description": "The title at Claude, as plain text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "description": "The type at Claude, for example a media type.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "upstream_state": {
+            "description": "`present`, `missing_from_latest_snapshot`, `explicitly_deleted`, `access_lost` or `unknown`.",
+            "type": "string"
+          },
+          "version_count": {
+            "description": "How many versions the archive holds.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "artifact_id",
+          "conversation_id",
+          "first_seen_at",
+          "language",
+          "latest_version_id",
+          "project_id",
+          "title",
+          "type",
+          "upstream_state",
+          "version_count"
+        ],
+        "type": "object"
+      },
+      "ClaudeArtifactPage": {
+        "description": "One page of a listing, the first entry first.",
+        "properties": {
+          "items": {
+            "description": "The entries of this page.",
+            "items": {
+              "$ref": "#/components/schemas/ClaudeArtifact"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "The `cursor` of the next page, or `null` on the last one. It has no meaning for a client.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
+      "ClaudeArtifactVersion": {
+        "description": "One version of an Artifact in the listing.",
+        "properties": {
+          "first_seen_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the archive first saw it."
+          },
+          "index": {
+            "description": "The place of the version, from zero for the oldest.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "media_type": {
+            "description": "The media type of the text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size_bytes": {
+            "description": "The size of the text, or `null` when the archive has none.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "version_id": {
+            "description": "The identity of the version.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "first_seen_at",
+          "index",
+          "media_type",
+          "size_bytes",
+          "version_id"
+        ],
+        "type": "object"
+      },
+      "ClaudeArtifactVersionDetail": {
+        "description": "One version of an Artifact.",
+        "properties": {
+          "first_seen_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the archive first saw it."
+          },
+          "index": {
+            "description": "The place of the version, from zero for the oldest.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "media_type": {
+            "description": "The media type of the text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "next_cursor": {
+            "description": "The `cursor` of the next page of the text, or `null` at its end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size_bytes": {
+            "description": "The size of the text, or `null` when the archive has none.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "text": {
+            "description": "The text or a page of it. `null` when the archive has none, or bytes that are no text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version_id": {
+            "description": "The identity of the version.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "first_seen_at",
+          "index",
+          "media_type",
+          "next_cursor",
+          "size_bytes",
+          "text",
+          "version_id"
+        ],
+        "type": "object"
+      },
+      "ClaudeArtifactVersionPage": {
+        "description": "One page of a listing, the first entry first.",
+        "properties": {
+          "items": {
+            "description": "The entries of this page.",
+            "items": {
+              "$ref": "#/components/schemas/ClaudeArtifactVersion"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "The `cursor` of the next page, or `null` on the last one. It has no meaning for a client.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
+      "ClaudeConversation": {
+        "description": "One conversation in the listing.",
+        "properties": {
+          "created_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the conversation began, as the export says."
+          },
+          "project_id": {
+            "description": "The `source_id` of the project, or `null` while the project is not imported.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_id": {
+            "description": "The identity of the conversation, also for the way to its analysis.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": {
+            "description": "The title at Claude, as plain text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it last changed, as the export says."
+          },
+          "upstream_state": {
+            "description": "`present`, `missing_from_latest_snapshot`, `explicitly_deleted`, `access_lost` or `unknown`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "created_at",
+          "project_id",
+          "source_id",
+          "title",
+          "updated_at",
+          "upstream_state"
+        ],
+        "type": "object"
+      },
+      "ClaudeConversationDetail": {
+        "description": "One conversation.",
+        "properties": {
+          "created_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the conversation began, as the export says."
+          },
+          "message_count": {
+            "description": "How many messages the archive holds, all branches together.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "project_id": {
+            "description": "The `source_id` of the project, or `null` while the project is not imported.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_id": {
+            "description": "The identity of the conversation, also for the way to its analysis.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": {
+            "description": "The title at Claude, as plain text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it last changed, as the export says."
+          },
+          "upstream_state": {
+            "description": "`present`, `missing_from_latest_snapshot`, `explicitly_deleted`, `access_lost` or `unknown`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "created_at",
+          "message_count",
+          "project_id",
+          "source_id",
+          "title",
+          "updated_at",
+          "upstream_state"
+        ],
+        "type": "object"
+      },
+      "ClaudeConversationPage": {
+        "description": "One page of a listing, the first entry first.",
+        "properties": {
+          "items": {
+            "description": "The entries of this page.",
+            "items": {
+              "$ref": "#/components/schemas/ClaudeConversation"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "The `cursor` of the next page, or `null` on the last one. It has no meaning for a client.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
+      "ClaudeImport": {
+        "description": "One import of an archive.",
+        "properties": {
+          "acquisition": {
+            "description": "How the archive was obtained, for example `consumer_export`.",
+            "type": "string"
+          },
+          "archive_id": {
+            "description": "The identity of the archive.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "completeness": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClaudeImportCompleteness"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the import found, or `null` until there is a report."
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the import ended."
+          },
+          "import_id": {
+            "description": "The identity of the import.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "received_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the archive arrived. The listing follows this time."
+          },
+          "size_bytes": {
+            "description": "The size of the archive.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "`pending` until the import ended, then `completed`, `partial`, `failed`, `quarantined` or\n`cancelled`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "acquisition",
+          "archive_id",
+          "completeness",
+          "finished_at",
+          "import_id",
+          "received_at",
+          "size_bytes",
+          "state"
+        ],
+        "type": "object"
+      },
+      "ClaudeImportCompleteness": {
+        "description": "What an import found.",
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "description": "The counts of the report by name, for example `conversations`, `messages` or `missing_uploads`.\nA later release of the service can add a name.",
+            "type": "object"
+          },
+          "status": {
+            "description": "How much of the archive was read, for example `structurally_partial`.",
+            "type": "string"
+          },
+          "unconfirmed_part_names": {
+            "description": "The first 20 names of files of the same export that are not proven to have arrived.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "warnings": {
+            "description": "Codes of what is missing or was not understood.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "counts",
+          "status",
+          "unconfirmed_part_names",
+          "warnings"
+        ],
+        "type": "object"
+      },
+      "ClaudeImportPage": {
+        "description": "One page of a listing, the first entry first.",
+        "properties": {
+          "items": {
+            "description": "The entries of this page.",
+            "items": {
+              "$ref": "#/components/schemas/ClaudeImport"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "The `cursor` of the next page, or `null` on the last one. It has no meaning for a client.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
+      "ClaudeMessage": {
+        "description": "One message.",
+        "properties": {
+          "created_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was written, as the export says."
+          },
+          "message_id": {
+            "description": "The identity of the message.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "parent_message_id": {
+            "description": "The message that this one follows. Messages with the same parent are alternatives.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "part_count": {
+            "description": "How many parts the message has.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "parts": {
+            "description": "The first parts: all of them, unless the message fills the page alone. The route of a part\ngives the others by their `index`.",
+            "items": {
+              "$ref": "#/components/schemas/ClaudeMessagePart"
+            },
+            "type": "array"
+          },
+          "role": {
+            "description": "`user`, `assistant`, `system`, `tool`, `internal` or `unknown`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "created_at",
+          "message_id",
+          "parent_message_id",
+          "part_count",
+          "parts",
+          "role"
+        ],
+        "type": "object"
+      },
+      "ClaudeMessagePage": {
+        "description": "One page of a listing, the first entry first.",
+        "properties": {
+          "items": {
+            "description": "The entries of this page.",
+            "items": {
+              "$ref": "#/components/schemas/ClaudeMessage"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "The `cursor` of the next page, or `null` on the last one. It has no meaning for a client.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
+      "ClaudeMessagePart": {
+        "description": "One part of a message.",
+        "properties": {
+          "format": {
+            "description": "`plain`, or `json` when `text` is the block as Claude wrote it. That parses only when it is\nread to its end.",
+            "type": "string"
+          },
+          "index": {
+            "description": "The place of the part in its message, from zero.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "`text`, `markdown`, `thinking`, `tool_call`, `tool_result`, `image`, `document`, `attachment`,\n`file`, `citation`, `injected_prompt`, `code`, `artifact` or `unknown`.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The tool, the file or the title that the part names.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "next_cursor": {
+            "description": "The `cursor` of the next page of the text at the route of this part, or `null` at its end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "description": "The text or its first page, as plain text that can contain markup.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "format",
+          "index",
+          "kind",
+          "name",
+          "next_cursor",
+          "text"
+        ],
+        "type": "object"
+      },
+      "ClaudeProject": {
+        "description": "One project in the listing.",
+        "properties": {
+          "description": {
+            "description": "The description, as plain text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "first_seen_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the archive first saw it. The listing follows this time."
+          },
+          "source_id": {
+            "description": "The identity of the project, also for the way to its analysis.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": {
+            "description": "The name of the project, as plain text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "upstream_state": {
+            "description": "`present`, `missing_from_latest_snapshot`, `explicitly_deleted`, `access_lost` or `unknown`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "description",
+          "first_seen_at",
+          "source_id",
+          "title",
+          "upstream_state"
+        ],
+        "type": "object"
+      },
+      "ClaudeProjectDetail": {
+        "description": "One project.",
+        "properties": {
+          "conversation_count": {
+            "description": "How many conversations the archive holds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "description": {
+            "description": "The description, as plain text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_count": {
+            "description": "How many knowledge documents the project has. No route reads their text.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "first_seen_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the archive first saw it."
+          },
+          "instructions": {
+            "description": "The instructions or a page of them, or `null` when the project has none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "next_cursor": {
+            "description": "The `cursor` of the next page of the instructions, or `null` at their end.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_id": {
+            "description": "The identity of the project, also for the way to its analysis.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": {
+            "description": "The name of the project, as plain text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "upstream_state": {
+            "description": "`present`, `missing_from_latest_snapshot`, `explicitly_deleted`, `access_lost` or `unknown`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "conversation_count",
+          "description",
+          "document_count",
+          "first_seen_at",
+          "instructions",
+          "next_cursor",
+          "source_id",
+          "title",
+          "upstream_state"
+        ],
+        "type": "object"
+      },
+      "ClaudeProjectPage": {
+        "description": "One page of a listing, the first entry first.",
+        "properties": {
+          "items": {
+            "description": "The entries of this page.",
+            "items": {
+              "$ref": "#/components/schemas/ClaudeProject"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "The `cursor` of the next page, or `null` on the last one. It has no meaning for a client.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
       "ContentDigest": {
         "additionalProperties": false,
         "description": "A content digest with an explicit algorithm.",
@@ -1160,6 +1967,419 @@
         "pattern": "^[a-z0-9][a-z0-9-]{0,38}/[a-z0-9._-]{1,100}$",
         "title": "GitHubRepositoryName",
         "type": "string"
+      },
+      "GithubAccount": {
+        "description": "The GitHub account of the user and the state of its synchronization.",
+        "properties": {
+          "login": {
+            "description": "The login at GitHub.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "missing_permissions": {
+            "description": "The permissions that the token does not have.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "`connected` or `reauthorization_required`.",
+            "type": "string"
+          },
+          "syncs": {
+            "$ref": "#/components/schemas/GithubSyncs",
+            "description": "The last run of each synchronization."
+          },
+          "unverified_permissions": {
+            "description": "The permissions that could not be checked.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "login",
+          "missing_permissions",
+          "status",
+          "syncs",
+          "unverified_permissions"
+        ],
+        "type": "object"
+      },
+      "GithubAnalysisRequest": {
+        "description": "How far the analysis of a repository is.",
+        "properties": {
+          "failure_code": {
+            "description": "Why it failed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it ended."
+          },
+          "requested_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "When it was requested."
+          },
+          "status": {
+            "description": "`queued`, `pending`, `completed` or `failed`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "failure_code",
+          "finished_at",
+          "requested_at",
+          "status"
+        ],
+        "type": "object"
+      },
+      "GithubList": {
+        "description": "One star list of the user.",
+        "properties": {
+          "first_observed_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "When the catalog first saw it. The listing follows this time."
+          },
+          "id": {
+            "description": "The identity of the list.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "description": "Its name, as plain text.",
+            "type": "string"
+          },
+          "repository_count": {
+            "description": "How many repositories it holds.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "first_observed_at",
+          "id",
+          "name",
+          "repository_count"
+        ],
+        "type": "object"
+      },
+      "GithubListPage": {
+        "description": "One page of a listing, the first entry first.",
+        "properties": {
+          "items": {
+            "description": "The entries of this page.",
+            "items": {
+              "$ref": "#/components/schemas/GithubList"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "The `cursor` of the next page, or `null` on the last one. It has no meaning for a client.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
+      "GithubListReference": {
+        "description": "A star list that holds a repository.",
+        "properties": {
+          "id": {
+            "description": "The identity of the list.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "description": "Its name, as plain text.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "GithubRepository": {
+        "description": "One repository of the user.",
+        "properties": {
+          "added_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "When it entered the catalog of the user. The listing follows this time."
+          },
+          "analysis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GithubAnalysisRequest"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest analysis request of the user, or `null` when there was none."
+          },
+          "description": {
+            "description": "The description at GitHub, as plain text that can contain markup.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fetched_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When GitHub gave these facts, or `null` while only a star list named the repository."
+          },
+          "forks": {
+            "description": "Forks at `fetched_at`.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "full_name": {
+            "description": "Owner and name, as plain text. The last known name while GitHub gives none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "github_repository_numeric_id": {
+            "description": "The number that GitHub gave.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "The identity in the catalog.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "language": {
+            "description": "The main language.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lists": {
+            "description": "The star lists of the user that hold it.",
+            "items": {
+              "$ref": "#/components/schemas/GithubListReference"
+            },
+            "type": "array"
+          },
+          "pushed_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last push."
+          },
+          "source_id": {
+            "description": "The identity with which the library names the repository, for the way to its analysis.",
+            "type": "string"
+          },
+          "starred": {
+            "description": "Whether the user stars it now.",
+            "type": "boolean"
+          },
+          "starred_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the user starred it."
+          },
+          "stars": {
+            "description": "Stars at `fetched_at`.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "tracked": {
+            "description": "Whether the user has a watch on it.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "added_at",
+          "analysis",
+          "description",
+          "fetched_at",
+          "forks",
+          "full_name",
+          "github_repository_numeric_id",
+          "id",
+          "language",
+          "lists",
+          "pushed_at",
+          "source_id",
+          "starred",
+          "starred_at",
+          "stars",
+          "tracked"
+        ],
+        "type": "object"
+      },
+      "GithubRepositoryPage": {
+        "description": "One page of a listing, the first entry first.",
+        "properties": {
+          "items": {
+            "description": "The entries of this page.",
+            "items": {
+              "$ref": "#/components/schemas/GithubRepository"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "The `cursor` of the next page, or `null` on the last one. It has no meaning for a client.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
+      "GithubSync": {
+        "description": "One synchronization that ended.",
+        "properties": {
+          "ended_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "When it ended."
+          },
+          "failed_list_name": {
+            "description": "The star list that was too large.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "failure_code": {
+            "description": "Why it failed: `token_refused`, `access_refused`, `provider_unavailable`, `ordering_gap` or\n`list_too_large`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_completed_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The end of the last run that completed."
+          },
+          "left_out": {
+            "description": "What the run did not bring up to date: `stars`, `removed_stars`, `star_lists` or\n`empty_star_lists`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "`completed`, `failed` or `cancelled`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ended_at",
+          "failed_list_name",
+          "failure_code",
+          "last_completed_at",
+          "left_out",
+          "status"
+        ],
+        "type": "object"
+      },
+      "GithubSyncs": {
+        "description": "The last run of each synchronization. One is `null` until a run ended.",
+        "properties": {
+          "full": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GithubSync"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "All stars."
+          },
+          "incremental": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GithubSync"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The new stars."
+          },
+          "star_lists": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GithubSync"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The star lists."
+          }
+        },
+        "required": [
+          "full",
+          "incremental",
+          "star_lists"
+        ],
+        "type": "object"
       },
       "InspectionCursor": {
         "description": "Opaque service-generated pagination cursor.",
@@ -6884,6 +8104,1609 @@
         ]
       }
     },
+    "/v1/claude/artifacts": {
+      "get": {
+        "description": "The Artifacts of the user, the newest in the archive first.",
+        "operationId": "listClaudeArtifacts",
+        "parameters": [
+          {
+            "description": "Only the Artifacts of the conversation with this `source_id`.",
+            "in": "query",
+            "name": "conversation_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size from 1 through 100; defaults to 25.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the page before, with the same filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeArtifactPage"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The user has no such conversation."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "List the archived Artifacts",
+        "tags": [
+          "claude"
+        ]
+      }
+    },
+    "/v1/claude/artifacts/{artifact_id}": {
+      "get": {
+        "description": "One Artifact, without its versions.",
+        "operationId": "readClaudeArtifact",
+        "parameters": [
+          {
+            "description": "The identity of an Artifact.",
+            "in": "path",
+            "name": "artifact_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeArtifact"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The user has no such Artifact."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Read one Artifact",
+        "tags": [
+          "claude"
+        ]
+      }
+    },
+    "/v1/claude/artifacts/{artifact_id}/versions": {
+      "get": {
+        "description": "The versions, newest first, without their text.",
+        "operationId": "listClaudeArtifactVersions",
+        "parameters": [
+          {
+            "description": "The identity of an Artifact.",
+            "in": "path",
+            "name": "artifact_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size from 1 through 100; defaults to 25.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the page before, with the same filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeArtifactVersionPage"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The user has no such Artifact."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "List the versions of an Artifact",
+        "tags": [
+          "claude"
+        ]
+      }
+    },
+    "/v1/claude/artifacts/{artifact_id}/versions/{version_id}": {
+      "get": {
+        "description": "One version with its text in pages.",
+        "operationId": "readClaudeArtifactVersion",
+        "parameters": [
+          {
+            "description": "The identity of an Artifact.",
+            "in": "path",
+            "name": "artifact_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The identity of a version.",
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the answer before, for the next page of a long text.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeArtifactVersionDetail"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The user has no such version of an Artifact."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Read one version of an Artifact",
+        "tags": [
+          "claude"
+        ]
+      }
+    },
+    "/v1/claude/conversations": {
+      "get": {
+        "description": "The conversations of the user, newest first.",
+        "operationId": "listClaudeConversations",
+        "parameters": [
+          {
+            "description": "Only the conversations of the project with this `source_id`.",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size from 1 through 100; defaults to 25.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the page before, with the same filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeConversationPage"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The user has no such project."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "List the archived conversations",
+        "tags": [
+          "claude"
+        ]
+      }
+    },
+    "/v1/claude/conversations/{source_id}": {
+      "get": {
+        "description": "One conversation, without its messages.",
+        "operationId": "readClaudeConversation",
+        "parameters": [
+          {
+            "description": "The `source_id` of a conversation.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeConversationDetail"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The user has no such conversation."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Read one conversation",
+        "tags": [
+          "claude"
+        ]
+      }
+    },
+    "/v1/claude/conversations/{source_id}/messages": {
+      "get": {
+        "description": "The messages in the order of the export, all branches together. A page ends early when it is full, so only a `next_cursor` of `null` is the end. Each part brings the start of its text.",
+        "operationId": "listClaudeMessages",
+        "parameters": [
+          {
+            "description": "The `source_id` of a conversation.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size from 1 through 100; defaults to 25.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the page before, with the same filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeMessagePage"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The user has no such conversation."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "List the messages of a conversation",
+        "tags": [
+          "claude"
+        ]
+      }
+    },
+    "/v1/claude/conversations/{source_id}/messages/{message_id}/parts/{index}": {
+      "get": {
+        "description": "One part with its text in pages. A cursor of a text that changed since is `400`; read from the start then.",
+        "operationId": "readClaudeMessagePart",
+        "parameters": [
+          {
+            "description": "The `source_id` of a conversation.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The identity of a message.",
+            "in": "path",
+            "name": "message_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The place of the part.",
+            "in": "path",
+            "name": "index",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the answer before, for the next page of a long text.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeMessagePart"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The user has no such part of a message."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Read one part of a message",
+        "tags": [
+          "claude"
+        ]
+      }
+    },
+    "/v1/claude/imports": {
+      "get": {
+        "description": "The imports of the user, the archive that arrived last first.",
+        "operationId": "listClaudeImports",
+        "parameters": [
+          {
+            "description": "Page size from 1 through 100; defaults to 25.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the page before, with the same filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeImportPage"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This deployment does not serve the route."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "List the imports of archives",
+        "tags": [
+          "claude"
+        ]
+      }
+    },
+    "/v1/claude/imports/{import_id}": {
+      "get": {
+        "description": "One import and what it found.",
+        "operationId": "readClaudeImport",
+        "parameters": [
+          {
+            "description": "The identity of an import.",
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeImport"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The user has no such import."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Read one import",
+        "tags": [
+          "claude"
+        ]
+      }
+    },
+    "/v1/claude/projects": {
+      "get": {
+        "description": "The projects of the user, the newest in the archive first.",
+        "operationId": "listClaudeProjects",
+        "parameters": [
+          {
+            "description": "Page size from 1 through 100; defaults to 25.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the page before, with the same filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeProjectPage"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This deployment does not serve the route."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "List the archived projects",
+        "tags": [
+          "claude"
+        ]
+      }
+    },
+    "/v1/claude/projects/{source_id}": {
+      "get": {
+        "description": "One project with its instructions in pages.",
+        "operationId": "readClaudeProject",
+        "parameters": [
+          {
+            "description": "The `source_id` of a project.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the answer before, for the next page of a long text.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeProjectDetail"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The user has no such project."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Read one project",
+        "tags": [
+          "claude"
+        ]
+      }
+    },
     "/v1/devices": {
       "get": {
         "description": "The installations currently trusted under your account, newest first. Follow `next_cursor` for the rest; a device stops appearing here the moment it is deleted.",
@@ -7168,6 +9991,515 @@
         "summary": "Delete one of your devices",
         "tags": [
           "devices"
+        ]
+      }
+    },
+    "/v1/gh/account": {
+      "get": {
+        "description": "The connected account, the permissions that its token lacks, and how its last synchronizations ended.",
+        "operationId": "readGithubAccount",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubAccount"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The user has connected no GitHub account."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Read the GitHub account",
+        "tags": [
+          "github"
+        ]
+      }
+    },
+    "/v1/gh/lists": {
+      "get": {
+        "description": "The star lists at GitHub, the one that the catalog saw last first. A list without repositories at the synchronization is not known.",
+        "operationId": "listGithubLists",
+        "parameters": [
+          {
+            "description": "Page size from 1 through 100; defaults to 25.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the page before, with the same filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubListPage"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This deployment does not serve the route."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "List the user's star lists",
+        "tags": [
+          "github"
+        ]
+      }
+    },
+    "/v1/gh/repositories": {
+      "get": {
+        "description": "The repositories that the user stars, tracks or has in a star list, the newest in the catalog first. Both filters hold when both are given.",
+        "operationId": "listGithubRepositories",
+        "parameters": [
+          {
+            "description": "`starred` or `tracked`: only the repositories with this relation.",
+            "in": "query",
+            "name": "relation",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the repositories of this star list.",
+            "in": "query",
+            "name": "list_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size from 1 through 100; defaults to 25.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the page before, with the same filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubRepositoryPage"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The user has no star list with this `list_id`."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "List the user's repositories",
+        "tags": [
+          "github"
+        ]
+      }
+    },
+    "/v1/gh/repositories/{id}": {
+      "get": {
+        "description": "One repository of the user, with its state at GitHub and the state of its analysis.",
+        "operationId": "readGithubRepository",
+        "parameters": [
+          {
+            "description": "The `id` of a repository of the listing.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubRepository"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The user has no such repository."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Read one repository",
+        "tags": [
+          "github"
         ]
       }
     },

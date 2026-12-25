@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "first_seen_at": "2026-12-24T12:00:00Z",
+      "index": 1,
+      "media_type": "text/markdown",
+      "size_bytes": 16,
+      "version_id": "01991000-0000-7000-8000-000000000007"
+    },
+    {
+      "first_seen_at": "2026-12-24T12:00:00Z",
+      "index": 0,
+      "media_type": "text/markdown",
+      "size_bytes": 6,
+      "version_id": "01991000-0000-7000-8000-000000000008"
+    }
+  ],
+  "next_cursor": null
+}

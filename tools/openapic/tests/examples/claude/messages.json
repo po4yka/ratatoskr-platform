@@ -1,0 +1,88 @@
+{
+  "items": [
+    {
+      "created_at": "2026-10-01T08:00:00Z",
+      "message_id": "01991000-0000-7000-8000-000000000003",
+      "parent_message_id": null,
+      "part_count": 2,
+      "parts": [
+        {
+          "format": "plain",
+          "index": 0,
+          "kind": "text",
+          "name": null,
+          "next_cursor": null,
+          "text": "Which soil suits <roses>?"
+        },
+        {
+          "format": "plain",
+          "index": 1,
+          "kind": "attachment",
+          "name": "soil.txt",
+          "next_cursor": null,
+          "text": "Clay"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "created_at": "2026-10-01T08:00:00Z",
+      "message_id": "01991000-0000-7000-8000-000000000004",
+      "parent_message_id": "01991000-0000-7000-8000-000000000003",
+      "part_count": 3,
+      "parts": [
+        {
+          "format": "plain",
+          "index": 0,
+          "kind": "thinking",
+          "name": null,
+          "next_cursor": null,
+          "text": "Roses like loam."
+        },
+        {
+          "format": "plain",
+          "index": 1,
+          "kind": "markdown",
+          "name": null,
+          "next_cursor": null,
+          "text": "Loam. Here is a plan."
+        },
+        {
+          "format": "json",
+          "index": 2,
+          "kind": "tool_call",
+          "name": "artifacts",
+          "next_cursor": null,
+          "text": "{\"name\": \"artifacts\", \"type\": \"tool_use\", \"input\": {\"id\": \"plan\", \"type\": \"text/markdown\", \"title\": \"Bed plan\", \"command\": \"create\", \"content\": \"# Bed\\n\"}}"
+        }
+      ],
+      "role": "assistant"
+    },
+    {
+      "created_at": "2026-10-01T08:00:00Z",
+      "message_id": "01991000-0000-7000-8000-000000000005",
+      "parent_message_id": "01991000-0000-7000-8000-000000000003",
+      "part_count": 2,
+      "parts": [
+        {
+          "format": "plain",
+          "index": 0,
+          "kind": "markdown",
+          "name": null,
+          "next_cursor": null,
+          "text": "Clay works too."
+        },
+        {
+          "format": "json",
+          "index": 1,
+          "kind": "tool_call",
+          "name": "artifacts",
+          "next_cursor": null,
+          "text": "{\"name\": \"artifacts\", \"type\": \"tool_use\", \"input\": {\"id\": \"plan\", \"type\": \"text/markdown\", \"title\": \"Bed plan\", \"command\": \"rewrite\", \"content\": \"# Bed with clay\\n\"}}"
+        }
+      ],
+      "role": "assistant"
+    }
+  ],
+  "next_cursor": null
+}
