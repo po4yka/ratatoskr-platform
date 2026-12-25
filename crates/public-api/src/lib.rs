@@ -209,11 +209,12 @@ impl ApiState {
             bus_configured: self.bus_configured,
             file_root_configured: self.capture_files.is_some(),
             assertion_key_configured: self.assertion_key.is_some(),
-            knowledge: if self.gateway.knowledge_available() {
-                platform_core::DependencyAvailability::Available
-            } else {
-                platform_core::DependencyAvailability::Unavailable
-            },
+            channel_digests: observed(
+                self.channel_digests
+                    .as_ref()
+                    .is_some_and(|client| client.available()),
+            ),
+            knowledge: observed(self.gateway.knowledge_available()),
             notes_route_configured: self.gateway.routes().contains_key("notes"),
             passkeys_configured: self.passkeys.is_some(),
             sites_route_configured: self.gateway.routes().contains_key(sites::SERVICE),
@@ -222,9 +223,26 @@ impl ApiState {
         }
     }
 
+    /// Probe the digest service, where one is configured. The observer of Edge calls this on its
+    /// timer, and no request does.
+    pub async fn refresh_channel_digests(&self) {
+        if let Some(client) = &self.channel_digests {
+            client.refresh(&self.gateway).await;
+        }
+    }
+
     /// Whether an archive of `provider` can be staged, delivered and reported now.
     pub(crate) fn takes_archives(&self, provider: &str) -> bool {
         self.gateway.has_archive_receiver(provider) && self.health.archive_provider_ready(provider)
+    }
+}
+
+/// What the last background observation of a dependency found.
+const fn observed(available: bool) -> platform_core::DependencyAvailability {
+    if available {
+        platform_core::DependencyAvailability::Available
+    } else {
+        platform_core::DependencyAvailability::Unavailable
     }
 }
 

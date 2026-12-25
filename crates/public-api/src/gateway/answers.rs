@@ -35,6 +35,15 @@ impl Gateway {
             .collect()
     }
 
+    /// Whether a service outside the route table answers its readiness request with `200` in time.
+    pub(crate) async fn is_ready(&self, request: hyper::Request<Body>) -> bool {
+        tokio::time::timeout(PROBE_TIMEOUT, self.client.request(request))
+            .await
+            .is_ok_and(|answer| {
+                answer.is_ok_and(|response| response.status() == http::StatusCode::OK)
+            })
+    }
+
     /// Ask `service` for its capability document, and record whether it answered.
     ///
     /// A complete response below 500 is an answer, whatever it says. Only a success holds a document.

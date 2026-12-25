@@ -11,10 +11,13 @@
     reason = "assertions in a test binary"
 )]
 
-use std::net::TcpStream;
+use std::io::{Read as _, Write as _};
+use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use platform_persistence::test_support::TestDatabase;
 
@@ -216,4 +219,94 @@ fn an_edge_with_the_assertion_key_and_a_database_offers_the_telegram_mini_app() 
         [true, false],
         "telegram.mini_app is offered exactly when the assertion key is configured"
     );
+}
+
+/// Edge itself probes the digest service in the background, so `channel_digests.manage` appears
+/// without a read of the digests. The probe carries the service secret and names no owner.
+#[test]
+fn an_edge_with_a_ready_digest_service_offers_the_channel_digests() {
+    const SECRET: &str = "digest-service-secret-0123456789";
+    let _edge_boot = EDGE_BOOT_LOCK.lock().expect("the edge boot lock");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("a fixture runtime");
+    let database = runtime
+        .block_on(TestDatabase::create())
+        .expect("a prepared database");
+    seed_browser_session(&runtime, &database);
+    // The only port that the configuration takes (rule V22).
+    let digests = TcpListener::bind("127.0.0.1:8098").expect("the port of the digest service");
+    digests.set_nonblocking(true).expect("a listener to poll");
+    let stop = AtomicBool::new(false);
+
+    let (offered, body) = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while !stop.load(Ordering::Relaxed) {
+                match digests.accept() {
+                    Ok((stream, _)) => answer_ready(stream, SECRET),
+                    Err(_) => std::thread::sleep(Duration::from_millis(20)),
+                }
+            }
+        });
+        let mut child = Command::new(built_binary("ratatoskr-edge"))
+            .env("RATATOSKR__PUBLIC__BIND", "127.0.0.1:8104")
+            .env("RATATOSKR__ADMIN__BIND", "127.0.0.1:9477")
+            .env("RATATOSKR__DATABASE__URL", database.url())
+            .env("RATATOSKR__BUS__URL", bus_url())
+            .env("RATATOSKR__CHANNEL_DIGESTS__LISTENER", "127.0.0.1:8098")
+            .env("RATATOSKR__CHANNEL_DIGESTS__SERVICE_SECRET", SECRET)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("edge spawns");
+        let ready = wait_until_ready(9477);
+        let mut body = String::new();
+        let mut offered = false;
+        for _ in 0..50 {
+            body = public_get(8104, "/v1/capabilities", BOOT_CREDENTIAL)
+                .map_or_default(|(_, body)| body);
+            offered = body.contains("\"channel_digests.manage\"");
+            if !ready || offered {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        terminate(&child);
+        child.wait().expect("waiting for edge");
+        stop.store(true, Ordering::Relaxed);
+        (offered, body)
+    });
+    runtime
+        .block_on(database.cleanup())
+        .expect("the fixture database must drop");
+    assert!(offered, "{body}");
+}
+
+/// Answer one request as `GET /ready` of the digest service does.
+fn answer_ready(mut stream: TcpStream, secret: &str) {
+    stream.set_nonblocking(false).expect("a blocking stream");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .expect("a bounded read");
+    let mut request = Vec::new();
+    let mut chunk = [0_u8; 1024];
+    while !request.ends_with(b"\r\n\r\n") {
+        match stream.read(&mut chunk) {
+            Ok(read) if read > 0 => request.extend(chunk.iter().take(read)),
+            _ => break,
+        }
+    }
+    let request = String::from_utf8_lossy(&request).to_ascii_lowercase();
+    let accepted = request.starts_with("get /ready ")
+        && request.contains(&format!("authorization: bearer {secret}\r\n"))
+        && !request.contains("x-ratatoskr-owner-id");
+    let status = if accepted {
+        "200 OK"
+    } else {
+        "401 Unauthorized"
+    };
+    let answer = format!("HTTP/1.1 {status}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
+    // A client that went away is no failure of this stub.
+    let _ = stream.write_all(answer.as_bytes());
 }

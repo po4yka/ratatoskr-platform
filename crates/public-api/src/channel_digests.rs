@@ -12,6 +12,7 @@
 
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use axum::Json;
 use axum::body::Body;
@@ -29,7 +30,8 @@ use ratatoskr_channel_digest_contracts::{
     ChannelDigestIdempotencyKey, ChannelDigestResultId, ChannelDigestResultPage,
     ChannelDigestResultView, ChannelDigestRunId, ChannelDigestRunRequested,
     ChannelDigestRunTrigger, ChannelDigestSubscriptionPage, ChannelDigestSubscriptionSetRequested,
-    ChannelUsername, DigestWindow, HEADER_OWNER_ID, OutputLanguage, SubscriptionDesiredState,
+    ChannelUsername, DigestWindow, HEADER_OWNER_ID, OutputLanguage, READY_PATH,
+    SubscriptionDesiredState,
 };
 use ratatoskr_event_envelope::{
     CommandEnvelope, CommandPayload, EnvelopeSchemaVersion, ProducerName,
@@ -292,13 +294,56 @@ fn envelope<P: CommandPayload>(
 pub struct ChannelDigestsClient {
     listener: SocketAddr,
     secret: SecretString,
+    /// What the last probe found, shared by every clone.
+    available: Arc<AtomicBool>,
 }
 
 impl ChannelDigestsClient {
     /// A client for the API listening on `listener`, authenticating with `secret`.
     #[must_use]
-    pub const fn new(listener: SocketAddr, secret: SecretString) -> Self {
-        Self { listener, secret }
+    pub fn new(listener: SocketAddr, secret: SecretString) -> Self {
+        Self {
+            listener,
+            secret,
+            available: Arc::default(),
+        }
+    }
+
+    /// Whether the last probe found the service ready. False before the first one.
+    #[must_use]
+    pub fn available(&self) -> bool {
+        self.available.load(Ordering::Acquire)
+    }
+
+    /// Ask the service whether it is ready, with the bearer and without an owner, and keep the
+    /// answer. Only `200` counts: a service that refuses the secret also refuses every read.
+    pub(crate) async fn refresh(&self, gateway: &crate::gateway::Gateway) {
+        let ready = match self.request(READY_PATH, None) {
+            Ok(request) => gateway.is_ready(request).await,
+            Err(_) => false,
+        };
+        self.available.store(ready, Ordering::Release);
+    }
+
+    /// A `GET` with the service bearer, for `owner` where the route reads what somebody owns.
+    fn request(
+        &self,
+        path_and_query: &str,
+        owner: Option<Uuid>,
+    ) -> Result<hyper::Request<Body>, FailureKind> {
+        let mut bearer = HeaderValue::from_str(&format!("Bearer {}", self.secret.expose_secret()))
+            .map_err(|_| FailureKind::UpstreamUnavailable)?;
+        bearer.set_sensitive(true);
+        let mut request = hyper::Request::builder()
+            .method(Method::GET)
+            .uri(format!("http://{}{path_and_query}", self.listener))
+            .header(AUTHORIZATION, bearer);
+        if let Some(owner) = owner {
+            request = request.header(HEADER_OWNER_ID, owner.to_string());
+        }
+        request
+            .body(Body::empty())
+            .map_err(|_| FailureKind::UpstreamUnavailable)
     }
 
     async fn get<T: serde::de::DeserializeOwned>(
@@ -307,16 +352,7 @@ impl ChannelDigestsClient {
         owner: Uuid,
         path_and_query: &str,
     ) -> Result<T, FailureKind> {
-        let mut bearer = HeaderValue::from_str(&format!("Bearer {}", self.secret.expose_secret()))
-            .map_err(|_| FailureKind::UpstreamUnavailable)?;
-        bearer.set_sensitive(true);
-        let request = hyper::Request::builder()
-            .method(Method::GET)
-            .uri(format!("http://{}{path_and_query}", self.listener))
-            .header(AUTHORIZATION, bearer)
-            .header(HEADER_OWNER_ID, owner.to_string())
-            .body(Body::empty())
-            .map_err(|_| FailureKind::UpstreamUnavailable)?;
+        let request = self.request(path_and_query, Some(owner))?;
         state
             .gateway
             .fetch_json(

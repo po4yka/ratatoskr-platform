@@ -36,6 +36,24 @@ results. `ratatoskr-channel-digests` does the work.
 
 Without a configured listener the reads answer `503`, and the command routes still accept requests.
 
+## Capability
+
+`channel_digests.manage` in `GET /v1/capabilities` tells a client that it can offer all of this. It is there while all
+of these hold:
+
+- the database is reachable and a bus is configured;
+- `channel_digests.listener` is configured;
+- the last probe of the service answered `200`.
+
+About every 15 seconds Edge sends `GET /ready` to the listener, with the service secret and without an owner, and
+waits 5 seconds at most. Any other answer, `401` for a wrong secret included, removes the name. No request of a client
+starts a probe. Before the first probe the name is absent.
+
+The name is about the API of the service. When its worker has no Telegram session, the routes still answer and the name
+stays. The name does not close a route: the commands are accepted without it.
+
+Tests: `crates/public-api/tests/channel_digests_reads.rs`, `services/edge/tests/boot_receivers.rs`.
+
 ## Configuration
 
 - `channel_digests.listener` must be a loopback address on port 8098. The listener and

@@ -18,6 +18,9 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum Capability {
+    /// `channel_digests.manage` — subscribing to channels, asking for a digest and reading it,
+    /// starting at `GET /v1/channel-digests/subscriptions`.
+    ChannelDigestsManage,
     /// `content.submit` — submitting an address for capture, at `POST /v1/captures`.
     ContentSubmit,
     /// `content.submit_file` — sending a file for capture, starting at `POST /v1/captures/files`.
@@ -49,7 +52,8 @@ impl Capability {
     /// Every capability, in wire order — sorted, so two consecutive responses from an unchanged
     /// deployment are byte-identical. The array length is the documented count, so adding a variant
     /// without extending this does not compile.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
+        Self::ChannelDigestsManage,
         Self::ContentSubmit,
         Self::ContentSubmitFile,
         Self::LibraryReadState,
@@ -66,6 +70,7 @@ impl Capability {
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
+            Self::ChannelDigestsManage => "channel_digests.manage",
             Self::ContentSubmit => "content.submit",
             Self::ContentSubmitFile => "content.submit_file",
             Self::LibraryReadState => "library.read_state",
@@ -84,6 +89,9 @@ impl Capability {
     #[must_use]
     pub const fn requires(self) -> Requirement {
         match self {
+            // The commands need the bus, for the reason below, and the reads need the service. The
+            // name follows its API alone: a lost Telegram session stops its worker, not these routes.
+            Self::ChannelDigestsManage => Requirement::DatabaseBusAndChannelDigests,
             // Not only the database. A capture is accepted durably with no bus configured — the
             // outbox is the durable half — but the command is then never published and the
             // operation never progresses. From the client's side that is not a working feature.
@@ -128,6 +136,8 @@ pub enum Requirement {
     DatabaseAndBus,
     /// A reachable database, a configured bus and a configured root for captured files.
     DatabaseBusAndFileRoot,
+    /// A reachable database, a configured bus and a healthy last probe of the digest service.
+    DatabaseBusAndChannelDigests,
     /// A reachable database and a configured assertion key.
     DatabaseAndAssertionKey,
     /// A reachable database and a healthy last background observation of Knowledge.
@@ -155,6 +165,14 @@ impl Requirement {
                 deployment.database_reachable
                     && deployment.bus_configured
                     && deployment.file_root_configured
+            }
+            Self::DatabaseBusAndChannelDigests => {
+                deployment.database_reachable
+                    && deployment.bus_configured
+                    && matches!(
+                        deployment.channel_digests,
+                        DependencyAvailability::Available
+                    )
             }
             Self::DatabaseAndAssertionKey => {
                 deployment.database_reachable && deployment.assertion_key_configured
@@ -214,6 +232,8 @@ pub struct Deployment {
     pub file_root_configured: bool,
     /// Whether an assertion verification key is configured.
     pub assertion_key_configured: bool,
+    /// The last background probe of the digest service, unavailable where none is configured.
+    pub channel_digests: DependencyAvailability,
     /// The last background Knowledge capability observation.
     pub knowledge: DependencyAvailability,
     /// Whether the gateway routes the notes service.

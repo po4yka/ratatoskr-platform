@@ -111,7 +111,7 @@ RATATOSKR__SITES__GATEWAY_PEER=127.0.0.83
 # neither (rule V22). The listener is loopback on the allocated port 8098; the secret equals the
 # service's RATATOSKR__AUTH__SERVICE_SECRET and lives in this file's 0640 root:ratatoskr-edge
 # EnvironmentFile mode like the database URL below. Without them the three read routes answer 503
-# and the command routes keep working.
+# and the command routes keep working, and the capability channel_digests.manage is absent.
 RATATOSKR__CHANNEL_DIGESTS__LISTENER=127.0.0.1:8098
 RATATOSKR__CHANNEL_DIGESTS__SERVICE_SECRET=CHANGE-ME
 

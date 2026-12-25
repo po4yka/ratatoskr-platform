@@ -287,6 +287,7 @@ fn spawn_observer(
             let now = jiff::Timestamp::now();
             platform_public_api::capabilities::sample(&state);
             state.gateway.refresh_capabilities().await;
+            state.refresh_channel_digests().await;
             for provider in archives::PROVIDERS {
                 if state.gateway.has_archive_receiver(provider) {
                     state.health.set_archive_receipt_ready(
