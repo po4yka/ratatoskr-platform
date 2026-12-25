@@ -42,7 +42,7 @@ pub const OPEN_DOC: RouteDoc = RouteDoc {
         location: In::Header,
         required: true,
         format: None,
-        description: "A client-chosen key of 1 to 255 characters. One key makes one capture.",
+        description: "A client-chosen key of 1 to 255 characters. One key makes one capture, and is known for 31 days after it.",
     }],
     request: Some(Payload::Json("UploadSessionRequest")),
     responses: &[
