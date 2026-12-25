@@ -1,0 +1,26 @@
+{
+  "items": [
+    {
+      "completeness": {
+        "capture_only": 1,
+        "disclaimer": "An export is one observation. It does not prove the complete account history or membership in the native Saved list, and absence from it does not prove deletion.",
+        "export_only": 1,
+        "matched": 0,
+        "not_comparable": 0,
+        "warnings": [
+          "unknown_export_sections_preserved"
+        ]
+      },
+      "data_export_id": "01991000-0000-7000-8000-0000000000e1",
+      "failure": null,
+      "received_at": "2026-08-17T05:30:00Z",
+      "records": {
+        "posts": 1,
+        "processed": 3
+      },
+      "size_bytes": 395,
+      "state": "completed_with_warnings"
+    }
+  ],
+  "next_cursor": null
+}

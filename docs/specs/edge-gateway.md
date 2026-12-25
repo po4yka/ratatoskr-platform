@@ -35,12 +35,13 @@ service behind a route, see this. The decision is in [ADR-0015](../adr/0015-edge
 - The same two listeners serve the reads under `/v1/chatgpt` and `/v1/claude`. No public path reaches the receipt
   path on them: it is outside both prefixes, and a path that would leave its prefix is `404`
   (tests: `crates/public-api/tests/gateway_archive_services.rs`).
-- Vault, X, Instagram and Threads serve no listener yet. Edge answers `503` on their routes and shows their
+- Vault and X serve no listener yet. Edge answers `503` on their routes and shows their
   capabilities as stale.
-- The public document `openapi/openapi.json` describes the reads that clients use of `/v1/gh` and `/v1/claude`. Edge
-  has no handler for them and does not check the answers. The service owns the rules: `docs/specs/catalog-read-api.md`
-  of `ratatoskr-github` and `docs/specs/read-routes.md` of `ratatoskr-claude`. A test compares each description with
-  an example that the service produced (`tools/openapic/tests/service_examples.rs`).
+- The public document `openapi/openapi.json` describes the reads that clients use of `/v1/gh`, `/v1/claude`,
+  `/v1/threads` and `/v1/instagram`. Edge has no handler for them and does not check the answers. The service owns the
+  rules: `docs/specs/catalog-read-api.md` of `ratatoskr-github`, and `docs/specs/read-routes.md` of each of the other
+  three repositories. A test compares each description with an example that the service produced
+  (`tools/openapic/tests/service_examples.rs`).
 - A configuration with a route that is not in the table, or with another prefix or port, is refused.
 - A configuration violation names its route in `key` and `env_var`, one entry for each failed field: a wrong
   ChatGPT port gives `gateway.routes.chatgpt.listener` and

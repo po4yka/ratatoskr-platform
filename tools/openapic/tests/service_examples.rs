@@ -51,6 +51,22 @@ const EXAMPLES: &[(&str, &str, &str)] = &[
     ),
     ("claude", "/v1/claude/imports", "imports"),
     ("claude", "/v1/claude/imports/{import_id}", "import"),
+    ("threads", "/v1/threads/posts", "posts"),
+    ("threads", "/v1/threads/posts/{source_id}", "post"),
+    ("threads", "/v1/threads/data-exports", "data-exports"),
+    (
+        "threads",
+        "/v1/threads/data-exports/{data_export_id}",
+        "data-export",
+    ),
+    ("instagram", "/v1/instagram/posts", "posts"),
+    ("instagram", "/v1/instagram/posts/{source_id}", "post"),
+    ("instagram", "/v1/instagram/data-exports", "data-exports"),
+    (
+        "instagram",
+        "/v1/instagram/data-exports/{data_export_id}",
+        "data-export",
+    ),
 ];
 
 fn example(service: &str, name: &str) -> Value {

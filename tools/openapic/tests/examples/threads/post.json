@@ -1,0 +1,23 @@
+{
+  "acquisition": {
+    "data_export_id": "01991000-0000-7000-8000-0000000000e1",
+    "method": "data_export",
+    "saved_authority": "export_observation"
+  },
+  "author": "author",
+  "availability": {
+    "observed_at": null,
+    "state": "unknown"
+  },
+  "collected_at": "2026-08-17T05:30:00Z",
+  "media": [],
+  "permalink": "https://www.threads.net/@author/post/Example2",
+  "relations": [
+    {
+      "relation_kind": "reply",
+      "target_post_id": "Example0"
+    }
+  ],
+  "source_id": "4b83aedb-b22e-53ce-8d85-e799accf8a15",
+  "text": "A short reply about composition"
+}
