@@ -7,7 +7,7 @@ Required suites:
 - Idempotent concurrent request replay.
 - Operation state, partial success, cancellation, stale/duplicate events.
 - Transactional outbox/inbox, redelivery, and dead-letter behavior.
-- OAuth callback and Telegram assertion validation.
+- Telegram assertion validation.
 - REST/OpenAPI/generated-client compatibility.
 - Rate/body/upload limits, audit, health, and readiness.
 - `schema.sql` applied to a fresh database, and a second apply that changes nothing.

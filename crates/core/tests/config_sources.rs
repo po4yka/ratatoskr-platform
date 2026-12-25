@@ -29,7 +29,7 @@ use platform_core::config::{self, ConfigError, LogFormat, PlatformConfig, Social
 /// configuration variable, and milestones 5 to 8 added the database, the bus and the identity keys
 /// without touching it — so the claim had been false for four milestones, and this list is what
 /// makes it checkable again.
-const DOCUMENTED: [(&str, &str); 35] = [
+const DOCUMENTED: [(&str, &str); 34] = [
     ("RATATOSKR__ADMIN__BIND", "127.0.0.1:19464"),
     ("RATATOSKR__PUBLIC__BIND", "127.0.0.1:18080"),
     ("RATATOSKR__PUBLIC__REQUEST_TIMEOUT_SECONDS", "17"),
@@ -52,10 +52,6 @@ const DOCUMENTED: [(&str, &str); 35] = [
         // point of it: a key that is truncated, hex-encoded or accidentally private fails here
         // rather than as an authentication failure that names nothing.
         "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-    ),
-    (
-        "RATATOSKR__IDENTITY__OAUTH_COMPLETION_URL",
-        "https://ratatoskr.example/oauth/done",
     ),
     (
         "RATATOSKR__IDENTITY__WEB_ORIGIN",
@@ -315,14 +311,6 @@ fn every_variable_in_env_example_overrides_its_field() {
         assert_eq!(
             config.identity.assertion_key.as_deref(),
             Some("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="),
-        );
-        assert_eq!(
-            config
-                .identity
-                .oauth_completion_url
-                .map(String::from)
-                .as_deref(),
-            Some("https://ratatoskr.example/oauth/done"),
         );
         assert_eq!(
             config.identity.web_origin.map(String::from).as_deref(),

@@ -1,8 +1,24 @@
 # ADR-0012: How an authorization code reaches the service that owns it
 
-> Status: Accepted
+> Status: Withdrawn on 2026-12-25
 > Date: 2026-08-19
 > Milestone: 8
+
+## Why it is withdrawn
+
+No service ever claimed a relay, and none is going to. GitHub is connected with a token that the
+operator enters. Threads is connected with an operator command that takes the redirect address, and it
+exchanges the code in its own process. X has that exchange as a library and is to get such a command.
+Instagram has no authorization at a provider.
+
+So the callback was a public route without a user: it let anybody write rows with values of their own
+choice, and it kept a credential in readable form for a flow that did not exist. The routes, the table
+`identity.oauth_relays`, the capabilities `oauth.claim.*` and the key
+`RATATOSKR__IDENTITY__OAUTH_COMPLETION_URL` are removed. Platform now has no part in the authorization
+at a provider, as [ARCHITECTURE.md](../ARCHITECTURE.md) section 6.4 says.
+
+A service that needs a public callback later needs a new decision. The analysis below stays for that
+case, above all the rejected options and the amendment. It describes code that is no longer there.
 
 ## Context
 

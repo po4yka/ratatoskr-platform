@@ -3,7 +3,7 @@
 ## Inbound
 
 Public REST from web/mobile/extension/export-agent; anonymous cached status reads; owner-authorized
-operational inspection; OAuth callbacks; validated Telegram identity assertions; generic
+operational inspection; validated Telegram identity assertions; generic
 webhooks/captures; bounded session-authenticated library search and read-state replacement; domain
 operation events.
 

@@ -499,7 +499,7 @@ fn limit_violations(config: &PlatformConfig) -> Vec<Violation> {
     found
 }
 
-/// V14, V15 and V25 — the identity rules.
+/// V14, V25 and V26 — the identity rules.
 ///
 /// Both refuse at startup what would otherwise be discovered at the first request, by a person
 /// trying to sign in, as an authentication failure that names nothing.
@@ -518,18 +518,6 @@ fn identity_violations(config: &PlatformConfig) -> Vec<Violation> {
                 rule: "must be a base64 Ed25519 PUBLIC key decoding to exactly 32 bytes (ADR-0011)",
             });
         }
-    }
-
-    // V15 — the browser is sent here after a provider callback, so it is a navigation target and
-    // must be one a browser will follow.
-    if let Some(url) = config.identity.oauth_completion_url.as_ref()
-        && (!matches!(url.scheme(), "http" | "https") || url.host().is_none())
-    {
-        found.push(Violation {
-            key: "identity.oauth_completion_url".into(),
-            env_var: "RATATOSKR__IDENTITY__OAUTH_COMPLETION_URL".into(),
-            rule: "must be an http or https URL with a host; a browser is redirected to it",
-        });
     }
 
     found.extend(web_origin::violations(config));

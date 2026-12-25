@@ -93,7 +93,7 @@ CHECK. Both are weaker than a per-role subject allowlist would have been, and th
 it is the only process that applies `schema.sql`. `ratatoskr_ingest` reaches `platform_ingest` and `operations`;
 `ratatoskr_scheduler` reaches `operations` only. **Neither can READ `identity`** — verified, not
 asserted — which means the process with the largest unauthenticated attack surface in the system
-cannot reach a session credential hash, an OAuth relay or a user's provider identity.
+cannot reach a session credential hash or a user's provider identity.
 
 **Amended when the audit writer reached this route.** `ratatoskr_ingest` now holds `usage` on the
 `identity` schema and `insert` on exactly one table in it, `audit_events`. `usage` grants the right

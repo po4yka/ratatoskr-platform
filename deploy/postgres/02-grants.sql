@@ -18,8 +18,8 @@
 --
 --   * `ratatoskr_ingest` cannot READ `identity`. It may append to exactly one table there —
 --     `audit_events` — and hold no other privilege on the schema, so the process with the largest
---     unauthenticated attack surface in the system still cannot reach a session credential hash, an
---     OAuth relay, or a user's provider identity, and cannot read back what it wrote. That narrowing
+--     unauthenticated attack surface in the system still cannot reach a session credential hash or
+--     a user's provider identity, and cannot read back what it wrote. That narrowing
 --     is deliberate: `usage` on a schema grants the right to NAME an object in it and nothing else,
 --     and `insert` without `select` is an append-only right. The reason it exists at all is that a
 --     webhook credential presented at another source's URL is an attributable security decision, and
@@ -82,13 +82,12 @@ alter default privileges for role ratatoskr_edge in schema operations
 -- ---------------------------------------------------------------------------------------------
 --
 -- The scheduler has no reach into `identity` at all, and ingest can neither read the audit trail it
--- appends to nor touch anything else there. All five `f`:
+-- appends to nor touch anything else there. All four `f`:
 --
 --   select has_schema_privilege('ratatoskr_scheduler', 'identity', 'usage'),
 --          has_table_privilege('ratatoskr_ingest', 'identity.audit_events', 'select'),
 --          has_table_privilege('ratatoskr_ingest', 'identity.sessions',     'select'),
---          has_table_privilege('ratatoskr_ingest', 'identity.identities',   'select'),
---          has_table_privilege('ratatoskr_ingest', 'identity.oauth_relays', 'select');
+--          has_table_privilege('ratatoskr_ingest', 'identity.identities',   'select');
 --
 -- and the one thing it may do, `t`:
 --

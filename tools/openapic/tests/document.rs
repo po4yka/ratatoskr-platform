@@ -191,19 +191,18 @@ fn the_document_discloses_no_internal_detail() {
 /// would read as whatever the document says later. An EMPTY array is `OpenAPI`'s way of saying "no
 /// security applies here", and the public routes emit it deliberately: each is how an
 /// unauthenticated caller becomes authenticated or hands over a grant — the Telegram assertion
-/// exchange, the OAuth callback a browser arrives at, device pairing, and the two credential
+/// exchange, device pairing, and the two credential
 /// exchanges a device drives with credentials Platform issued it rather than session credentials.
 /// Every other route names a scheme, and the schemes are never conflated.
 #[test]
 fn every_route_names_its_credential() {
     // The routes that are public, named rather than derived: a route becoming public by accident
     // must fail here, and a list is the only thing a diff shows.
-    const PUBLIC: [&str; 10] = [
+    const PUBLIC: [&str; 9] = [
         "/v1/sessions/telegram",
         "/v1/sessions/browser/codes",
         "/v1/sessions/passkey",
         "/v1/sessions/passkey/challenges",
-        "/v1/oauth/{provider}/callback",
         "/v1/devices/pair",
         "/v1/sessions/device",
         "/v1/sessions/refresh",

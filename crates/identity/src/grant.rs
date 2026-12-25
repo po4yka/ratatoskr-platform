@@ -1,16 +1,11 @@
 //! What an authenticated actor is allowed to do.
 //!
 //! `ARCHITECTURE.md` S7: authorization combines the authenticated actor, ownership, the requested
-//! action and a capability. Milestone 2 built `identity.grants` for the capability half and left it
-//! without a reader; milestone 8 needs one, because an OAuth relay has to name who may claim it and
-//! **`sessions.audience` cannot be that name**.
+//! action and a capability. `identity.grants` holds the capability half.
 //!
-//! The audience of a session is the LISTENER it may be presented at — `edge`, `ingest` — so every
-//! service talking to the public API holds a session with the same audience as every person does.
-//! Binding a relay to an audience would therefore have bound it to nothing. A grant is the
-//! mechanism that already exists for "this actor, this capability", and the vocabulary is open on
-//! purpose (the `identity.grants` table of `schema.sql`), so `oauth.claim.github` needs no change to
-//! exist.
+//! A grant is not the audience of a session. That audience is the LISTENER at which a session may be
+//! presented, `edge` or `ingest`, and every person and every service there has the same one. The
+//! vocabulary of capabilities is open on purpose (`identity.grants` in `schema.sql`).
 
 use sqlx::PgExecutor;
 use uuid::Uuid;

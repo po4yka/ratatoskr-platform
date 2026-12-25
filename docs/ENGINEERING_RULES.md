@@ -19,7 +19,7 @@ Platform the universal backend it must not become.
 
 Edge authenticates users and devices, validates requests, enforces rate, size, ownership and
 capability policy, creates operations and commands, serves authorized projections, streams progress,
-relays OAuth callbacks, and publishes OpenAPI, capabilities, health and version metadata.
+and publishes OpenAPI, capabilities, health and version metadata.
 
 - Edge does not scrape a URL, start Chromium, run Git, call an LLM for domain work, synchronize a
   provider account, parse a ChatGPT or Claude export, or wait inside a request for a long worker. The
@@ -97,11 +97,9 @@ scheduling limits.
   its platform ([ADR-0016](adr/0016-device-credential-model.md)).
 - Sessions are short-lived where that is practical. State the refresh and revocation behaviour of
   each kind.
-- OAuth `state`, PKCE, nonce, callback-user binding and scope checks are mandatory where the flow has
-  them. Platform may coordinate a callback, but transfers a credential only to the owning provider
-  service, through the protected internal flow
-  ([ADR-0012](adr/0012-oauth-callback-relay.md)). For a provider callback the owning service issues
-  `state` and does the PKCE and scope checks, because Platform holds no client registration.
+- OAuth `state`, PKCE, nonce, callback-user binding and scope checks are mandatory where a flow has
+  them, and the service that owns the provider does them. Platform relays no OAuth callback and
+  receives no authorization code ([ADR-0012](adr/0012-oauth-callback-relay.md)).
 - Validate a webhook or a callback before it creates an operation. Use a constant-time comparison
   where secret validation requires it.
 - Enforce object ownership on reads, progress streams, retries and cancellation.
@@ -163,7 +161,7 @@ never the source of an operation's state.
 - the ownership and authorization matrix, and the rate and size limits;
 - idempotent replay, and operation reports that arrive twice or out of order;
 - the outbox and the inbox against real PostgreSQL and NATS;
-- webhook, OAuth callback and assertion validation;
+- webhook and assertion validation;
 - a scheduler test that proves it only publishes commands;
 - the OpenAPI document and the contract fixtures;
 - a representative workflow through the workspace.
