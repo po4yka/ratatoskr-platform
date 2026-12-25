@@ -445,6 +445,11 @@ async fn every_documented_path_is_served() {
             ("sites".to_owned(), route("/v1/sites", "127.0.0.1:8100")),
             ("github".to_owned(), route("/v1/gh", "127.0.0.1:8092")),
             ("claude".to_owned(), route("/v1/claude", "127.0.0.1:8097")),
+            ("threads".to_owned(), route("/v1/threads", "127.0.0.1:8101")),
+            (
+                "instagram".to_owned(),
+                route("/v1/instagram", "127.0.0.1:8095"),
+            ),
         ]),
         ..GatewayConfig::default()
     });
