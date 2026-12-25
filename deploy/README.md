@@ -256,7 +256,7 @@ docker exec victoriametrics wget -q -O- --timeout=4 \
 ```
 
 `journalctl -u ratatoskr-edge` shows systemd's lines and **not** the service's: the units write to
-`/mnt/nvme/ratatoskr/logs/*.log`, because `/var/log` here is a 128 MiB log2ram tmpfs.
+`/mnt/nvme/ratatoskr/logs/*.log`, because `/var/log` is on the SD card.
 
 ## Schedules
 

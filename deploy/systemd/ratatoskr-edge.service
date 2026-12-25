@@ -48,10 +48,10 @@ KillSignal=SIGTERM
 # SIGKILLed thirty seconds early, in the middle of the drain it was told to perform.
 TimeoutStopSec=130s
 
-# Logs go to a file on NVMe, not to the journal. /var/log here is a 128 MiB log2ram tmpfs whose two
-# journald drop-ins disagree with each other, so a service writing JSON at volume either fills it or
-# forces a flush onto the boot device. The consequence is that `journalctl -u ratatoskr-edge` shows
-# only systemd's own lines; the service's output is in the file below, rotated by
+# Logs go to a file on NVMe, not to the journal. /var/log is on the root filesystem, which is an SD
+# card, and a service that writes JSON at volume would wear it out. The consequence is that
+# `journalctl -u ratatoskr-edge` shows only systemd's own lines; the
+# service's output is in the file below, rotated by
 # deploy/logrotate/ratatoskr. `append:` opens with O_APPEND, which is what makes logrotate's
 # copytruncate safe here.
 StandardOutput=append:/mnt/nvme/ratatoskr/logs/edge.log
