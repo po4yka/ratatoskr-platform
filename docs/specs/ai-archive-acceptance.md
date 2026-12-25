@@ -49,6 +49,8 @@ All paths start with `/v1/ai-archives/{provider}`, and the provider is `chatgpt`
 - One operation has at most one session. It lasts 24 hours from the open, and each newly stored chunk gives it 24
   hours again, up to 7 days after the open. An archive of 10 GiB then needs about 142 kbit/s without a pause. A
   session without a new chunk for 24 hours ends, because it holds the disk of the host.
+- While the session lives, the import stays open. When the session has expired and nobody reported for the
+  [window](operations-reconciliation.md#the-window), the import ends as `failed` with `platform.operation.stale`.
 - An identical open returns the stored token while the session is open and not expired, or `finalized`. A
   different declaration for that session is a conflict.
 - A new session needs [room](#room-on-the-host). Without it the answer is the same `503`, and the operation stays,
