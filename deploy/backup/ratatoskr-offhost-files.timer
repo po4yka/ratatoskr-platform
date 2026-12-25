@@ -1,0 +1,13 @@
+[Unit]
+Description=Ratatoskr Platform — encrypted off-host copy of the files of the services, daily
+Documentation=https://github.com/po4yka/ratatoskr-platform/blob/main/deploy/backup/README.md
+
+[Timer]
+# After the dump of 02:30 and its copy of 04:00. A service stores a file before the row that names it,
+# so a copy that begins after the dump has every file of the dump.
+OnCalendar=*-*-* 04:30:00
+Persistent=true
+RandomizedDelaySec=600
+
+[Install]
+WantedBy=timers.target

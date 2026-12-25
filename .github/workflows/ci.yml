@@ -94,8 +94,8 @@ jobs:
 
       # The off-host scripts are deployment code: a typo could make a timer report success while no
       # usable recovery copy exists. The tests use a generated age identity and fake S3/Borg clients
-      # for replication, then a real PostgreSQL 17 container for the restore drill; no credential or
-      # external target enters CI.
+      # for replication, a real PostgreSQL 17 container for the restore drill, and the AWS CLI of the
+      # runner with a local S3 server for the files; no credential or external target enters CI.
       - name: Lint and test off-host backup tooling
         run: |
           sudo apt-get update
@@ -104,14 +104,19 @@ jobs:
             /usr/local/bin/ratatoskr-offhost-backup.sh
           sudo install -m 0755 deploy/backup/ratatoskr-offhost-drill.sh \
             /usr/local/bin/ratatoskr-offhost-drill.sh
+          sudo install -m 0755 deploy/backup/ratatoskr-offhost-files.py \
+            /usr/local/bin/ratatoskr-offhost-files.py
           shellcheck deploy/backup/*.sh deploy/backup/tests/*.sh
           systemd-analyze verify \
             deploy/backup/ratatoskr-offhost-backup.service \
             deploy/backup/ratatoskr-offhost-backup.timer \
+            deploy/backup/ratatoskr-offhost-files.service \
+            deploy/backup/ratatoskr-offhost-files.timer \
             deploy/backup/ratatoskr-offhost-drill.service \
             deploy/backup/ratatoskr-offhost-drill.timer
           bash deploy/backup/tests/offhost_backup_test.sh
           bash deploy/backup/tests/offhost_drill_test.sh
+          python3 deploy/backup/tests/offhost_files_test.py
 
       - run: cargo fetch --locked
 
