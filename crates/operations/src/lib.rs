@@ -23,6 +23,7 @@ pub use crate::notes::fail_notes_forward;
 pub use crate::notes_conflicts::NotesConflictProjection;
 pub use crate::notify::follow_by_bot;
 pub use crate::projection::ProgressProjection;
+pub use crate::stage::StatusReport;
 use ratatoskr_error_contracts::{ErrorEnvelope, WarningEnvelope};
 use ratatoskr_identifiers::{EntityRef, Extensions, OperationId, TenantRef, UserId, WireTimestamp};
 use ratatoskr_operation_contracts::{
@@ -44,6 +45,7 @@ pub mod notes_conflicts;
 mod notify;
 pub mod projection;
 pub mod reconcile;
+mod stage;
 pub mod transition;
 
 /// A refusal that is an expected outcome rather than a fault.
@@ -271,14 +273,40 @@ where
     row.as_ref().map(cancel::operation_from_row).transpose()
 }
 
-/// Apply an incoming status to an operation.
+/// Apply a status that Platform itself decided now. The rules are those of [`record_report`].
 ///
-/// The classification comes from [`transition::apply`], which is the single authority ADR-0002
-/// fixed. All four of its outcomes are real and the caller sees which one happened:
+/// # Errors
+///
+/// The same as [`record_report`].
+pub async fn record_status(
+    transaction: &mut sqlx::PgTransaction<'_>,
+    operation_id: Uuid,
+    incoming: OperationStatus,
+    stage: Option<&str>,
+    progress_percent: Option<u8>,
+    message: Option<&str>,
+    now: jiff::Timestamp,
+) -> Result<(Transition, Operation), OperationError> {
+    let report = StatusReport {
+        status: incoming,
+        stage,
+        progress_percent,
+        message,
+        reported_at: Some(now),
+    };
+    record_report(transaction, operation_id, &report, now).await
+}
+
+/// Apply a report to an operation.
+///
+/// The classification of the status comes from [`transition::apply`], which is the single authority
+/// ADR-0002 fixed. The caller sees which outcome happened:
 ///
 /// * `Advance` writes the new status and appends a progress entry.
-/// * `Duplicate` and `Stale` write nothing. They are ordinary traffic under at-least-once delivery,
-///   not failures, and the caller counts them.
+/// * `Progress` keeps the status and its time, writes the new stage or percentage and appends a
+///   progress entry. Only a newer report about an operation that has not ended does this.
+/// * `Duplicate` and `Stale` change nothing that a client sees. They are ordinary traffic under
+///   at-least-once delivery, not failures, and the caller counts them.
 /// * `Conflict` is [`OperationError::ConflictingOutcome`].
 ///
 /// The database trigger refuses the same backward and terminal moves, which is what protects the
@@ -295,38 +323,46 @@ where
 /// [`OperationError::NotFound`] if there is no such operation,
 /// [`OperationError::ConflictingOutcome`] on two disagreeing terminal outcomes,
 /// [`OperationError::Persistence`] if a statement fails.
-pub async fn record_status(
+pub async fn record_report(
     transaction: &mut sqlx::PgTransaction<'_>,
     operation_id: Uuid,
-    incoming: OperationStatus,
-    stage: Option<&str>,
-    progress_percent: Option<u8>,
-    message: Option<&str>,
+    report: &StatusReport<'_>,
     now: jiff::Timestamp,
 ) -> Result<(Transition, Operation), OperationError> {
     // The row lock makes the read and the write one step. A second writer of this operation waits
     // here until this transaction ends, and then reads the status that this one wrote. Without it,
     // two writers that both read `accepted` both advance, and each records a transition and an
     // error.
-    sqlx::query("select 1 from operations.operations where operation_id = $1 for update")
-        .bind(operation_id)
-        .fetch_optional(&mut **transaction)
-        .await
-        .map_err(PersistenceError::Query)?
-        .ok_or(OperationError::NotFound)?;
+    let newest: Option<time::OffsetDateTime> = sqlx::query_scalar(
+        "select reported_at from operations.operations where operation_id = $1 for update",
+    )
+    .bind(operation_id)
+    .fetch_optional(&mut **transaction)
+    .await
+    .map_err(PersistenceError::Query)?
+    .ok_or(OperationError::NotFound)?;
     let current = find(&mut **transaction, operation_id)
         .await?
         .ok_or(OperationError::NotFound)?;
 
-    let outcome = transition::apply(current.status, incoming);
+    let mut outcome = transition::apply(current.status, report.status);
+    if outcome == Transition::Duplicate && !transition::is_terminal(current.status) {
+        outcome = stage::record_stage(transaction, &current, report, newest, now).await?;
+    }
     count_transition(outcome);
     let advance_to = match outcome {
         Transition::Advance(status) => status,
+        Transition::Progress => {
+            let updated = find(&mut **transaction, operation_id)
+                .await?
+                .ok_or(OperationError::NotFound)?;
+            return Ok((outcome, updated));
+        }
         Transition::Duplicate | Transition::Stale => return Ok((outcome, current)),
         Transition::Conflict => {
             return Err(OperationError::ConflictingOutcome {
                 current: status_str(current.status),
-                incoming: status_str(incoming),
+                incoming: status_str(report.status),
             });
         }
     };
@@ -336,34 +372,20 @@ pub async fn record_status(
     sqlx::query(
         "update operations.operations
             set status = $2, stage = coalesce($3, stage), progress_percent = coalesce($4, progress_percent),
-                status_changed_at = $5, terminated_at = $6
+                status_changed_at = $5, terminated_at = $6, reported_at = coalesce($7, reported_at)
           where operation_id = $1",
     )
     .bind(operation_id)
     .bind(status_str(advance_to))
-    .bind(stage)
-    .bind(progress_percent.map(i16::from))
+    .bind(report.stage)
+    .bind(report.progress_percent.map(i16::from))
     .bind(to_offset(now))
     .bind(terminated_at)
+    .bind(report.reported_at.map(to_offset))
     .execute(&mut **transaction)
     .await
     .map_err(PersistenceError::Query)?;
-
-    sqlx::query(
-        "insert into operations.operation_progress
-             (progress_id, operation_id, observed_at, status, stage, progress_percent, message)
-         values ($1, $2, $3, $4, $5, $6, $7)",
-    )
-    .bind(Uuid::now_v7())
-    .bind(operation_id)
-    .bind(to_offset(now))
-    .bind(status_str(advance_to))
-    .bind(stage)
-    .bind(progress_percent.map(i16::from))
-    .bind(message)
-    .execute(&mut **transaction)
-    .await
-    .map_err(PersistenceError::Query)?;
+    stage::append_entry(transaction, operation_id, report, now).await?;
 
     if terminated_at.is_some() {
         let withdrawn = platform_eventing::withdraw_commands(&mut **transaction, operation_id)
@@ -396,6 +418,7 @@ pub async fn record_status(
 fn count_transition(outcome: Transition) {
     let label = match outcome {
         Transition::Advance(_) => "advance",
+        Transition::Progress => "progress",
         Transition::Duplicate => "duplicate",
         Transition::Stale => "stale",
         Transition::Conflict => "conflict",

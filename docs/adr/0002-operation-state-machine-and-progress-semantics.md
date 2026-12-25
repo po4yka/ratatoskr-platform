@@ -92,6 +92,15 @@ Expressed as a rank rather than a 7x7 matrix, derived from `DOMAIN.md`'s lifecyc
 - `rank(incoming) < rank(current)` → `Stale`.
 - Equal rank 3 with a different terminal status → `Conflict`.
 
+### The stage under the same status
+
+`apply` sees only the status, so it calls every report with the same status a `Duplicate`. For an
+operation that has not ended, `record_report` then looks at the stage and the percentage. A newer
+report with other values is `Transition::Progress`: it writes the two values and one progress entry,
+and it leaves the status and its time. An older one is `Stale`. `occurred_at` of the envelope puts
+the reports in order. The rules are in
+[operation-report-projection.md](../specs/operation-report-projection.md).
+
 ### The prohibition
 
 No crate other than `ratatoskr-platform-operations` may branch on `OperationStatus` to decide whether

@@ -726,6 +726,7 @@ create table operations.operations (
     accepted_at        timestamptz not null,
     status_changed_at  timestamptz not null,
     terminated_at      timestamptz,
+    reported_at        timestamptz,
 
     constraint operations_status_is_known
         check (status in ('accepted', 'queued', 'running',
@@ -764,6 +765,10 @@ comment on table operations.operations is
 comment on column operations.operations.owner_user_id is
     'References identity.users(user_id) semantically, with no foreign key: DATA_MODEL.md forbids '
     'cross-schema foreign keys. The application enforces it.';
+comment on column operations.operations.reported_at is
+    'When the producer made the newest report that was taken, from `occurred_at` of its envelope. A '
+    'report that repeats the status changes the stage only when it is newer. Null before the first '
+    'report, and never a sign of life for the reaper.';
 comment on column operations.operations.reporter is
     'The one service this operation was dispatched to, as the `producer` of the reports it may '
     'receive (XR-021 R3-02). Written once, when the operation is accepted. Knowledge may report too '
