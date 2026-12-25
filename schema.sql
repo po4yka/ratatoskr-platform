@@ -915,35 +915,39 @@ create table operations.site_edits (
 );
 
 -- ---------------------------------------------------------------------------------------------
--- ai_archive_acceptances
+-- archive_acceptances
 -- ---------------------------------------------------------------------------------------------
 
 -- Edge owns this narrow receipt binding, not the archive bytes or parsed archive state.  It lets
 -- the public upload path prove that the bytes it forwards belong to the operation accepted for the
--- device, provider and immutable digest.
-create table operations.ai_archive_acceptances (
+-- owner, provider and immutable digest.
+create table operations.archive_acceptances (
     operation_id  uuid        primary key references operations.operations (operation_id) on delete cascade,
     owner_user_id uuid        not null,
-    device_id     uuid        not null,
+    device_id     uuid,
     provider      text        not null,
     sha256        text        not null,
     byte_size     bigint      not null,
     accepted_at   timestamptz not null,
 
-    constraint ai_archive_acceptances_provider_is_supported
-        check (provider in ('chatgpt', 'claude')),
-    constraint ai_archive_acceptances_sha256_is_lower_hex
+    constraint archive_acceptances_provider_is_supported
+        check (provider in ('chatgpt', 'claude', 'instagram', 'threads')),
+    -- An AI archive belongs to the export agent that prepared it. A Data Export belongs to its user.
+    constraint archive_acceptances_device_fits_the_provider
+        check ((device_id is null) = (provider in ('instagram', 'threads'))),
+    constraint archive_acceptances_sha256_is_lower_hex
         check (sha256 ~ '^[a-f0-9]{64}$'),
-    constraint ai_archive_acceptances_byte_size_is_positive
+    constraint archive_acceptances_byte_size_is_positive
         check (byte_size > 0)
 );
 
-comment on table operations.ai_archive_acceptances is
-    'The edge-owned binding from a durable ai_archive import operation to its preparing device, '
-    'provider, digest and declared byte length. It stores no source path or parser state.';
+comment on table operations.archive_acceptances is
+    'The edge-owned binding from the import of an AI archive or of a social Data Export to its owner, '
+    'provider, digest and declared byte length, and for an AI archive to its device. It stores no '
+    'source path or parser state.';
 
-create index ai_archive_acceptances_owner_operation_idx
-    on operations.ai_archive_acceptances (owner_user_id, operation_id);
+create index archive_acceptances_owner_operation_idx
+    on operations.archive_acceptances (owner_user_id, operation_id);
 
 create table operations.upload_transfers (
     resumption_token text        primary key,

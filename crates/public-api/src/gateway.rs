@@ -20,6 +20,7 @@ use platform_core::config::{
 use ratatoskr_ai_archive_contracts::platform_receipt;
 use ratatoskr_error_contracts::ErrorEnvelope;
 
+use crate::archives::family::Family;
 use crate::{ApiState, Principal};
 
 mod answers;
@@ -59,6 +60,8 @@ pub struct ServiceCapabilities {
 /// [`Gateway::forward_archive_receipt`], so no caller can get one of them wrong.
 pub(crate) struct ArchiveReceipt<'a> {
     pub(crate) provider: &'a str,
+    /// The receipt route, when the route of the provider does not configure it.
+    pub(crate) receipt_path: Option<&'static str>,
     pub(crate) principal: Principal,
     pub(crate) correlation_id: &'a str,
     pub(crate) operation_id: uuid::Uuid,
@@ -262,12 +265,20 @@ impl Gateway {
         })?
     }
 
-    /// Whether a configured transfer-class receiver can accept an archive for this provider.
+    /// Whether this deployment routes archives to a service for `provider`. The route of an AI
+    /// provider is for that alone and has the class `transfer`. A social service also serves its read
+    /// routes there.
     #[must_use]
     pub fn has_archive_receiver(&self, provider: &str) -> bool {
-        self.routes.get(provider).is_some_and(|route| {
-            route.class == Some(platform_core::config::GatewayRouteClass::Transfer)
-        })
+        self.routes
+            .get(provider)
+            .is_some_and(|route| match Family::of(provider) {
+                Some(Family::AiArchive) => {
+                    route.class == Some(platform_core::config::GatewayRouteClass::Transfer)
+                }
+                Some(Family::SocialExport) => true,
+                None => false,
+            })
     }
 
     /// Read the last sampled service documents without doing request-path fan-out.
@@ -293,7 +304,7 @@ impl Gateway {
     /// Whether the receiver for `provider` can take an archive.
     ///
     /// True only when the last probe was fresh AND the document it returned says this listener
-    /// serves the archive receipt for this route (`platform_receipt::is_receipt_capability_document`).
+    /// serves the archive receipt for this route.
     /// A fresh probe alone proves that something answered on the port; the document proves it is the
     /// receiver. Anything else on that port, an empty document, or the other provider's document
     /// leaves archive acceptance closed rather than accepting uploads Edge cannot deliver.
@@ -304,10 +315,8 @@ impl Gateway {
             .get(provider)
             .is_some_and(|snapshot| {
                 !snapshot.stale
-                    && platform_receipt::is_receipt_capability_document(
-                        &snapshot.document,
-                        provider,
-                    )
+                    && Family::of(provider)
+                        .is_some_and(|family| family.is_receiver(&snapshot.document, provider))
             })
     }
 
@@ -475,6 +484,7 @@ impl Gateway {
     pub(crate) async fn forward_archive_receipt(&self, receipt: ArchiveReceipt<'_>) -> Response {
         let ArchiveReceipt {
             provider,
+            receipt_path,
             principal,
             correlation_id,
             operation_id,
@@ -486,11 +496,11 @@ impl Gateway {
         let Some(route) = self.routes.get(provider) else {
             return platform_http::reject(FailureKind::UpstreamUnavailable);
         };
-        let uri: Uri =
-            match format!("http://{}{}", route.listener, route.archive_receipt_path).parse() {
-                Ok(uri) => uri,
-                Err(_) => return platform_http::reject(FailureKind::UpstreamUnavailable),
-            };
+        let path = receipt_path.unwrap_or(&route.archive_receipt_path);
+        let uri: Uri = match format!("http://{}{path}", route.listener).parse() {
+            Ok(uri) => uri,
+            Err(_) => return platform_http::reject(FailureKind::UpstreamUnavailable),
+        };
         let Ok(mut upstream) = hyper::Request::builder()
             .method(http::Method::POST)
             .uri(uri)

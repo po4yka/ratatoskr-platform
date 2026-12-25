@@ -47,6 +47,8 @@ pub struct RuntimeState {
     archive_chatgpt_report: AtomicU8,
     archive_claude_receipt: AtomicU8,
     archive_claude_report: AtomicU8,
+    archive_instagram_receipt: AtomicU8,
+    archive_threads_receipt: AtomicU8,
     /// The consumers of Edge, in the order of [`CONSUMER_CHECKS`].
     consumers: [AtomicU8; CONSUMER_CHECKS.len()],
     /// The relay that moves `operations.outbox` to the bus.
@@ -70,6 +72,8 @@ impl RuntimeState {
             archive_chatgpt_report: AtomicU8::new(BUS_ABSENT),
             archive_claude_receipt: AtomicU8::new(BUS_ABSENT),
             archive_claude_report: AtomicU8::new(BUS_ABSENT),
+            archive_instagram_receipt: AtomicU8::new(BUS_ABSENT),
+            archive_threads_receipt: AtomicU8::new(BUS_ABSENT),
             consumers: [const { AtomicU8::new(BUS_ABSENT) }; CONSUMER_CHECKS.len()],
             outbox: AtomicU8::new(BUS_ABSENT),
         };
@@ -189,14 +193,29 @@ impl RuntimeState {
                 .archive_receipt(provider)
                 .is_some_and(|state| state.load(Ordering::Acquire) == BUS_UP)
             && self
-                .archive_report(provider)
+                .report_consumer(provider)
                 .is_some_and(|state| state.load(Ordering::Acquire) == BUS_UP)
+    }
+
+    /// The consumer that reads the reports about the archives of `provider`. The AI archives have one
+    /// each, and the social services report on the subject of every other operation.
+    fn report_consumer(&self, provider: &str) -> Option<&AtomicU8> {
+        match provider {
+            "instagram" | "threads" => CONSUMER_CHECKS
+                .iter()
+                .zip(&self.consumers)
+                .find(|(name, _)| **name == CheckName::ConsumerOperationReports)
+                .map(|(_, state)| state),
+            _ => self.archive_report(provider),
+        }
     }
 
     fn archive_receipt(&self, provider: &str) -> Option<&AtomicU8> {
         match provider {
             "chatgpt" => Some(&self.archive_chatgpt_receipt),
             "claude" => Some(&self.archive_claude_receipt),
+            "instagram" => Some(&self.archive_instagram_receipt),
+            "threads" => Some(&self.archive_threads_receipt),
             _ => None,
         }
     }
@@ -299,6 +318,14 @@ impl RuntimeState {
                 &self.archive_claude_receipt,
             ),
             (CheckName::ArchiveClaudeReport, &self.archive_claude_report),
+            (
+                CheckName::ArchiveInstagramReceipt,
+                &self.archive_instagram_receipt,
+            ),
+            (
+                CheckName::ArchiveThreadsReceipt,
+                &self.archive_threads_receipt,
+            ),
             (CheckName::ArchiveStaging, &self.archive_staging),
             (CheckName::Outbox, &self.outbox),
         ];
@@ -321,7 +348,7 @@ impl RuntimeState {
 
     /// Whether new work may be routed to this process.
     ///
-    /// The four archive receiver checks are reported by [`Self::checks`] but do not count here
+    /// The archive receiver checks are reported by [`Self::checks`] but do not count here
     /// (XR-021 R3-13): Edge serves the public API, captures, sessions and operations without either
     /// importer, and preparation already refuses only the provider whose path is unavailable, so a
     /// receiver that is down, or not started yet, must not take Edge out of rotation. Everything
@@ -377,8 +404,12 @@ pub enum CheckName {
     ArchiveClaudeReceipt,
     /// The Claude report durable consumer is running.
     ArchiveClaudeReport,
+    /// Instagram answered the last probe as a receiver of Data Exports.
+    ArchiveInstagramReceipt,
     /// The private staging root is writable.
     ArchiveStaging,
+    /// Threads answered the last probe as a receiver of Data Exports.
+    ArchiveThreadsReceipt,
     /// The `NATS` client holds a connection. Present only for the role that opens one, which is
     /// `ratatoskr-edge` alone (ADR-0013).
     Bus,
@@ -426,6 +457,8 @@ impl CheckName {
                 | Self::ArchiveChatgptReport
                 | Self::ArchiveClaudeReceipt
                 | Self::ArchiveClaudeReport
+                | Self::ArchiveInstagramReceipt
+                | Self::ArchiveThreadsReceipt
         )
     }
 }

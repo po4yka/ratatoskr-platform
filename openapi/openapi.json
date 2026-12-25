@@ -4716,7 +4716,7 @@
         "type": "object"
       },
       "RepositoryActionAggregate": {
-        "description": "Aggregate truth derived from the three repository-action components.",
+        "description": "Aggregate truth derived from the repository-action components that are there.",
         "oneOf": [
           {
             "const": "succeeded",
@@ -4736,7 +4736,7 @@
         ]
       },
       "RepositoryActionCapability": {
-        "description": "Repository actions currently available to the authenticated caller.",
+        "description": "What a caller can ask for a repository.\n\nThe preview and the capability document announce only `metadata`, `track` and `star`, because the\nreleased clients read both as closed lists. A client offers `untrack` and `unstar` from the\n`tracked` and `starred` of the read routes of `ratatoskr-github`.",
         "oneOf": [
           {
             "const": "metadata",
@@ -4751,6 +4751,16 @@
           {
             "const": "star",
             "description": "Provider star plus the catalog and desired backup steps.",
+            "type": "string"
+          },
+          {
+            "const": "untrack",
+            "description": "Undoes `track`: removes the watch of the user. The star at GitHub stays.",
+            "type": "string"
+          },
+          {
+            "const": "unstar",
+            "description": "Undoes `star`: removes the star at GitHub.",
             "type": "string"
           }
         ]
@@ -4837,11 +4847,18 @@
                 "type": "null"
               }
             ],
-            "description": "Acting connected account when required by the mode."
+            "description": "Acting connected account. `star` and `unstar` need it, and every other mode refuses it."
           },
           "confirmation_evidence_ref": {
-            "$ref": "#/components/schemas/ConfirmationEvidenceRef",
-            "description": "Opaque reference proving the caller completed its confirmation flow."
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConfirmationEvidenceRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Opaque reference proving the caller completed its confirmation flow. Every mode needs it but\n`untrack`, which refuses it."
           },
           "idempotency_key": {
             "$ref": "#/components/schemas/RepositoryActionIdempotencyKey",
@@ -4859,7 +4876,6 @@
         "required": [
           "mode",
           "target",
-          "confirmation_evidence_ref",
           "idempotency_key"
         ],
         "type": "object"
@@ -4869,7 +4885,7 @@
         "properties": {
           "aggregate": {
             "$ref": "#/components/schemas/RepositoryActionAggregate",
-            "description": "Aggregate outcome derived from the three component facts."
+            "description": "Aggregate outcome derived from the component facts that are there."
           },
           "desired_backup": {
             "$ref": "#/components/schemas/RepositoryDesiredBackupOutcome",
@@ -4882,6 +4898,17 @@
           "provider_star": {
             "$ref": "#/components/schemas/RepositoryProviderStarOutcome",
             "description": "Provider-star component fact."
+          },
+          "watch": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryWatchOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Watch component fact. Only the answer to `untrack` has it. In every other answer it is\nabsent, because the released clients refuse an unknown member."
           }
         },
         "required": [
@@ -4904,6 +4931,11 @@
             "const": "prerequisite_failed",
             "description": "A prerequisite component did not establish the state required to continue.",
             "type": "string"
+          },
+          {
+            "const": "still_held",
+            "description": "Only for the desired backup after `untrack` or `unstar`: the user keeps the repository in\nanother way, for example with a star, so the policy stays as it is.",
+            "type": "string"
           }
         ]
       },
@@ -4922,7 +4954,7 @@
         "oneOf": [
           {
             "additionalProperties": false,
-            "description": "The desired policy was accepted for publication; backup completion is not implied.",
+            "description": "The change of the desired policy was accepted for publication. It never means that a backup\nwas made, or that a backup or a mirror ended.",
             "properties": {
               "status": {
                 "const": "accepted",
@@ -5160,7 +5192,7 @@
         "oneOf": [
           {
             "additionalProperties": false,
-            "description": "GitHub acknowledged the provider star mutation.",
+            "description": "GitHub acknowledged the change: the star is there after `star` and gone after `unstar`.",
             "properties": {
               "status": {
                 "const": "succeeded",
@@ -5174,7 +5206,7 @@
           },
           {
             "additionalProperties": false,
-            "description": "GitHub already had the repository starred by the acting account.",
+            "description": "GitHub already had the wanted state for the acting account: a star for `star`, none for\n`unstar`.",
             "properties": {
               "status": {
                 "const": "already_applied",
@@ -5208,6 +5240,96 @@
           {
             "additionalProperties": false,
             "description": "The attempted provider component failed.",
+            "properties": {
+              "reason": {
+                "$ref": "#/components/schemas/RepositoryActionFailureReason",
+                "description": "Safe failure class."
+              },
+              "status": {
+                "const": "failed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "The component was not attempted.",
+            "properties": {
+              "reason": {
+                "$ref": "#/components/schemas/RepositoryActionSkipReason",
+                "description": "Safe skip class."
+              },
+              "status": {
+                "const": "skipped",
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "reason"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "RepositoryWatchOutcome": {
+        "description": "Truthful outcome of the watch component, which only `untrack` has.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "The watch of the user was removed.",
+            "properties": {
+              "status": {
+                "const": "succeeded",
+                "type": "string"
+              }
+            },
+            "required": [
+              "status"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "The user had no watch on the repository.",
+            "properties": {
+              "status": {
+                "const": "already_applied",
+                "type": "string"
+              }
+            },
+            "required": [
+              "status"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Policy refused the component before it was attempted.",
+            "properties": {
+              "reason": {
+                "$ref": "#/components/schemas/RepositoryActionRefusalReason",
+                "description": "Safe refusal class."
+              },
+              "status": {
+                "const": "refused",
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "The attempted component failed.",
             "properties": {
               "reason": {
                 "$ref": "#/components/schemas/RepositoryActionFailureReason",
@@ -12457,7 +12579,7 @@
     },
     "/v1/gh/repositories/actions": {
       "post": {
-        "description": "`metadata` brings the repository into the catalog. `track` also watches it for the user and asks for its backup. `star` stars it at GitHub with the account of the preview and asks for its backup. `target` is the one of the preview. Send the request only after the user confirmed that repository: `confirmation_evidence_ref` names this confirmation, for example `web-confirmation:<uuid>`. The idempotency key is the member `idempotency_key` of the body, not a header: the same request with the same key gives the recorded result again, also a failed one, so a new attempt needs a new key. The answer tells what became of each step. A step has a `reason` only when its `status` is `refused`, `failed` or `skipped`. An `accepted` backup is a wish that was taken, not a backup that exists.",
+        "description": "`metadata` brings the repository into the catalog. `track` also watches it for the user and asks for its backup. `star` stars it at GitHub with the account of the preview and asks for its backup. The service does not take `untrack` and `unstar` yet. `target` is the one of the preview. Send the request only after the user confirmed that repository: `confirmation_evidence_ref` names this confirmation, for example `web-confirmation:<uuid>`. The idempotency key is the member `idempotency_key` of the body, not a header: the same request with the same key gives the recorded result again, also a failed one, so a new attempt needs a new key. The answer tells what became of each step. A step has a `reason` only when its `status` is `refused`, `failed` or `skipped`. An `accepted` backup is a wish that was taken, not a backup that exists.",
         "operationId": "actOnGithubRepository",
         "requestBody": {
           "content": {
@@ -16468,7 +16590,7 @@
     },
     "/v1/operations/{operation_id}/cancel": {
       "post": {
-        "description": "Records a request to stop one of your operations and delivers it to the service executing the work, which stops cooperatively and reports the outcome like any other progress report. The response carries the operation's CURRENT state, never the requested one: between the request and the confirmation the operation keeps whatever status its work has actually reached.\n\nThe route is idempotent without an `Idempotency-Key`. Cancelling twice queues one stop request, and cancelling an operation that already finished answers with its outcome as plain truth - a `succeeded` capture stays `succeeded`.\n\nUntil an archive is on its way to its importer, Platform ends the import itself: the answer is `200` with the operation `cancelled`, and the upload is gone.\n\nNot every service can stop its work. Offer this only while the operation says `cancellable`; a request for a running operation that does not answers `409`.",
+        "description": "Records a request to stop one of your operations and delivers it to the service executing the work, which stops cooperatively and reports the outcome like any other progress report. The response carries the operation's CURRENT state, never the requested one: between the request and the confirmation the operation keeps whatever status its work has actually reached.\n\nThe route is idempotent without an `Idempotency-Key`. Cancelling twice queues one stop request, and cancelling an operation that already finished answers with its outcome as plain truth - a `succeeded` capture stays `succeeded`.\n\nUntil an archive or a Data Export is on its way to its service, Platform ends the import itself: the answer is `200` with the operation `cancelled`, and the upload is gone.\n\nNot every service can stop its work. Offer this only while the operation says `cancellable`; a request for a running operation that does not answers `409`.",
         "operationId": "cancelOperation",
         "parameters": [
           {
@@ -16491,7 +16613,7 @@
                 }
               }
             },
-            "description": "The operation has ended. Either it had finished before, and the body carries its outcome unchanged, or this request ended the upload of an archive."
+            "description": "The operation has ended. Either it had finished before, and the body carries its outcome unchanged, or this request ended the upload of an archive or of a Data Export."
           },
           "202": {
             "content": {
@@ -19490,6 +19612,732 @@
         "summary": "Approve a sign-in of the owner on one site",
         "tags": [
           "sites"
+        ]
+      }
+    },
+    "/v1/social-exports/{provider}": {
+      "post": {
+        "description": "Accepts the size and the digest of a Data Export that the user downloaded from the provider, and returns the path that takes its bytes.\n\nOffer this only while `GET /v1/capabilities` names `social_exports.instagram` or `social_exports.threads`.\n\nMake the idempotency key from the provider and the digest, for example `instagram:<sha256>`. A page that was closed then goes on when the user chooses the same file again: this route returns the same operation, the open returns the same session, and its status names the chunks that arrived. When the import has ended or was cancelled, use another key.",
+        "operationId": "prepareSocialExport",
+        "parameters": [
+          {
+            "description": "`instagram` or `threads`.",
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "1 to 255 characters. Known for 24 hours.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrepareArchive"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchivePrepared"
+                }
+              }
+            },
+            "description": "The metadata is stored. Send the bytes to the returned path."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The metadata or the idempotency key is invalid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Only a browser session and the session of a phone or of the browser extension send an export."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The provider is unknown."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The idempotency key is in use for other metadata."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The export is larger than 536870912 bytes or than this deployment accepts, with the code `platform.social_export.too_large`. Tell the user to export only the saved posts, as JSON and without media."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This caller has spent its request allowance. Each chunk counts. Retryable after `Retry-After`.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service of this provider takes no exports now, or the host has no room, with the code `platform.social_export.storage_full`. Nothing was created, so the same request can succeed later."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Prepare the import of a Data Export",
+        "tags": [
+          "social-exports"
+        ]
+      }
+    },
+    "/v1/social-exports/{provider}/{operation_id}/uploads": {
+      "post": {
+        "description": "Opens a session for the prepared bytes, or returns the one that lives. The media type is `application/zip`, and the size and the digest are those of the preparation.",
+        "operationId": "openSocialExportTransfer",
+        "parameters": [
+          {
+            "description": "`instagram` or `threads`.",
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The operation of the preparation.",
+            "in": "path",
+            "name": "operation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadSessionOpened"
+                }
+              }
+            },
+            "description": "The session."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The declaration is invalid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Only a browser session and the session of a phone or of the browser extension send an export."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has no such operation, or the declaration is not the prepared one."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The import was cancelled, with the code `platform.social_export.cancelled`, or it has ended in another way, with the code `platform.social_export.ended`. Both are permanent for this operation and for its idempotency key. An open also gets `409` when it contradicts the session that lives."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This caller has spent its request allowance. Each chunk counts. Retryable after `Retry-After`.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The host has no room, with the code `platform.social_export.storage_full`. The operation stays, so the same request can succeed later."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Open the transfer of a Data Export",
+        "tags": [
+          "social-exports"
+        ]
+      }
+    },
+    "/v1/social-exports/{provider}/{operation_id}/uploads/{token}/chunks/{index}": {
+      "put": {
+        "description": "Stores the bytes of one chunk. The same chunk may be sent again.",
+        "operationId": "putSocialExportTransferChunk",
+        "parameters": [
+          {
+            "description": "`instagram` or `threads`.",
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The operation of the preparation.",
+            "in": "path",
+            "name": "operation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The token of the session.",
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The position of the chunk, from zero.",
+            "in": "path",
+            "name": "index",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadChunkReceipt"
+                }
+              }
+            },
+            "description": "The chunk is stored."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The chunk does not match the declared plan."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Only a browser session and the session of a phone or of the browser extension send an export."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has no such session, or the provider is unknown."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The import was cancelled, with the code `platform.social_export.cancelled`. Permanent for this operation. A chunk also gets `409` when it contradicts what is stored."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The chunk is larger than 16777216 bytes."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This caller has spent its request allowance. Each chunk counts. Retryable after `Retry-After`.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Store one chunk of a Data Export",
+        "tags": [
+          "social-exports"
+        ]
+      }
+    },
+    "/v1/social-exports/{provider}/{operation_id}/uploads/{token}/finalize": {
+      "post": {
+        "description": "Checks the bytes and hands them to the service of the provider. The delivery does not end with the request: a repeat joins it or returns its result. The import itself ends in the operation, whose result names the record at `GET /v1/{provider}/data-exports/{data_export_id}`.",
+        "operationId": "finalizeSocialExportTransfer",
+        "parameters": [
+          {
+            "description": "`instagram` or `threads`.",
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The operation of the preparation.",
+            "in": "path",
+            "name": "operation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The token of the session.",
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadFinalizeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadCompletionOutcome"
+                }
+              }
+            },
+            "description": "The service has the export, or the bytes do not have the declared digest. The second one ends the session."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Chunks are missing or the request is invalid. The service can also refuse the export with this or another client error. It is relayed unchanged, and the operation has failed then."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Only a browser session and the session of a phone or of the browser extension send an export."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has no such session, or the provider is unknown."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The import was cancelled, with the code `platform.social_export.cancelled`. Permanent for this operation. A chunk also gets `409` when it contradicts what is stored."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This caller has spent its request allowance. Each chunk counts. Retryable after `Retry-After`.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service answered something that Edge cannot relay. Nothing has ended: finalize may be repeated."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The delivery goes on after this request, with the code `platform.social_export.finalize_running`, or the service is not available. Finalize may be repeated."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Finalize the transfer of a Data Export",
+        "tags": [
+          "social-exports"
+        ]
+      }
+    },
+    "/v1/social-exports/{provider}/{operation_id}/uploads/{token}/status": {
+      "get": {
+        "description": "Names the stored chunks, so that a client sends only the missing ones.",
+        "operationId": "readSocialExportTransferStatus",
+        "parameters": [
+          {
+            "description": "`instagram` or `threads`.",
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The operation of the preparation.",
+            "in": "path",
+            "name": "operation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The token of the session.",
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadStatusResponse"
+                }
+              }
+            },
+            "description": "The stored chunks."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Only a browser session and the session of a phone or of the browser extension send an export."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has no such session, or the provider is unknown."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The import was cancelled, with the code `platform.social_export.cancelled`. Permanent for this operation. A chunk also gets `409` when it contradicts what is stored."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This caller has spent its request allowance. Each chunk counts. Retryable after `Retry-After`.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Read which chunks of a Data Export arrived",
+        "tags": [
+          "social-exports"
         ]
       }
     },

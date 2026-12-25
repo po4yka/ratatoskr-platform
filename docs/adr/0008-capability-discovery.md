@@ -67,7 +67,9 @@ last background Knowledge observation to name service `knowledge` and declare bo
 capabilities. A reachable endpoint with a partial or unrelated document fails closed.
 `telegram.mini_app` names the implemented assertion-exchange route and requires its verification
 key. `content.submit_file` names the routes that take a file, and requires the configured root for
-such files. The vocabulary remains short and true.
+such files. `social_exports.instagram` and `social_exports.threads` name the routes that take a Data
+Export, and require the whole path to that service: staging, its last probe and the consumer of the
+operation reports. The vocabulary remains short and true.
 
 ### The endpoint is authenticated
 

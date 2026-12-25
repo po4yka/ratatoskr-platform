@@ -140,11 +140,18 @@ async fn bound_to_its_operation(
         .payload
         .get("tenant_id")
         .and_then(serde_json::Value::as_str);
-    // The acceptance record counts as a binding only when it names this operation's owner.
-    let binding = crate::find_ai_archive_acceptance(&mut **transaction, operation_id)
+    // The acceptance record counts as a binding only when it names this operation's owner. A Data
+    // Export has a record too, and its service reports with a tenant on the common subject.
+    let binding = crate::find_archive_acceptance(&mut **transaction, operation_id)
         .await
         .map_err(map_operation_error)?
-        .filter(|binding| binding.owner_user_id == operation.owner_user_id);
+        .filter(|binding| {
+            binding.owner_user_id == operation.owner_user_id
+                && matches!(
+                    crate::authority::producers_for(&operation.kind),
+                    Some(crate::authority::Producers::ProviderBound(_))
+                )
+        });
     if !crate::authority::authorize(
         &operation.kind,
         &message.producer,

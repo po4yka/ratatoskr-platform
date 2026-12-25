@@ -4,7 +4,7 @@
 //! raises exactly one: a repeated report finds the operation finished and raises nothing. Only the
 //! two ends that nobody waits for raise one, a failure that a service reported and a silence that
 //! the reaper ended. A failure that Edge answers to the caller itself
-//! ([`fail_ai_archive_delivery`](crate::fail_ai_archive_delivery),
+//! ([`fail_archive_delivery`](crate::fail_archive_delivery),
 //! [`fail_notes_forward`](crate::fail_notes_forward)) is known already.
 
 use jiff::Timestamp;
@@ -35,6 +35,7 @@ fn work(kind: &str) -> &'static str {
     match kind {
         "content.capture.submit" => "The capture of a link",
         "ai_archive.import" => "The import of an archive",
+        "social_export.import" => "The import of a Data Export",
         "channel_digest.subscription.set" => "The change of a channel digest",
         "channel_digest.run" | "channel_digest.schedule.occurrence" => "A channel digest",
         "notes.connection.connect" => "The connection of a vault",

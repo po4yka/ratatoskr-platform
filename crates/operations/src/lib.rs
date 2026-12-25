@@ -14,8 +14,8 @@ use platform_persistence::PersistenceError;
 
 pub use crate::admin::{AdminListScope, AdminPage, InspectedOperation, list_admin_operations};
 pub use crate::archive::{
-    AiArchiveAcceptance, archive_service, fail_ai_archive_delivery, find_ai_archive_acceptance,
-    hand_over_ai_archive, record_ai_archive_acceptance,
+    ArchiveAcceptance, archive_service, fail_archive_delivery, find_archive_acceptance,
+    hand_over_archive, record_archive_acceptance,
 };
 pub use crate::cancel::{Cancellation, request_cancellation};
 pub use crate::list::{ListScope, Page, list_operations};

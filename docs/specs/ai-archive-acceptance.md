@@ -99,7 +99,8 @@ All paths start with `/v1/ai-archives/{provider}`, and the provider is `chatgpt`
 - A request waits at most 30 seconds, and at most four fifths of `public.request_timeout_seconds`. The export agent
   gives a request up after 60 seconds without data. Then the answer is `503`
   (`platform.ai_archive.finalize_running`), retryable, and the task goes on.
-- At most 4 deliveries run at a time, because each one reads its whole archive twice from the one disk. One more
+- At most 4 deliveries run at a time, those of [Data Exports](social-export-acceptance.md) included, because each one reads its
+  whole archive twice from the one disk. One more
   finalize is `503` (`platform.limit.overloaded`), retryable.
 - The check has a time limit, and the delivery has the same one again: 300 seconds and one second for each 10 MiB of
   the declared size. That is 1324 seconds for 10 GiB. The importer writes and hashes the archive on the same disk
@@ -138,7 +139,7 @@ for both at the start. The free space of the staging volume must hold, in bytes:
 
 - two times the declared size of the archive;
 - for each other live transfer, two times its declared size without the chunks that are stored already.
-  A [file to capture](file-capture.md) is such a transfer too;
+  A [file to capture](file-capture.md) and a [Data Export](social-export-acceptance.md) are such transfers too;
 - a reserve of `1073741824`, because the database, the bus and the other services write to the same volume.
 
 A volume that cannot be measured has no room. The host therefore needs about 21 GiB free for one archive of 10 GiB, plus
@@ -149,8 +150,8 @@ Tests: `crates/public-api/tests/archive_staging_room.rs`.
 ## Staging and the reaper
 
 - `archive_staging.root` is an absolute, private directory. Edge writes nothing outside it.
-- Edge runs the reaper only when an archive receiver or a [root for captured files](file-capture.md) is
-  configured, every `archive_staging.sweep_interval_seconds`: default 300, allowed range 30 to 3600 (rule V23).
+- Edge runs the reaper only when an archive receiver, a route to Instagram or Threads, or a
+  [root for captured files](file-capture.md) is configured, every `archive_staging.sweep_interval_seconds`: default 300, allowed range 30 to 3600 (rule V23).
 - One sweep handles at most 200 sessions and 200 orphans, oldest first.
 - It reaps a transfer that is expired, `failed`, or `open` for an operation that has been terminal for more than 600
   seconds, and never one whose delivery runs. A `finalized` one keeps its row until it expires. It removes the token directory first and the row second, so a

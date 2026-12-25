@@ -108,7 +108,12 @@ fn edge_with_the_shipped_route_table_is_ready_without_any_receiver() {
         "edge was never ready with every receiver absent\n{readiness}\n{log}"
     );
     assert_eq!(status.code(), Some(0), "{log}");
-    for failed in ["archive_chatgpt_receipt", "archive_claude_receipt"] {
+    for failed in [
+        "archive_chatgpt_receipt",
+        "archive_claude_receipt",
+        "archive_instagram_receipt",
+        "archive_threads_receipt",
+    ] {
         assert!(
             readiness.contains(failed),
             "the readiness body still reports {failed}: {readiness}"

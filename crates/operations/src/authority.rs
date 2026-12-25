@@ -46,6 +46,9 @@ const CAPTURE_PRODUCERS: &[&str] = &[
 /// The services that import an AI archive, one for each provider.
 const ARCHIVE_PRODUCERS: &[&str] = &["ratatoskr-chatgpt", "ratatoskr-claude"];
 
+/// The services that import a social Data Export, one for each provider.
+const SOCIAL_EXPORT_PRODUCERS: &[&str] = &["ratatoskr-instagram", "ratatoskr-threads"];
+
 /// The one producer of every channel-digest operation.
 const CHANNEL_DIGEST_PRODUCERS: &[&str] = &["ratatoskr-channel-digests"];
 
@@ -72,6 +75,10 @@ pub const AUTHORITY: &[(&str, Producers)] = &[
     (
         "ai_archive.import",
         Producers::ProviderBound(ARCHIVE_PRODUCERS),
+    ),
+    (
+        "social_export.import",
+        Producers::Listed(SOCIAL_EXPORT_PRODUCERS),
     ),
     (
         "channel_digest.subscription.set",

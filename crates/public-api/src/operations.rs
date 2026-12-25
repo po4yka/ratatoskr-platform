@@ -627,8 +627,8 @@ the confirmation the operation keeps whatever status its work has actually reach
 The route is idempotent without an `Idempotency-Key`. Cancelling twice queues one stop request, \
 and cancelling an operation that already finished answers with its outcome as plain truth - a \
 `succeeded` capture stays `succeeded`.\n\n\
-Until an archive is on its way to its importer, Platform ends the import itself: the answer is \
-`200` with the operation `cancelled`, and the upload is gone.\n\n\
+Until an archive or a Data Export is on its way to its service, Platform ends the import itself: the \
+answer is `200` with the operation `cancelled`, and the upload is gone.\n\n\
 Not every service can stop its work. Offer this only while the operation says `cancellable`; a \
 request for a running operation that does not answers `409`.",
     tag: "operations",
@@ -652,7 +652,7 @@ request for a running operation that does not answers `409`.",
             status: 200,
             description: "The operation has ended. Either it had finished before, and the body \
                           carries its outcome unchanged, or this request ended the upload of an \
-                          archive.",
+                          archive or of a Data Export.",
             payload: Some(Payload::Json("OperationView")),
         },
         ResponseDoc {

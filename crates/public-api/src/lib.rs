@@ -64,6 +64,7 @@ pub mod site_reads;
 pub mod site_releases;
 pub mod site_sessions;
 pub mod sites;
+pub mod social_exports;
 pub mod status;
 pub mod stream;
 mod uploads;
@@ -221,7 +222,14 @@ impl ApiState {
             notes_route_configured: self.gateway.routes().contains_key("notes"),
             passkeys_configured: self.passkeys.is_some(),
             sites_route_configured: self.gateway.routes().contains_key(sites::SERVICE),
+            instagram_exports_ready: self.takes_archives("instagram"),
+            threads_exports_ready: self.takes_archives("threads"),
         }
+    }
+
+    /// Whether an archive of `provider` can be staged, delivered and reported now.
+    pub(crate) fn takes_archives(&self, provider: &str) -> bool {
+        self.gateway.has_archive_receiver(provider) && self.health.archive_provider_ready(provider)
     }
 }
 
@@ -314,6 +322,30 @@ fn table() -> Vec<Endpoint> {
         Endpoint {
             doc: archives::FINALIZE_DOC,
             handler: post(archives::finalize_transfer),
+        },
+        Endpoint {
+            doc: social_exports::PREPARE_DOC,
+            handler: post(social_exports::prepare),
+        },
+        Endpoint {
+            doc: social_exports::OPEN_DOC,
+            handler: post(social_exports::open),
+        },
+        Endpoint {
+            doc: social_exports::CHUNK_DOC,
+            // The same limit as for a chunk of an archive.
+            handler: put(social_exports::put_chunk).layer(DefaultBodyLimit::max(
+                usize::try_from(ratatoskr_blob_transfer_contracts::CHUNK_SIZE_MAX_BYTES)
+                    .unwrap_or(usize::MAX),
+            )),
+        },
+        Endpoint {
+            doc: social_exports::STATUS_DOC,
+            handler: get(social_exports::status),
+        },
+        Endpoint {
+            doc: social_exports::FINALIZE_DOC,
+            handler: post(social_exports::finalize),
         },
         Endpoint {
             doc: operations::DOC,
