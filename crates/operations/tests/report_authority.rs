@@ -471,8 +471,6 @@ async fn an_import_report_without_a_tenant_or_an_acceptance_record_is_rejected()
     harness.cleanup().await.expect("cleanup");
 }
 
-/// Workspace OBS-023 task 9.3: Edge mints a connect operation for the notes lane, and only that lane
-/// reports on it.
 /// The record of a Data Export is no replacement for the tenant: its service names the owner, on the
 /// subject of every other operation.
 #[tokio::test]
@@ -508,6 +506,8 @@ async fn a_data_export_is_reported_by_its_own_service_with_the_tenant() {
     harness.cleanup().await.expect("cleanup");
 }
 
+/// Workspace OBS-023 task 9.3: Edge mints a connect operation for the notes lane, and only that lane
+/// reports on it.
 #[tokio::test]
 async fn notes_connect_accepts_only_the_notes_lane() {
     let kinds = minted_kinds();

@@ -1,0 +1,18 @@
+{
+  "added_at": "2026-05-03T07:00:00Z",
+  "analysis": null,
+  "description": "Widgets for <b>everyone</b>",
+  "fetched_at": "2026-07-01T09:00:00.5Z",
+  "forks": 12,
+  "full_name": "acme/widget-4",
+  "github_repository_numeric_id": 4,
+  "id": "018f0000-0000-7000-8000-000000000004",
+  "language": "Rust",
+  "lists": [],
+  "pushed_at": "2026-06-30T08:15:00Z",
+  "source_id": "018f0000-0000-7000-8000-000000000004",
+  "starred": false,
+  "starred_at": null,
+  "stars": 321,
+  "tracked": true
+}

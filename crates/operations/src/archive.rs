@@ -151,8 +151,9 @@ where
 
 /// Terminate an archive operation when Edge observed that the configured importer refused delivery.
 ///
-/// `code` names the kind of the archive. The diagnostic is deliberately generic: the importer response may contain provider details,
-/// paths or archive content and none belong in Platform's operation projection.
+/// `code` names the kind of the archive. The diagnostic is deliberately generic: the importer response
+/// may contain provider details, paths or archive content and none belong in Platform's operation
+/// projection.
 ///
 /// # Errors
 ///
