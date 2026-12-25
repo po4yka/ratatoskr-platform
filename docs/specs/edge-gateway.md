@@ -37,6 +37,10 @@ service behind a route, see this. The decision is in [ADR-0015](../adr/0015-edge
   (tests: `crates/public-api/tests/gateway_archive_services.rs`).
 - Vault, X, Instagram and Threads serve no listener yet. Edge answers `503` on their routes and shows their
   capabilities as stale.
+- The public document `openapi/openapi.json` describes the reads that clients use of `/v1/gh` and `/v1/claude`. Edge
+  has no handler for them and does not check the answers. The service owns the rules: `docs/specs/catalog-read-api.md`
+  of `ratatoskr-github` and `docs/specs/read-routes.md` of `ratatoskr-claude`. A test compares each description with
+  an example that the service produced (`tools/openapic/tests/service_examples.rs`).
 - A configuration with a route that is not in the table, or with another prefix or port, is refused.
 - A configuration violation names its route in `key` and `env_var`, one entry for each failed field: a wrong
   ChatGPT port gives `gateway.routes.chatgpt.listener` and

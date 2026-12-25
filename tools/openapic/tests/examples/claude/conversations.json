@@ -1,0 +1,13 @@
+{
+  "items": [
+    {
+      "created_at": "2026-10-02T08:00:00.12Z",
+      "project_id": "01991000-0000-7000-8000-000000000001",
+      "source_id": "01991000-0000-7000-8000-000000000002",
+      "title": "Conversation c-soil",
+      "updated_at": "2026-10-02T09:00:00Z",
+      "upstream_state": "present"
+    }
+  ],
+  "next_cursor": "opaque"
+}

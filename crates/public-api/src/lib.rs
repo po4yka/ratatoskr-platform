@@ -52,6 +52,7 @@ pub mod operations;
 mod passkey_docs;
 pub mod passkeys;
 mod sent_links;
+pub mod service_docs;
 pub mod sessions;
 pub mod site_approvals;
 pub mod site_capabilities;
@@ -632,7 +633,8 @@ pub fn routes(state: Arc<ApiState>) -> Router {
 /// The notes connect and the three notes write routes are described beside the table: [`routes`]
 /// serves them only when the deployment routes the notes service, with the body budget of that
 /// route, which the static table cannot carry. Test P-8 sends a request to the connect with a notes
-/// route configured, and `tests/notes_writes.rs` to the write routes.
+/// route configured, and `tests/notes_writes.rs` to the write routes. The reads of the domain
+/// services are described there too: Edge relays them only when it routes the service.
 #[must_use]
 pub fn surface() -> ApiSurface {
     ApiSurface {
@@ -651,6 +653,7 @@ pub fn surface() -> ApiSurface {
                 site_reads::MANIFEST_DOC,
             ])
             .chain(site_docs::DOCS)
+            .chain(service_docs::docs())
             .collect(),
         register: register_schemas,
     }
@@ -662,6 +665,7 @@ pub fn surface() -> ApiSurface {
 /// registered fails the document build rather than emitting a dangling reference.
 fn register_schemas(generator: &mut schemars::SchemaGenerator) {
     site_docs::register(generator);
+    service_docs::register(generator);
     generator.subschema_for::<captures::SubmitCapture>();
     generator.subschema_for::<captures::CaptureAccepted>();
     generator.subschema_for::<captures::SubmitBlobCapture>();
