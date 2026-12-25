@@ -27,11 +27,11 @@ use platform_api_doc::{
 use platform_core::FailureKind;
 use platform_eventing::{MessageClass, PLATFORM_PRODUCER, Subject};
 use ratatoskr_channel_digest_contracts::{
-    ChannelDigestIdempotencyKey, ChannelDigestResultId, ChannelDigestResultPage,
-    ChannelDigestResultView, ChannelDigestRunId, ChannelDigestRunRequested,
-    ChannelDigestRunTrigger, ChannelDigestSubscriptionPage, ChannelDigestSubscriptionSetRequested,
-    ChannelUsername, DigestWindow, HEADER_OWNER_ID, OutputLanguage, READY_PATH,
-    SubscriptionDesiredState,
+    ChannelDigestIdempotencyKey, ChannelDigestPageCursor, ChannelDigestResultId,
+    ChannelDigestResultPage, ChannelDigestResultView, ChannelDigestRunId,
+    ChannelDigestRunRequested, ChannelDigestRunTrigger, ChannelDigestSubscriptionPage,
+    ChannelDigestSubscriptionSetRequested, ChannelUsername, DigestWindow, HEADER_OWNER_ID,
+    OutputLanguage, READY_PATH, SubscriptionDesiredState,
 };
 use ratatoskr_event_envelope::{
     CommandEnvelope, CommandPayload, EnvelopeSchemaVersion, ProducerName,
@@ -73,6 +73,13 @@ const RUN_WINDOW: jiff::SignedDuration = jiff::SignedDuration::from_hours(24);
 const DIGESTS_RESPONSE_BYTES: usize = 256 * 1024;
 
 const MAX_PAGE_SIZE: u32 = 100;
+
+/// What a refusal of the digest service means to the caller. Edge has checked the page size, so a
+/// `400` is about the cursor, which only the service can read.
+const REFUSALS: &[(http::StatusCode, FailureKind)] = &[
+    (http::StatusCode::NOT_FOUND, FailureKind::NotFound),
+    (http::StatusCode::BAD_REQUEST, FailureKind::InvalidRequest),
+];
 
 /// What a client submits to set a subscription's state.
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
@@ -355,31 +362,40 @@ impl ChannelDigestsClient {
         let request = self.request(path_and_query, Some(owner))?;
         state
             .gateway
-            .fetch_json(
-                "channel_digests",
-                request,
-                crate::gateway::SCOPED,
-                DIGESTS_RESPONSE_BYTES,
-            )
+            .fetch_json("channel_digests", request, REFUSALS, DIGESTS_RESPONSE_BYTES)
             .await
     }
 }
 
-/// `page_size` of the two listings: 1 to 100, passed to the digest service unchanged.
+/// The parameters of the two listings, passed to the digest service unchanged: `page_size`, 1 to
+/// 100, and `cursor`, the `next_cursor` of the page before.
 #[derive(Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PageParams {
     page_size: Option<u32>,
+    cursor: Option<String>,
 }
 
 impl PageParams {
-    /// The query string the digest service receives, or the client error for an invalid size.
+    /// The query string the digest service receives, or the client error for an invalid parameter.
     fn query(&self) -> Result<String, FailureKind> {
-        match self.page_size {
-            None => Ok(String::new()),
-            Some(size) if (1..=MAX_PAGE_SIZE).contains(&size) => Ok(format!("?page_size={size}")),
-            Some(_) => Err(FailureKind::InvalidRequest),
+        let mut pairs = Vec::new();
+        if let Some(size) = self.page_size {
+            if !(1..=MAX_PAGE_SIZE).contains(&size) {
+                return Err(FailureKind::InvalidRequest);
+            }
+            pairs.push(format!("page_size={size}"));
         }
+        if let Some(cursor) = &self.cursor {
+            // The grammar holds no character that a query would have to escape.
+            let cursor =
+                ChannelDigestPageCursor::parse(cursor).map_err(|_| FailureKind::InvalidRequest)?;
+            pairs.push(format!("cursor={cursor}"));
+        }
+        if pairs.is_empty() {
+            return Ok(String::new());
+        }
+        Ok(format!("?{}", pairs.join("&")))
     }
 }
 
@@ -477,6 +493,15 @@ const PAGE_SIZE_PARAMETER: Parameter = Parameter {
                   absent.",
 };
 
+const CURSOR_PARAMETER: Parameter = Parameter {
+    name: "cursor",
+    location: In::Query,
+    required: false,
+    format: None,
+    description: "The `next_cursor` of the page before, unchanged. Absent for the first page. A page \
+                  without `next_cursor` is the last one.",
+};
+
 const fn response(status: u16, description: &'static str, payload: &'static str) -> ResponseDoc {
     ResponseDoc {
         status,
@@ -495,7 +520,8 @@ pub const SUBSCRIPTION_DOC: RouteDoc = RouteDoc {
                   service applies it and reports the outcome on the operation. The username must \
                   already be canonical: lowercase, 5 to 32 characters, starting with a letter. \
                   `Idempotency-Key` is required; retrying with the same key and body returns the \
-                  original operation.",
+                  original operation. The change does not check that the channel exists: after a \
+                  digest run, `read_state` of the subscription says so.",
     tag: "channel-digests",
     security: Security::Session,
     parameters: &[
@@ -551,7 +577,9 @@ pub const RUN_DOC: RouteDoc = RouteDoc {
     summary: "Request a digest of the last 24 hours",
     description: "Accepts the request durably and returns the operation that tracks it. The digest \
                   covers the 24 hours before acceptance. `Idempotency-Key` is required; retrying \
-                  with the same key and body returns the original operation.",
+                  with the same key and body returns the original operation. An operation that \
+                  failed with `channel_digest.channels_not_found` is not retryable: Telegram knows \
+                  no public channel with the subscribed names, so the user has to correct them.",
     tag: "channel-digests",
     security: Security::Session,
     parameters: &[IDEMPOTENCY_PARAMETER],
@@ -596,11 +624,13 @@ pub const SUBSCRIPTIONS_DOC: RouteDoc = RouteDoc {
     path: SUBSCRIPTIONS_ROUTE,
     operation_id: "listChannelDigestSubscriptions",
     summary: "List the caller's channel subscriptions",
-    description: "The caller's subscriptions, newest first. Read from the digest service on the \
+    description: "The caller's subscriptions, newest first. `read_state` is what Telegram last \
+                  answered about the channel, and `read_state_at` is absent only for \
+                  `not_read_yet`. Read from the digest service on the \
                   caller's behalf; the response is never cached.",
     tag: "channel-digests",
     security: Security::Session,
-    parameters: &[PAGE_SIZE_PARAMETER],
+    parameters: &[PAGE_SIZE_PARAMETER, CURSOR_PARAMETER],
     request: None,
     responses: &[
         response(
@@ -608,7 +638,11 @@ pub const SUBSCRIPTIONS_DOC: RouteDoc = RouteDoc {
             "A page of subscriptions.",
             "ChannelDigestSubscriptionPage",
         ),
-        response(400, "An invalid page size.", "ErrorEnvelope"),
+        response(
+            400,
+            "An invalid page size, or a cursor that no page returned.",
+            "ErrorEnvelope",
+        ),
         response(
             401,
             "No credential, or one that does not authenticate here.",
@@ -639,11 +673,13 @@ pub const RESULTS_DOC: RouteDoc = RouteDoc {
     operation_id: "listChannelDigestResults",
     summary: "List the caller's digest results",
     description: "Summaries of the caller's digest results, newest first, without recap content. \
+                  Each one has the window, the language and the trigger of its run, also when it \
+                  failed. \
                   Read from the digest service on the caller's behalf; the response is never \
                   cached.",
     tag: "channel-digests",
     security: Security::Session,
-    parameters: &[PAGE_SIZE_PARAMETER],
+    parameters: &[PAGE_SIZE_PARAMETER, CURSOR_PARAMETER],
     request: None,
     responses: &[
         response(
@@ -651,7 +687,11 @@ pub const RESULTS_DOC: RouteDoc = RouteDoc {
             "A page of result summaries.",
             "ChannelDigestResultPage",
         ),
-        response(400, "An invalid page size.", "ErrorEnvelope"),
+        response(
+            400,
+            "An invalid page size, or a cursor that no page returned.",
+            "ErrorEnvelope",
+        ),
         response(
             401,
             "No credential, or one that does not authenticate here.",
@@ -681,7 +721,9 @@ pub const RESULT_DOC: RouteDoc = RouteDoc {
     path: RESULT_ROUTE,
     operation_id: "getChannelDigestResult",
     summary: "Read one digest result",
-    description: "One of the caller's digest results, with its recap when it has one. A result \
+    description: "One of the caller's digest results, with its recap when it has one. The texts of \
+                  the recap are generated from public posts and are untrusted. `sources` says \
+                  where a cited post comes from; a citation can have no source there. A result \
                   that does not exist and one that belongs to someone else are the same 404. The \
                   response is never cached.",
     tag: "channel-digests",
