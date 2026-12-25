@@ -6,17 +6,12 @@
   },
   "author": null,
   "availability": {
-    "observed_at": "2026-08-17T06:31:00Z",
+    "observed_at": "2026-08-17T06:30:00Z",
     "state": "available"
   },
   "collected_at": "2026-08-17T06:30:00Z",
-  "media": [
-    {
-      "archived": false,
-      "type": "reel"
-    }
-  ],
+  "media": [],
   "permalink": "https://www.instagram.com/reel/Example1/",
   "source_id": "398b382a-2a10-5f4c-8bb3-cebf630bba3e",
-  "text": null
+  "text": "A synthetic reel about composition"
 }

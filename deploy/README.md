@@ -328,7 +328,7 @@ something is republishing an occurrence that already happened.
   durable and the state of both streams, which the alert rules in
   `deploy/monitoring/ratatoskr-bus-alerts.rules.yml` watch. The durable table and the ACL are in
   `deploy/nats/README.md`.
-- AI archive staging is reaped. When an archive receiver is configured, `ratatoskr-edge` runs a
+- AI archive staging is reaped. When an archive receiver or a route to Instagram or Threads is configured, `ratatoskr-edge` runs a
   reaper every `RATATOSKR__ARCHIVE_STAGING__SWEEP_INTERVAL_SECONDS` (rule V23, 30 to 3600, default
   300). A sweep handles at most 200 transfer sessions and 200 orphans, oldest first. It removes the
   directory of a transfer and then deletes its row when the session `failed`, when it

@@ -8,11 +8,11 @@
       },
       "author": "author",
       "availability": {
-        "observed_at": "2026-08-17T06:31:00Z",
+        "observed_at": "2026-08-17T06:30:00Z",
         "state": "available"
       },
       "collected_at": "2026-08-17T06:30:00Z",
-      "excerpt": null,
+      "excerpt": "A post as the browser of the user showed it",
       "media": [],
       "permalink": "https://www.threads.net/@author/post/Example1",
       "source_id": "a5c3263e-ba1b-53a7-8810-f2552709986f"

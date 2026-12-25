@@ -268,6 +268,41 @@ fn the_status_and_retryability_table_is_pinned() {
             "The import of this archive has ended. Its operation says how.",
         ),
         (
+            FailureKind::SocialExportTooLarge,
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "platform.social_export.too_large",
+            false,
+            "This export is too large. Export only the saved posts, as JSON.",
+        ),
+        (
+            FailureKind::SocialExportStorageFull,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "platform.social_export.storage_full",
+            true,
+            "There is no room for this export now. Try again later.",
+        ),
+        (
+            FailureKind::SocialExportFinalizeRunning,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "platform.social_export.finalize_running",
+            true,
+            "The export is still being delivered. Ask again later.",
+        ),
+        (
+            FailureKind::SocialExportCancelled,
+            StatusCode::CONFLICT,
+            "platform.social_export.cancelled",
+            false,
+            "The import of this export was cancelled.",
+        ),
+        (
+            FailureKind::SocialExportEnded,
+            StatusCode::CONFLICT,
+            "platform.social_export.ended",
+            false,
+            "The import of this export has ended. Its operation says how.",
+        ),
+        (
             // Retryable: a captured or an abandoned file gives its space back.
             FailureKind::CaptureStorageFull,
             StatusCode::SERVICE_UNAVAILABLE,

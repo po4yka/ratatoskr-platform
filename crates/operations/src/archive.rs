@@ -1,4 +1,4 @@
-//! The immutable Edge receipt binding for one AI archive operation.
+//! The immutable Edge receipt binding for one import of an AI archive or of a social Data Export.
 
 use platform_persistence::PersistenceError;
 use ratatoskr_error_contracts::ErrorEnvelope;
@@ -9,19 +9,19 @@ use uuid::Uuid;
 use crate::transition::Transition;
 use crate::{OperationError, record_error, record_status, to_offset};
 
-/// Edge's immutable binding for one accepted raw AI archive receipt.
+/// Edge's immutable binding for one accepted raw archive.
 ///
 /// This is request metadata only. The receiving provider service owns archive bytes, parsing and
-/// completeness; Edge keeps the binding so an authenticated device cannot substitute a different
+/// completeness; Edge keeps the binding so an authenticated client cannot substitute a different
 /// provider or digest after it has received a pollable operation identifier.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AiArchiveAcceptance {
+pub struct ArchiveAcceptance {
     /// The public operation that owns this upload.
     pub operation_id: Uuid,
     /// The user that may deliver the archive.
     pub owner_user_id: Uuid,
-    /// The export-agent device that prepared this operation.
-    pub device_id: Uuid,
+    /// The export-agent device that prepared this operation. A Data Export has none.
+    pub device_id: Option<Uuid>,
     /// The bounded provider routing token.
     pub provider: String,
     /// Lowercase SHA-256 of the exact archive bytes.
@@ -38,12 +38,14 @@ pub fn archive_service(provider: &str) -> Option<&'static str> {
     match provider {
         "chatgpt" => Some("ratatoskr-chatgpt"),
         "claude" => Some("ratatoskr-claude"),
+        "instagram" => Some("ratatoskr-instagram"),
+        "threads" => Some("ratatoskr-threads"),
         _ => None,
     }
 }
 
 /// Persist the immutable metadata that binds an archive delivery to its operation, and record that
-/// Platform holds the work until [`hand_over_ai_archive`].
+/// Platform holds the work until [`hand_over_archive`].
 ///
 /// Call this in the same transaction that created the operation and completed its idempotency
 /// reservation. The schema is the final authority for provider, digest and size bounds.
@@ -51,9 +53,9 @@ pub fn archive_service(provider: &str) -> Option<&'static str> {
 /// # Errors
 ///
 /// [`OperationError::Persistence`] if the binding cannot be written.
-pub async fn record_ai_archive_acceptance<'e, E>(
+pub async fn record_archive_acceptance<'e, E>(
     executor: E,
-    acceptance: &AiArchiveAcceptance,
+    acceptance: &ArchiveAcceptance,
 ) -> Result<(), OperationError>
 where
     E: PgExecutor<'e>,
@@ -61,7 +63,7 @@ where
     sqlx::query(
         "with held as (
              update operations.operations set held_by_platform = true where operation_id = $1)
-         insert into operations.ai_archive_acceptances
+         insert into operations.archive_acceptances
              (operation_id, owner_user_id, device_id, provider, sha256, byte_size, accepted_at)
          values ($1, $2, $3, $4, $5, $6, $7)",
     )
@@ -83,16 +85,16 @@ where
 /// # Errors
 ///
 /// [`OperationError::Persistence`] if the statement fails.
-pub async fn find_ai_archive_acceptance<'e, E>(
+pub async fn find_archive_acceptance<'e, E>(
     executor: E,
     operation_id: Uuid,
-) -> Result<Option<AiArchiveAcceptance>, OperationError>
+) -> Result<Option<ArchiveAcceptance>, OperationError>
 where
     E: PgExecutor<'e>,
 {
     let row = sqlx::query(
         "select operation_id, owner_user_id, device_id, provider, sha256, byte_size, accepted_at
-           from operations.ai_archive_acceptances where operation_id = $1",
+           from operations.archive_acceptances where operation_id = $1",
     )
     .bind(operation_id)
     .fetch_optional(executor)
@@ -100,7 +102,7 @@ where
     .map_err(PersistenceError::Query)?;
 
     row.map(|row| {
-        Ok(AiArchiveAcceptance {
+        Ok(ArchiveAcceptance {
             operation_id: row
                 .try_get("operation_id")
                 .map_err(PersistenceError::Query)?,
@@ -129,7 +131,7 @@ where
 /// # Errors
 ///
 /// [`OperationError::Persistence`] if the statement fails.
-pub async fn hand_over_ai_archive<'e, E>(
+pub async fn hand_over_archive<'e, E>(
     executor: E,
     operation_id: Uuid,
 ) -> Result<bool, OperationError>
@@ -149,18 +151,18 @@ where
 
 /// Terminate an archive operation when Edge observed that the configured importer refused delivery.
 ///
-/// The diagnostic is deliberately generic: the importer response may contain provider details,
+/// `code` names the kind of the archive. The diagnostic is deliberately generic: the importer response may contain provider details,
 /// paths or archive content and none belong in Platform's operation projection.
 ///
 /// # Errors
 ///
 /// [`OperationError::Persistence`] if the terminal transition or its diagnostic cannot be stored.
-pub async fn fail_ai_archive_delivery(
+pub async fn fail_archive_delivery(
     pool: &sqlx::PgPool,
     operation_id: Uuid,
+    code: &str,
     now: jiff::Timestamp,
 ) -> Result<(), OperationError> {
-    const CODE: &str = "platform.ai_archive.delivery_failed";
     const MESSAGE: &str = "Archive delivery to the importer failed.";
 
     let mut transaction = pool.begin().await.map_err(PersistenceError::Query)?;
@@ -176,7 +178,7 @@ pub async fn fail_ai_archive_delivery(
     .await?;
     if matches!(transition, Transition::Advance(_)) {
         let error = ErrorEnvelope::new(
-            ratatoskr_error_contracts::ErrorCode::parse(CODE)
+            ratatoskr_error_contracts::ErrorCode::parse(code)
                 .map_err(|error| OperationError::ContractViolation(error.to_string()))?,
             ratatoskr_identifiers::SafeMessage::parse(MESSAGE)
                 .map_err(|error| OperationError::ContractViolation(error.to_string()))?,

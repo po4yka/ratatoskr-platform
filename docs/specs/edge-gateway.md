@@ -32,7 +32,9 @@ service behind a route, see this. The decision is in [ADR-0015](../adr/0015-edge
   points at the service of the other, or when two routes share a port. When one receiver or its report path is
   unavailable, only that provider is refused. [AI archive acceptance](ai-archive-acceptance.md) holds the rest,
   with the rules for a receiver that refuses a finalize.
-- The same two listeners serve the reads under `/v1/chatgpt` and `/v1/claude`. No public path reaches the receipt
+- The Data Exports of Instagram and Threads go to `/v1/data-exports` on the listeners of their gateway routes
+  ([social export acceptance](social-export-acceptance.md)).
+- The two listeners of ChatGPT and Claude serve the reads under `/v1/chatgpt` and `/v1/claude`. No public path reaches the receipt
   path on them: it is outside both prefixes, and a path that would leave its prefix is `404`
   (tests: `crates/public-api/tests/gateway_archive_services.rs`).
 - X serves no listener yet. Edge answers `503` on its routes and shows its capabilities as stale.
@@ -129,7 +131,7 @@ Tests: `crates/public-api/tests/notes_device_routes.rs`.
 - `/health/ready` is `200` when the database, the bus, the outbox, the consumers, the archive staging root and the
   startup are healthy and the process is not draining. An unwritable staging root makes it `503`, and so does a
   stopped [relay or consumer](bus-topology.md#the-relay-and-the-consumers-of-edge).
-- The four checks of the archive receivers do not decide readiness. They stay visible in the body, as
+- The checks of the archive receivers do not decide readiness. They stay visible in the body, as
   `dependency_unavailable` when a receiver is down, and in the capabilities. The gauge `platform_readiness` stays
   1.
 

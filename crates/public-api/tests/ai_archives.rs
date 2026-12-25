@@ -126,11 +126,10 @@ async fn configured_device_archive_preparation_creates_one_owned_operation() {
     let (status, replay) = send(&app, replay).await;
     assert_eq!(status, StatusCode::ACCEPTED);
     assert_eq!(replay["operation_id"], first_operation_id);
-    let operations: i64 =
-        sqlx::query_scalar("select count(*) from operations.ai_archive_acceptances")
-            .fetch_one(harness.pool())
-            .await
-            .expect("one archive binding");
+    let operations: i64 = sqlx::query_scalar("select count(*) from operations.archive_acceptances")
+        .fetch_one(harness.pool())
+        .await
+        .expect("one archive binding");
     assert_eq!(operations, 1);
 
     harness.cleanup().await.expect("cleanup");
@@ -156,7 +155,7 @@ async fn unconfigured_provider_creates_no_archive_operation() {
     let (status, body) = send(&app, request).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["code"], "platform.resource.not_found");
-    let count: i64 = sqlx::query_scalar("select count(*) from operations.ai_archive_acceptances")
+    let count: i64 = sqlx::query_scalar("select count(*) from operations.archive_acceptances")
         .fetch_one(harness.pool())
         .await
         .expect("archive acceptance count");
@@ -184,7 +183,7 @@ async fn provider_without_live_report_path_refuses_archive_preparation() {
     assert_eq!(send(&api, request).await.0, StatusCode::NOT_FOUND);
     assert!(!api_state.health.archive_provider_ready("chatgpt"));
     assert_eq!(
-        sqlx::query_scalar::<_, i64>("select count(*) from operations.ai_archive_acceptances")
+        sqlx::query_scalar::<_, i64>("select count(*) from operations.archive_acceptances")
             .fetch_one(harness.pool())
             .await
             .expect("the archive acceptance count"),
@@ -268,7 +267,7 @@ async fn operation_bound_upload_resumes_missing_chunks_without_second_operation(
     assert_eq!(receipt["received_chunks_count"], 2);
 
     let operations: i64 = sqlx::query_scalar(
-        "select count(*) from operations.ai_archive_acceptances where operation_id = $1",
+        "select count(*) from operations.archive_acceptances where operation_id = $1",
     )
     .bind(Uuid::parse_str(operation_id).expect("an operation UUID"))
     .fetch_one(harness.pool())
@@ -357,7 +356,7 @@ async fn operation_transfer_is_idempotent_and_owner_device_provider_scoped() {
     assert_eq!(status, StatusCode::CONFLICT);
 
     let owner_id: Uuid = sqlx::query_scalar(
-        "select owner_user_id from operations.ai_archive_acceptances where operation_id = $1",
+        "select owner_user_id from operations.archive_acceptances where operation_id = $1",
     )
     .bind(Uuid::parse_str(&operation_id).expect("operation UUID"))
     .fetch_one(harness.pool())
@@ -668,11 +667,10 @@ async fn prepare_above_the_archive_ceiling_is_413_payload_too_large() {
         assert_eq!(status, StatusCode::BAD_REQUEST, "{key}: {body}");
         assert_eq!(body["code"], "platform.request.invalid");
     }
-    let accepted: i64 =
-        sqlx::query_scalar("select count(*) from operations.ai_archive_acceptances")
-            .fetch_one(harness.pool())
-            .await
-            .expect("the acceptance count");
+    let accepted: i64 = sqlx::query_scalar("select count(*) from operations.archive_acceptances")
+        .fetch_one(harness.pool())
+        .await
+        .expect("the acceptance count");
     assert_eq!(accepted, 0, "no refused preparation creates an operation");
 
     let (status, body) = prepare_status(

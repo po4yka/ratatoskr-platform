@@ -55,6 +55,7 @@ and the ingress subject with the stored operation.
 | `sites.release.build` | `ratatoskr-sites` |
 | `github.sync` | `ratatoskr-github` |
 | `ai_archive.import` | the producer of the bound provider |
+| `social_export.import` | `ratatoskr-instagram`, `ratatoskr-threads` |
 
 - This is one table in `platform_operations`. A kind that is not in it allows no producer.
 - `tenant_id` must be present and equal `user:<owner>` of the operation.

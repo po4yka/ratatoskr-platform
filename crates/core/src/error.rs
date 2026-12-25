@@ -227,6 +227,16 @@ pub enum FailureKind {
     ArchiveCancelled,
     /// The import has ended in another way, so no new upload can belong to it.
     ArchiveEnded,
+    /// The Data Export is larger than Edge accepts.
+    SocialExportTooLarge,
+    /// The staging volume has no room for this Data Export now.
+    SocialExportStorageFull,
+    /// Edge still delivers this Data Export to its service. The next finalize joins that delivery.
+    SocialExportFinalizeRunning,
+    /// The owner cancelled the import before its Data Export went to the service.
+    SocialExportCancelled,
+    /// The import of a Data Export has ended in another way.
+    SocialExportEnded,
     /// The staging volume has no room for this file now.
     CaptureStorageFull,
     /// The file is not of a type that a capture can read, by its declaration or by its first bytes.
@@ -242,7 +252,7 @@ pub enum FailureKind {
 impl FailureKind {
     /// Every kind, in status order. The array length is the documented count, so adding a variant
     /// without updating it does not compile.
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 34] = [
         Self::RouteNotFound,
         Self::MethodNotAllowed,
         Self::PayloadTooLarge,
@@ -267,6 +277,11 @@ impl FailureKind {
         Self::ArchiveFinalizeRunning,
         Self::ArchiveCancelled,
         Self::ArchiveEnded,
+        Self::SocialExportTooLarge,
+        Self::SocialExportStorageFull,
+        Self::SocialExportFinalizeRunning,
+        Self::SocialExportCancelled,
+        Self::SocialExportEnded,
         Self::CaptureStorageFull,
         Self::UnsupportedCaptureFile,
         Self::UpstreamUnavailable,
@@ -320,6 +335,11 @@ impl FailureKind {
             Self::ArchiveFinalizeRunning => &ARCHIVE_FINALIZE_RUNNING,
             Self::ArchiveCancelled => &ARCHIVE_CANCELLED,
             Self::ArchiveEnded => &ARCHIVE_ENDED,
+            Self::SocialExportTooLarge => &SOCIAL_EXPORT_TOO_LARGE,
+            Self::SocialExportStorageFull => &SOCIAL_EXPORT_STORAGE_FULL,
+            Self::SocialExportFinalizeRunning => &SOCIAL_EXPORT_FINALIZE_RUNNING,
+            Self::SocialExportCancelled => &SOCIAL_EXPORT_CANCELLED,
+            Self::SocialExportEnded => &SOCIAL_EXPORT_ENDED,
             Self::CaptureStorageFull => &CAPTURE_STORAGE_FULL,
             Self::UnsupportedCaptureFile => &UNSUPPORTED_CAPTURE_FILE,
             Self::UpstreamUnavailable => &UPSTREAM_UNAVAILABLE,
@@ -447,6 +467,56 @@ static ARCHIVE_ENDED: LazyLock<PublicFault> = LazyLock::new(|| {
         StatusCode::CONFLICT,
         "platform.ai_archive.ended",
         "The import of this archive has ended. Its operation says how.",
+        false,
+    )
+});
+
+/// `platform.social_export.too_large` — 413. Not retryable: a smaller export is needed.
+static SOCIAL_EXPORT_TOO_LARGE: LazyLock<PublicFault> = LazyLock::new(|| {
+    entry(
+        StatusCode::PAYLOAD_TOO_LARGE,
+        "platform.social_export.too_large",
+        "This export is too large. Export only the saved posts, as JSON.",
+        false,
+    )
+});
+
+/// `platform.social_export.storage_full` — 503. Retryable, like [`ARCHIVE_STORAGE_FULL`].
+static SOCIAL_EXPORT_STORAGE_FULL: LazyLock<PublicFault> = LazyLock::new(|| {
+    entry(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "platform.social_export.storage_full",
+        "There is no room for this export now. Try again later.",
+        true,
+    )
+});
+
+/// `platform.social_export.finalize_running` — 503. Retryable: the delivery goes on without the request.
+static SOCIAL_EXPORT_FINALIZE_RUNNING: LazyLock<PublicFault> = LazyLock::new(|| {
+    entry(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "platform.social_export.finalize_running",
+        "The export is still being delivered. Ask again later.",
+        true,
+    )
+});
+
+/// `platform.social_export.cancelled` — 409. Not retryable: a cancelled import never goes on.
+static SOCIAL_EXPORT_CANCELLED: LazyLock<PublicFault> = LazyLock::new(|| {
+    entry(
+        StatusCode::CONFLICT,
+        "platform.social_export.cancelled",
+        "The import of this export was cancelled.",
+        false,
+    )
+});
+
+/// `platform.social_export.ended` — 409. Not retryable: an operation never leaves its end.
+static SOCIAL_EXPORT_ENDED: LazyLock<PublicFault> = LazyLock::new(|| {
+    entry(
+        StatusCode::CONFLICT,
+        "platform.social_export.ended",
+        "The import of this export has ended. Its operation says how.",
         false,
     )
 });

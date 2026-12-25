@@ -97,7 +97,7 @@ async fn seed(pool: &sqlx::PgPool, root: &Path, spec: &Seed) -> String {
     .await
     .expect("an operation");
     sqlx::query(
-        "insert into operations.ai_archive_acceptances
+        "insert into operations.archive_acceptances
              (operation_id, owner_user_id, device_id, provider, sha256, byte_size, accepted_at)
          values ($1, $2, $3, 'chatgpt', $4, 65537, $5)",
     )
