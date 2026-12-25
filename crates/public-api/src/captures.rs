@@ -22,7 +22,8 @@ use ratatoskr_identifiers::{
     TenantRef, UserId,
 };
 use ratatoskr_social_contracts::{
-    AcquisitionMethod, PostPermalink, SavedAuthority, SocialCaptureProvider, SocialCaptureRequested,
+    AcquisitionMethod, PostPermalink, PostText, SavedAuthority, SocialCaptureProvider,
+    SocialCaptureRequested,
 };
 use sha2::{Digest as _, Sha256};
 use uuid::Uuid;
@@ -75,6 +76,12 @@ pub struct SocialCaptureProvenance {
     pub acquisition: AcquisitionMethod,
     /// Must be `explicit_user_capture`; this path never claims provider Saved state.
     pub saved_authority: SavedAuthority,
+    /// The plain text of the captured post, as the browser of the user showed it: no comments, no
+    /// markup and nothing else of the page. Only for `instagram` and `threads`. At most 65536 bytes of
+    /// UTF-8, and no control character except tab, line feed and carriage return. A text of white
+    /// space only counts as absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
 }
 
 /// What a client gets back.
@@ -263,6 +270,8 @@ struct SocialLane {
     acquisition: AcquisitionMethod,
     /// The clock of the browser extension. Platform's own clock counts when there is none.
     captured_at: Option<ratatoskr_identifiers::WireTimestamp>,
+    /// What the browser of the user showed as the text of the post. It goes into the command only.
+    text: Option<PostText>,
 }
 
 /// The social service of a capture: the one that the extension names, or the one whose post a sent
@@ -278,6 +287,7 @@ fn social_lane(
                 .map_err(|_| FailureKind::InvalidRequest)?,
             acquisition: social.acquisition,
             captured_at: Some(social.captured_at),
+            text: post_text(social)?,
         }));
     }
     Ok(crate::sent_links::post_of(&submit.url)
@@ -291,7 +301,26 @@ fn social_lane(
             permalink,
             acquisition: AcquisitionMethod::SentLink,
             captured_at: None,
+            text: None,
         }))
+}
+
+/// The text of the post for the command.
+///
+/// A text that breaks the contract would make the whole command unreadable for its service, so it is
+/// refused here. X reads its posts itself, so a text for it is a mistake of the client.
+fn post_text(social: &SocialCaptureProvenance) -> Result<Option<PostText>, FailureKind> {
+    let Some(text) = social.text.as_deref().filter(|text| !text.is_empty()) else {
+        return Ok(None);
+    };
+    let text = PostText::parse(text).map_err(|_| FailureKind::InvalidRequest)?;
+    if text.as_str().trim().is_empty() {
+        return Ok(None);
+    }
+    match social.provider {
+        SocialCaptureProvider::Instagram | SocialCaptureProvider::Threads => Ok(Some(text)),
+        _ => Err(FailureKind::InvalidRequest),
+    }
 }
 
 /// Checks that a typed provenance owner agrees with the public URL, without fetching it.
@@ -437,6 +466,7 @@ fn social_command(
         provider: social.provider,
         acquisition: social.acquisition,
         saved_authority: SavedAuthority::ExplicitUserCapture,
+        text: social.text.clone(),
         extensions: Extensions::new(),
     };
     let serde_json::Value::Object(payload) =
@@ -490,6 +520,9 @@ honouring it would silently replace the meaning of a request already sent.\n\n\
 A link to a post of X, Instagram or Threads can go to the service of that provider. Then the \
 operation has a result of the kind `social.post` in place of `content.document`. A client sends \
 only the link; `social` is for the browser extension.\n\n\
+For a post of Instagram or Threads the extension can add the text of the post in `social.text`. A \
+link to such a post without a text is saved in the library of its service, but nothing analyses it \
+until the extension sends the same post with its text.\n\n\
 The address is checked only for a usable scheme and host. Fetching it, following its redirects and \
 bounding what it returns belong to the service that opens the connection, not to this one.",
     tag: "captures",
@@ -512,8 +545,9 @@ bounding what it returns belong to the service that opens the connection, not to
         },
         ResponseDoc {
             status: 400,
-            description: "No `Idempotency-Key`, a body that is not readable, or an address this \
-                          API will not accept. The `code` in the envelope distinguishes them.",
+            description: "No `Idempotency-Key`, a body that is not readable, an address this API \
+                          will not accept, or a `social.text` that is too long, holds a control \
+                          character or belongs to a post of X. The `code` in the envelope distinguishes them.",
             payload: Some(Payload::Json("ErrorEnvelope")),
         },
         ResponseDoc {

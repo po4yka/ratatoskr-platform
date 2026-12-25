@@ -6254,6 +6254,13 @@
           "saved_authority": {
             "$ref": "#/components/schemas/SavedAuthority",
             "description": "Must be `explicit_user_capture`; this path never claims provider Saved state."
+          },
+          "text": {
+            "description": "The plain text of the captured post, as the browser of the user showed it: no comments, no\nmarkup and nothing else of the page. Only for `instagram` and `threads`. At most 65536 bytes of\nUTF-8, and no control character except tab, line feed and carriage return. A text of white\nspace only counts as absent.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -8973,7 +8980,7 @@
     },
     "/v1/captures": {
       "post": {
-        "description": "Accepts the address durably and returns the operation that tracks it. It does NOT return a result: the work happens elsewhere, and `GET /v1/operations/{operation_id}` is where its outcome appears.\n\n`Idempotency-Key` is required, not optional. A capture is a replayable mutation, and a retry without a key is a second operation that looks like the first. Retrying with the same key and the same body returns the ORIGINAL operation for 31 days; the same key with a different body is refused, because honouring it would silently replace the meaning of a request already sent.\n\nA link to a post of X, Instagram or Threads can go to the service of that provider. Then the operation has a result of the kind `social.post` in place of `content.document`. A client sends only the link; `social` is for the browser extension.\n\nThe address is checked only for a usable scheme and host. Fetching it, following its redirects and bounding what it returns belong to the service that opens the connection, not to this one.",
+        "description": "Accepts the address durably and returns the operation that tracks it. It does NOT return a result: the work happens elsewhere, and `GET /v1/operations/{operation_id}` is where its outcome appears.\n\n`Idempotency-Key` is required, not optional. A capture is a replayable mutation, and a retry without a key is a second operation that looks like the first. Retrying with the same key and the same body returns the ORIGINAL operation for 31 days; the same key with a different body is refused, because honouring it would silently replace the meaning of a request already sent.\n\nA link to a post of X, Instagram or Threads can go to the service of that provider. Then the operation has a result of the kind `social.post` in place of `content.document`. A client sends only the link; `social` is for the browser extension.\n\nFor a post of Instagram or Threads the extension can add the text of the post in `social.text`. A link to such a post without a text is saved in the library of its service, but nothing analyses it until the extension sends the same post with its text.\n\nThe address is checked only for a usable scheme and host. Fetching it, following its redirects and bounding what it returns belong to the service that opens the connection, not to this one.",
         "operationId": "submitCapture",
         "parameters": [
           {
@@ -9015,7 +9022,7 @@
                 }
               }
             },
-            "description": "No `Idempotency-Key`, a body that is not readable, or an address this API will not accept. The `code` in the envelope distinguishes them."
+            "description": "No `Idempotency-Key`, a body that is not readable, an address this API will not accept, or a `social.text` that is too long, holds a control character or belongs to a post of X. The `code` in the envelope distinguishes them."
           },
           "401": {
             "content": {
