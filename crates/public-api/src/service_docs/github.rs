@@ -13,7 +13,7 @@ pub struct GithubRepository {
     /// The identity in the catalog.
     pub id: Uuid,
     /// The identity with which the library names the repository, for the way to its analysis.
-    pub source_id: String,
+    pub source_id: Uuid,
     /// The number that GitHub gave.
     pub github_repository_numeric_id: i64,
     /// Owner and name, as plain text. The last known name while GitHub gives none.

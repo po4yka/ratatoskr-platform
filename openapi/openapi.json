@@ -2209,6 +2209,7 @@
           },
           "source_id": {
             "description": "The identity with which the library names the repository, for the way to its analysis.",
+            "format": "uuid",
             "type": "string"
           },
           "starred": {
