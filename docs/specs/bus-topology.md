@@ -52,7 +52,7 @@ Rules for single identities:
 
 - `KNOWLEDGE` alone publishes `evt.knowledge.deletion.acknowledged.v1`, and alone reads the two notes durables.
   It also publishes `evt.platform.operation.reported.v1`, because it ends the analysis of a capture.
-- Only `EDGE`, `KNOWLEDGE`, `SITES`, `VAULT`, `X`, `GITHUB` and `CHANNEL_DIGESTS` publish
+- Only `EDGE`, `KNOWLEDGE`, `SITES`, `VAULT`, `X`, `THREADS`, `GITHUB` and `CHANNEL_DIGESTS` publish
   `evt.platform.notification.raised.v1`.
 - `CHATGPT`, `CLAUDE`, `X`, `INSTAGRAM` and `THREADS` each read only their own acknowledgement durable.
 - `CHATGPT` and `CLAUDE` publish one command, `cmd.platform.stream_erasure.requested.v1`, and each reads the
