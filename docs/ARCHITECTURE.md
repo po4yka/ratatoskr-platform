@@ -376,7 +376,7 @@ github.sync.requested.v1
 channel_digest.schedule.occurrence_requested.v1
 ```
 
-Scheduler does not import domain repositories or decide domain behavior. Retry and catch-up policy are explicit per schedule.
+Scheduler does not import domain repositories or decide domain behavior. What happens to due times that passed is explicit for each command type ([schedule-registration.md](specs/schedule-registration.md)).
 
 ## 11. Event architecture
 

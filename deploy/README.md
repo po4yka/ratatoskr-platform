@@ -287,8 +287,11 @@ select service_name, name, owner_user_id, next_due_at, enabled, last_outcome
 ```
 
 - Cron uses five UTC fields: minute, hour, day of month, month, day of week. Registration computes
-  its first `next_due_at` strictly after receipt and does not backfill. An edit retains an already
-  due occurrence, so its deterministic ID can be published exactly once.
+  its first `next_due_at` strictly after receipt and does not backfill. An edit of an enabled schedule
+  retains an already due occurrence, so its deterministic ID can be published exactly once. A
+  schedule that is enabled again starts after that registration.
+- After an outage a GitHub schedule publishes one synchronization, and a digest schedule publishes
+  each digest that it missed.
 - `command_type` is the type, never the subject. `cmd.` is added by the publisher, and a CHECK
   refuses a value that already carries it.
 

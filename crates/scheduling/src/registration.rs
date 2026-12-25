@@ -108,6 +108,8 @@ impl RegistrationHandler {
             audit(transaction, None, None, AuditOutcome::Denied, message, now).await?;
             return Ok(ScheduleRegistration::Rejected);
         }
+        // An enabled schedule keeps a time that is already due, so an edit loses no occurrence. A
+        // disabled one missed its times on purpose, so it starts again after this registration.
         let schedule_id: Uuid = sqlx::query_scalar(
             "insert into operations.schedules
                 (schedule_id, service_name, name, owner_user_id, command_type, operation_kind,
@@ -117,7 +119,8 @@ impl RegistrationHandler {
                 owner_user_id = excluded.owner_user_id, command_type = excluded.command_type,
                 operation_kind = excluded.operation_kind, payload = excluded.payload,
                 cron_expression = excluded.cron_expression, enabled = excluded.enabled,
-                next_due_at = case when operations.schedules.next_due_at <= $10
+                next_due_at = case when operations.schedules.enabled
+                                    and operations.schedules.next_due_at <= $10
                                    then operations.schedules.next_due_at else excluded.next_due_at end,
                 updated_at = excluded.updated_at
              returning schedule_id",

@@ -16,6 +16,8 @@ command to send and the commands that they receive.
   `sun` to `sat` work too.
 - `enabled` false stops the schedule. The scheduler publishes nothing more for it, an occurrence that was already
   due included.
+- A registration that enables a disabled schedule again sets the next due time strictly after that registration. The
+  times that passed while the schedule was disabled are never published.
 
 ## Command types
 
@@ -51,8 +53,12 @@ The audit trail records every allowed and denied decision, and never the command
 
 - The id of an occurrence is derived from the schedule id and the due time, so an occurrence is published at most
   once, also across an edit.
-- When an edit arrives after a due time passed and before that occurrence was published, the old occurrence is
-  still published once with its id. The new cron expression governs only the later ones.
+- The scheduler can be late, for example after a time without power. A digest covers the window before its due time,
+  so each due time that passed is published, one with each pass. A GitHub synchronization reads the current state, so
+  one occurrence stands for all the times that passed: it has the first of them as its due time, and the next due time
+  is after now.
+- When an edit of an enabled schedule arrives after a due time passed and before that occurrence was published, the old
+  occurrence is still published once with its id. The new cron expression governs only the later ones.
 - Every occurrence is published as a contract `CommandEnvelope`. Its command id is the occurrence id, its
   correlation is `operation:<id>` of the operation that the occurrence created, and its tenant is `user:<owner>`.
 
