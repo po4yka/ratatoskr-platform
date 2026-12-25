@@ -20,7 +20,7 @@ use crate::library::{KnowledgeClient, ReadState, no_store};
 use crate::library_organize::LibraryTag;
 use crate::{ApiState, Principal};
 
-/// The analysis route takes no parameter, and a tenant selector is refused like any other.
+/// An analysis route takes no parameter, and a tenant selector is refused like any other.
 #[derive(Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AnalysisParams {}
@@ -156,6 +156,63 @@ fn is_web_address(address: &str) -> bool {
     url::Url::parse(address).is_ok_and(|url| matches!(url.scheme(), "http" | "https"))
 }
 
+/// The families whose sources have one identity. An article has none: another text of a page is
+/// another document.
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SourceFamily {
+    /// A repository of the Catalog.
+    Repository,
+    /// A post of X, Instagram or Threads.
+    Social,
+    /// A conversation of an imported archive.
+    AiArchiveConversation,
+    /// A project of an imported archive.
+    AiArchiveProject,
+    /// A note of a vault.
+    Note,
+}
+
+impl SourceFamily {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Repository => "repository",
+            Self::Social => "social",
+            Self::AiArchiveConversation => "ai_archive_conversation",
+            Self::AiArchiveProject => "ai_archive_project",
+            Self::Note => "note",
+        }
+    }
+}
+
+/// The analysis that the library shows for a source.
+#[derive(Debug, serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
+pub struct LibrarySourceAnalysis {
+    /// The identity to read the analysis with.
+    pub analysis_id: uuid::Uuid,
+    /// The title that search shows.
+    pub title: Option<String>,
+    /// When the analysis was accepted.
+    pub analyzed_at: ratatoskr_identifiers::WireTimestamp,
+}
+
+/// `GET /v1/library/sources/{family}/{source_id}/analysis`.
+pub async fn source_analysis(
+    State(state): State<Arc<ApiState>>,
+    principal: Principal,
+    path: Result<Path<(SourceFamily, uuid::Uuid)>, PathRejection>,
+    params: Result<Query<AnalysisParams>, QueryRejection>,
+) -> Response {
+    let (Ok(Path((family, source_id))), Ok(_)) = (path, params) else {
+        return platform_http::reject(FailureKind::InvalidRequest);
+    };
+    answer::<LibrarySourceAnalysis>(
+        KnowledgeClient::new(&state)
+            .read_by_source(principal.user_id, family.as_str(), source_id)
+            .await,
+    )
+}
+
 /// `GET /v1/library/items/{analysis_id}/document`.
 pub async fn document(
     State(state): State<Arc<ApiState>>,
@@ -220,6 +277,71 @@ pub const ANALYSIS_DOC: RouteDoc = RouteDoc {
         ResponseDoc {
             status: 404,
             description: "The analysis is absent or belongs to another principal.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 502,
+            description: "Knowledge returned an invalid response.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 503,
+            description: "Knowledge is unavailable.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 504,
+            description: "Knowledge exceeded its response budget.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+    ],
+};
+
+/// Public route from a source to its analysis.
+pub const SOURCE_ANALYSIS_DOC: RouteDoc = RouteDoc {
+    method: DocMethod::Get,
+    path: "/v1/library/sources/{family}/{source_id}/analysis",
+    operation_id: "findLibrarySourceAnalysis",
+    summary: "Find the analysis of a source",
+    description: "Leads from a record of a source service, for example a repository or a saved post, to the analysis that the library shows for it now. While a newer version of the source is analysed, this is still the older analysis.",
+    tag: "library",
+    security: Security::Session,
+    parameters: &[
+        Parameter {
+            name: "family",
+            location: In::Path,
+            required: true,
+            format: None,
+            description: "What `source_id` names: `repository` (`repository_id` of the Catalog), `social` (`social_source_id`), `ai_archive_conversation` (`ai_conversation_id`), `ai_archive_project` (`ai_project_id`) or `note` (`file_id`). An article has no such identity.",
+        },
+        Parameter {
+            name: "source_id",
+            location: In::Path,
+            required: true,
+            format: Some("uuid"),
+            description: "The identity of the source at its service.",
+        },
+    ],
+    request: None,
+    responses: &[
+        ResponseDoc {
+            status: 200,
+            description: "The analysis of the source.",
+            payload: Some(Payload::Json("LibrarySourceAnalysis")),
+        },
+        ResponseDoc {
+            status: 400,
+            description: "The family is unknown, the identifier is not a UUID, or a parameter is unknown.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 401,
+            description: "The session does not authenticate here.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 404,
+            description: "The source has no analysis yet or never gets one, is absent, or belongs to another principal.",
             payload: Some(Payload::Json("ErrorEnvelope")),
         },
         ResponseDoc {

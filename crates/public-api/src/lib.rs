@@ -362,6 +362,10 @@ fn table() -> Vec<Endpoint> {
             handler: get(library_reader::document),
         },
         Endpoint {
+            doc: library_reader::SOURCE_ANALYSIS_DOC,
+            handler: get(library_reader::source_analysis),
+        },
+        Endpoint {
             doc: library_organize_docs::LIST_TAGS_DOC,
             handler: get(library_organize::list_tags),
         },
@@ -749,6 +753,7 @@ fn register_schemas(generator: &mut schemars::SchemaGenerator) {
     generator.subschema_for::<library::LibraryFavorite>();
     generator.subschema_for::<library_reader::LibraryAnalysis>();
     generator.subschema_for::<library_reader::LibraryDocumentPage>();
+    generator.subschema_for::<library_reader::LibrarySourceAnalysis>();
     generator.subschema_for::<library_organize::LibraryName>();
     generator.subschema_for::<library_organize::LibraryTag>();
     generator.subschema_for::<library_organize::LibraryTagPage>();

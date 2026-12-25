@@ -1644,6 +1644,32 @@
         ],
         "type": "object"
       },
+      "LibrarySourceAnalysis": {
+        "description": "The analysis that the library shows for a source.",
+        "properties": {
+          "analysis_id": {
+            "description": "The identity to read the analysis with.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "analyzed_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "When the analysis was accepted."
+          },
+          "title": {
+            "description": "The title that search shows.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "analysis_id",
+          "analyzed_at"
+        ],
+        "type": "object"
+      },
       "LibraryTag": {
         "description": "One tag of an analysis, and the answer to a new tag.",
         "properties": {
@@ -8754,6 +8780,117 @@
         ]
       }
     },
+    "/v1/library/sources/{family}/{source_id}/analysis": {
+      "get": {
+        "description": "Leads from a record of a source service, for example a repository or a saved post, to the analysis that the library shows for it now. While a newer version of the source is analysed, this is still the older analysis.",
+        "operationId": "findLibrarySourceAnalysis",
+        "parameters": [
+          {
+            "description": "What `source_id` names: `repository` (`repository_id` of the Catalog), `social` (`social_source_id`), `ai_archive_conversation` (`ai_conversation_id`), `ai_archive_project` (`ai_project_id`) or `note` (`file_id`). An article has no such identity.",
+            "in": "path",
+            "name": "family",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The identity of the source at its service.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibrarySourceAnalysis"
+                }
+              }
+            },
+            "description": "The analysis of the source."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The family is unknown, the identifier is not a UUID, or a parameter is unknown."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The session does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The source has no analysis yet or never gets one, is absent, or belongs to another principal."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge returned an invalid response."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge is unavailable."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge exceeded its response budget."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Find the analysis of a source",
+        "tags": [
+          "library"
+        ]
+      }
+    },
     "/v1/library/tags": {
       "get": {
         "description": "Returns a bounded page of the caller's tags, by name.",
@@ -12339,6 +12476,15 @@
         "operationId": "searchSiteKnowledge",
         "parameters": [
           {
+            "description": "The site id: 3 to 40 lower-case letters, digits and `-`.",
+            "in": "path",
+            "name": "site",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "description": "Optional search text, at most 512 Unicode scalar values.",
             "in": "query",
             "name": "q",
@@ -12455,6 +12601,15 @@
         "description": "The same items, bounds and read state as `GET /v1/library/search`, for the user of the site owner session; that user is the only tenant, and a tenant parameter is refused. Capability `library.read`, for the site owner session of the site.",
         "operationId": "readSiteLibrary",
         "parameters": [
+          {
+            "description": "The site id: 3 to 40 lower-case letters, digits and `-`.",
+            "in": "path",
+            "name": "site",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "description": "Optional search text, at most 512 Unicode scalar values.",
             "in": "query",
