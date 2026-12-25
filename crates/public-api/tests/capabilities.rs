@@ -463,6 +463,7 @@ async fn every_documented_path_is_served() {
             ("notes".to_owned(), route("/v1/notes", "127.0.0.1:8099")),
             ("sites".to_owned(), route("/v1/sites", "127.0.0.1:8100")),
             ("github".to_owned(), route("/v1/gh", "127.0.0.1:8092")),
+            ("chatgpt".to_owned(), route("/v1/chatgpt", "127.0.0.1:8096")),
             ("claude".to_owned(), route("/v1/claude", "127.0.0.1:8097")),
             ("threads".to_owned(), route("/v1/threads", "127.0.0.1:8101")),
             ("vault".to_owned(), route("/v1/vault", "127.0.0.1:8093")),

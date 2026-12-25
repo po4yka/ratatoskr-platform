@@ -40,11 +40,11 @@ service behind a route, see this. The decision is in [ADR-0015](../adr/0015-edge
 - Vault serves its reads and no capability document. Its section in `/v1/capabilities` therefore has
   `document: null` and stays stale, and Edge relays its routes all the same. The section alone tells a client that the
   deployment routes Vault (tests: `crates/public-api/tests/vault_routes.rs`).
-- The public document `openapi/openapi.json` describes the reads that clients use of `/v1/gh`, `/v1/claude`,
-  `/v1/threads`, `/v1/instagram`, `/v1/x` and `/v1/vault`, and the preview of a GitHub repository with the action on
+- The public document `openapi/openapi.json` describes the reads that clients use of `/v1/gh`, `/v1/chatgpt`,
+  `/v1/claude`, `/v1/threads`, `/v1/instagram`, `/v1/x` and `/v1/vault`, and the preview of a GitHub repository with the action on
   it. Edge has no handler for them and does not check the answers. The service owns the rules: `docs/specs/catalog-read-api.md` and
   `docs/specs/repository-interaction-api.md` of `ratatoskr-github`, and `docs/specs/read-routes.md` of each of the other
-  five repositories. A test compares each description with an example that the service produced
+  six repositories. A test compares each description with an example that the service produced
   (`tools/openapic/tests/service_examples.rs`).
 - A configuration with a route that is not in the table, or with another prefix or port, is refused.
 - A configuration violation names its route in `key` and `env_var`, one entry for each failed field: a wrong
