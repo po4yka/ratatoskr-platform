@@ -312,7 +312,9 @@ something is republishing an occurrence that already happened.
 - `PUT /v1/channel-digests/subscriptions/{channel_username}`, `POST /v1/channel-digests/runs` and the
   three `GET /v1/channel-digests/...` reads. The reads need `RATATOSKR__CHANNEL_DIGESTS__LISTENER`
   (loopback, `127.0.0.1:8098`) and `RATATOSKR__CHANNEL_DIGESTS__SERVICE_SECRET` in
-  `deploy/systemd/edge.conf.example`; without them the reads answer `503` and the commands still work.
+  `deploy/systemd/edge.conf.example`; without them the reads answer `503`, the
+  commands still work, and `channel_digests.manage` is absent from `GET /v1/capabilities`, so a client
+  does not offer the digests.
 - AI archive uploads: chunks up to 16 MiB are accepted, so keep
   `RATATOSKR__PUBLIC__MAX_BODY_BYTES` at least that large (the shipped value is 100 MiB; a deployment
   on the compiled 1 MiB default still cannot take chunks above 1 MiB). The archive ceiling is

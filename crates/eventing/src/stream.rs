@@ -557,7 +557,7 @@ pub const EDGE_INTERNAL_CONSUMERS: [FixedConsumerSpec; 5] = [
 
 /// Every durable the lag sampler describes: the fixed tables Edge creates, and Edge's own consumers.
 ///
-/// The tables are constants, 44 rows in total, so the `stream` and `durable` labels stay a bounded set.
+/// The tables are constants, 46 rows in total, so the `stream` and `durable` labels stay a bounded set.
 #[must_use]
 pub fn sampled_consumers() -> Vec<FixedConsumerSpec> {
     DOMAIN_CONSUMERS

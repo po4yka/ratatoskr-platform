@@ -421,3 +421,118 @@ async fn list_routes_pass_page_size_through() {
     task.abort();
     harness.cleanup().await.expect("cleanup");
 }
+
+/// Whether the document of `state` offers the digests now.
+async fn offered(state: &ApiState) -> bool {
+    let (status, _, body) = get_path(&app(state.clone()), "/v1/capabilities").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    body.get("capabilities")
+        .and_then(serde_json::Value::as_array)
+        .expect("the names")
+        .contains(&"channel_digests.manage".into())
+}
+
+/// The digest service with its readiness alone: `answer` to the bearer without an owner, `401` to
+/// everything else. It counts the requests.
+async fn start_ready_stub(
+    answer: Arc<Mutex<StatusCode>>,
+) -> (
+    std::net::SocketAddr,
+    Arc<Mutex<usize>>,
+    tokio::task::JoinHandle<()>,
+) {
+    let count = Arc::new(Mutex::new(0));
+    let counted = Arc::clone(&count);
+    let router = Router::new().route(
+        "/ready",
+        get(move |headers: HeaderMap| async move {
+            *counted.lock().expect("the count") += 1;
+            let bearer = format!("Bearer {SERVICE_SECRET}");
+            if headers
+                .get("authorization")
+                .is_none_or(|value| *value != *bearer)
+                || headers.contains_key("x-ratatoskr-owner-id")
+            {
+                return StatusCode::UNAUTHORIZED;
+            }
+            *answer.lock().expect("the answer")
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("a loopback listener");
+    let address = listener.local_addr().expect("a listener address");
+    let task = tokio::spawn(async move {
+        axum::serve(listener, router)
+            .await
+            .expect("the stub serves");
+    });
+    (address, count, task)
+}
+
+/// `channel_digests.manage` follows the last background probe of the service. The document is
+/// computed from that and asks nobody.
+#[tokio::test]
+async fn the_capability_follows_the_last_probe_of_the_digest_service() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    seed(harness.pool()).await;
+    let answer = Arc::new(Mutex::new(StatusCode::OK));
+    let (address, count, task) = start_ready_stub(Arc::clone(&answer)).await;
+    let state = state_with(&harness, Some(address));
+
+    assert!(!offered(&state).await, "nobody has probed the service yet");
+    assert_eq!(*count.lock().expect("the count"), 0, "a request probed it");
+
+    state.refresh_channel_digests().await;
+    assert!(offered(&state).await);
+    assert_eq!(*count.lock().expect("the count"), 1, "a request probed it");
+
+    *answer.lock().expect("the answer") = StatusCode::SERVICE_UNAVAILABLE;
+    state.refresh_channel_digests().await;
+    assert!(!offered(&state).await, "the service is not ready");
+
+    *answer.lock().expect("the answer") = StatusCode::OK;
+    state.refresh_channel_digests().await;
+    assert!(offered(&state).await, "the service is back");
+
+    task.abort();
+    task.await.expect_err("the stub is aborted");
+    state.refresh_channel_digests().await;
+    assert!(!offered(&state).await, "nobody listens");
+    harness.cleanup().await.expect("cleanup");
+}
+
+/// The other conditions: the bus that takes the commands, the database, a configured listener, and
+/// the secret that the service accepts.
+#[tokio::test]
+async fn the_capability_needs_the_bus_the_database_the_listener_and_the_right_secret() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    seed(harness.pool()).await;
+    let (address, _, task) = start_ready_stub(Arc::new(Mutex::new(StatusCode::OK))).await;
+    let healthy = state_with(&harness, Some(address));
+    healthy.refresh_channel_digests().await;
+    assert!(offered(&healthy).await);
+
+    let mut without_bus = healthy.clone();
+    without_bus.bus_configured = false;
+    assert!(!offered(&without_bus).await);
+
+    healthy.health.set_database_reachable(false);
+    assert!(!offered(&healthy).await);
+    healthy.health.set_database_reachable(true);
+
+    let without_listener = state_with(&harness, None);
+    without_listener.refresh_channel_digests().await;
+    assert!(!offered(&without_listener).await);
+
+    let mut wrong_secret = state_with(&harness, Some(address));
+    wrong_secret.channel_digests = Some(Arc::new(ChannelDigestsClient::new(
+        address,
+        SecretString::from("another-secret-0123456789"),
+    )));
+    wrong_secret.refresh_channel_digests().await;
+    assert!(!offered(&wrong_secret).await);
+
+    task.abort();
+    harness.cleanup().await.expect("cleanup");
+}

@@ -217,6 +217,10 @@ a partial or unrelated document cannot enable either route family. The cross-rep
 (`RATATOSKR__GATEWAY__ROUTES__NOTES__*`). The notes service serves no capability document, so the
 name follows the route and not a sample of notes.
 
+`channel_digests.manage` appears while the database is reachable, the bus and
+`RATATOSKR__CHANNEL_DIGESTS__LISTENER` are configured, and the digest service answered the last background
+probe as ready ([docs/specs/channel-digests.md](docs/specs/channel-digests.md)).
+
 `sites.manage` appears while the database is reachable and the deployment routes the sites service
 (`RATATOSKR__GATEWAY__ROUTES__SITES__*`), by the same rule. The routes behind it still need the owner
 (ADR-0017).
