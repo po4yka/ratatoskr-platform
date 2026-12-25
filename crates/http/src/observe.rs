@@ -45,15 +45,17 @@ pub struct RequestContext {
 /// Layer order, outermost first — the argument order below is reversed because `Router::layer`
 /// wraps what it is applied to:
 ///
-/// 1. [`observe`], the one middleware;
-/// 2. `CatchPanicLayer`, so a panic is caught INSIDE the request span and logged with its
+/// 1. `read_the_rest`, which reads the body that a refusal left, so that the refusal arrives. It is
+///    outside the time limit and the metrics, because the request is done;
+/// 2. [`observe`], the one middleware;
+/// 3. `CatchPanicLayer`, so a panic is caught INSIDE the request span and logged with its
 ///    correlation;
-/// 3. `TimeoutLayer::with_status_code`, which makes 504 a parameter rather than the layer's
+/// 4. `TimeoutLayer::with_status_code`, which makes 504 a parameter rather than the layer's
 ///    hardcoded 408 — Edge is a gateway, so a slow request is a slow upstream;
-/// 4. `RequestBodyLimitLayer`, which rejects on `content-length` before the inner service runs;
-/// 5. the fallback, which is the only route milestone 1 has.
+/// 5. `RequestBodyLimitLayer`, which rejects on `content-length` before the inner service runs;
+/// 6. the fallback, which is the only route milestone 1 has.
 ///
-/// The middleware sits outside everything, so it has the last word on every byte that leaves the
+/// The middleware sits outside everything that answers, so it has the last word on every byte that leaves the
 /// process — including responses that framework code produced, which no handler-level convention
 /// can reach.
 ///
@@ -80,6 +82,9 @@ pub fn public_router(state: Arc<HttpState>, config: &PublicConfig, routes: Route
         ))
         .layer(CatchPanicLayer::custom(fault::panic_response))
         .layer(axum::middleware::from_fn_with_state(state, observe))
+        .layer(axum::middleware::from_fn(
+            crate::early_answer::read_the_rest,
+        ))
 }
 
 /// The one middleware on the public router. SEVEN numbered responsibilities and no eighth.

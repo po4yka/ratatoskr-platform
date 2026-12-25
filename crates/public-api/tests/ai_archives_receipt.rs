@@ -36,6 +36,9 @@ use support::{
     seed_device, send, sha256_hex, state,
 };
 
+/// The size of a chunk of a larger archive.
+const CHUNK: u32 = 1024 * 1024;
+
 /// Three chunks, the last one short, so the forwarded body is assembled from more than one frame.
 fn multi_chunk_archive() -> Vec<u8> {
     (0..150_000_u32)
@@ -407,4 +410,71 @@ async fn an_upstream_401_leaves_the_operation_open() {
     assert_eq!(upload.session_state().await, "open");
     assert!(upload.staged());
     upload.finish().await;
+}
+
+/// A receiver that knows from the headers that it does not take the archive says so before it reads
+/// the archive. The refusal has to arrive although nobody reads the bytes, and it ends the operation.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_refusal_before_the_archive_is_read_ends_the_operation() {
+    let refusing = Router::new().route(
+        "/v1/ai-archives/receipt",
+        post(|_: axum::extract::Request| async {
+            (
+                StatusCode::CONFLICT,
+                axum::Json(serde_json::json!({
+                    "code": "chatgpt.receipt.ended",
+                    "message": "This import has ended.",
+                    "retryable": false,
+                })),
+            )
+        }),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
+    let address = listener.local_addr().expect("an address");
+    let task = tokio::spawn(async move { axum::serve(listener, refusing).await });
+    let harness = TestDatabase::create().await.expect("a test database");
+    let device_id = seed_device(harness.pool()).await;
+    let api = app(state(&harness, address));
+    let credential = device_credential(&api, device_id).await;
+    let archive: Vec<u8> = multi_chunk_archive().repeat(40);
+
+    for attempt in 0..5 {
+        let (operation_id, uploads_path, token) = prepare_and_open(
+            &api,
+            &credential,
+            &format!("early-refusal-{attempt}"),
+            &sha256_hex(&archive),
+            archive.len(),
+            CHUNK,
+        )
+        .await;
+        for (index, chunk) in archive.chunks(CHUNK as usize).enumerate() {
+            let index = u32::try_from(index).expect("a chunk index");
+            let stored = put_chunk(
+                &api,
+                &credential,
+                &uploads_path,
+                &token,
+                index,
+                chunk.to_vec(),
+            )
+            .await;
+            assert_eq!(stored, StatusCode::OK, "chunk {index}");
+        }
+
+        let (status, refusal) =
+            send(&api, finalize_request(&uploads_path, &token, &credential)).await;
+        assert_eq!(status, StatusCode::CONFLICT, "attempt {attempt}: {refusal}");
+        assert_eq!(refusal["code"], "chatgpt.receipt.ended");
+        let ended: String =
+            sqlx::query_scalar("select status from operations.operations where operation_id = $1")
+                .bind(operation_id.parse::<uuid::Uuid>().expect("an operation id"))
+                .fetch_one(harness.pool())
+                .await
+                .expect("the operation");
+        assert_eq!(ended, "failed");
+    }
+
+    task.abort();
+    harness.cleanup().await.expect("cleanup");
 }

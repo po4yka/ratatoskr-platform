@@ -128,6 +128,9 @@ Tests: `crates/public-api/tests/archive_deliveries.rs`.
 | `401` or `407` | Edge answers `502` and the transfer stays open, because a gateway never relays these two. |
 | `408`, `429`, `5xx`, unreachable or timeout | The session stays `open`, the operation stays `accepted`, and the staged bytes stay. A later finalize can succeed. |
 
+A refusal that the importer gives before it reads the archive arrives too
+([how](edge-gateway.md#an-answer-before-the-whole-request)).
+
 The stored error of a refused delivery is generic and holds nothing from the importer's answer.
 
 ## Room on the host

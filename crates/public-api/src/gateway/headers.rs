@@ -93,6 +93,8 @@ fn cleaned(headers: &HeaderMap) -> HeaderMap {
                     | &AUTHORIZATION
                     | &COOKIE
                     | &HOST
+                    // Edge asks the service itself, in `patient`.
+                    | &http::header::EXPECT
                     | &http::header::PROXY_AUTHENTICATE
                     | &http::header::PROXY_AUTHORIZATION
                     | &http::header::TE
