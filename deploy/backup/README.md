@@ -232,9 +232,13 @@ configuration archive overwrites `/etc` paths by design.
 ### Restore the files of the services
 
 The database comes first, and no service runs before the files are back. The private age key stays on
-the computer of the owner, so that computer decrypts. It needs a checkout of this repository, Python
-3.11 or newer, `age`, AWS CLI v2, the recovery-only S3 credential in the environment (`RATATOSKR_OFFHOST_BUCKET`,
-`RATATOSKR_OFFHOST_PREFIX` when it is set on the host, and the AWS variables), and room for all files.
+the computer of the owner, so that computer decrypts. A Mac is enough, and nothing here needs a GNU
+tool: `brew install python age awscli`. The computer needs
+
+- a checkout of this repository and Python 3.11 or newer; the Python that macOS brings is older;
+- the recovery-only S3 credential in the environment: `RATATOSKR_OFFHOST_BUCKET`, the AWS variables of
+  `offhost-backup.env.example`, and `RATATOSKR_OFFHOST_PREFIX` when the host sets it;
+- room for all files.
 
 1. Download, decrypt and check. Take the same day as for the dump, and a folder outside every Git checkout,
    because the files are private data in the clear:
@@ -247,6 +251,21 @@ the computer of the owner, so that computer decrypts. It needs a checkout of thi
    `PASS` means that every file of the list is there with the right digest. `FAIL` names each file that
    is missing; the others are there and can go to the host. The same command again goes on where it
    ended. A new day needs a new folder.
+
+   A night can have a dump and no list, for example while the first run still goes on. `fetch` then
+   takes the first list of a later night, which has the files of the dump too. When the host was lost
+   before that, it takes the last older list and prints a `WARNING`. The packs that were sent after that
+   list are in the bucket all the same. Get each of them by hand, also when there is no list at all,
+   **after** the last `fetch`; the next step checks every file:
+
+   ```bash
+   mkdir -p ~/ratatoskr-restored-files
+   prefix="${RATATOSKR_OFFHOST_PREFIX:-ratatoskr-platform}"
+   aws s3 ls "s3://$RATATOSKR_OFFHOST_BUCKET/$prefix/files/packs/"
+   aws s3 cp "s3://$RATATOSKR_OFFHOST_BUCKET/$prefix/files/packs/NAME.tar.age" - |
+     age --decrypt --identity /secure/offhost-recovery.agekey |
+     tar -xf - -C ~/ratatoskr-restored-files
+   ```
 2. Send the files to the new host. The playbook has made the blob roots by then:
 
    ```bash

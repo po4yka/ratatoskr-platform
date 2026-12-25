@@ -2,6 +2,7 @@
 """Copy the files of the services off the host, encrypted.
 
     ratatoskr-offhost-files.py send [--dry-run]                              on the host, daily
+    ratatoskr-offhost-files.py clean                                         after a killed run
     ratatoskr-offhost-files.py fetch [--date DAY] --identity FILE --out DIR  where the age key is
     ratatoskr-offhost-files.py stream DIR                                    there too, to stdout
     ratatoskr-offhost-files.py unpack                                        on the new host, from stdin
@@ -108,6 +109,11 @@ class Settings(NamedTuple):
             os.environ.get("RATATOSKR_OFFHOST_PREFIX") or "ratatoskr-platform",
             required("RATATOSKR_OFFHOST_AGE_RECIPIENT", ("send",)),
         )
+
+    @property
+    def stage(self):
+        """Where a pack is until its upload."""
+        return self.state_dir / "stage"
 
     @property
     def target(self):
@@ -344,7 +350,7 @@ def send(settings, dry_run):
         return 0
 
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(started))
-    stage = settings.state_dir / "stage"
+    stage = settings.stage
     shutil.rmtree(stage, ignore_errors=True)
     stage.mkdir(mode=0o700)
     packs = sent = 0
@@ -614,6 +620,7 @@ def main(arguments):
     commands = parser.add_subparsers(dest="command", required=True)
     sending = commands.add_parser("send", help="on the host: encrypt and upload what is new")
     sending.add_argument("--dry-run", action="store_true", help="say what would be sent, and change nothing")
+    commands.add_parser("clean", help="remove the pack that a killed run left on the disk")
     fetching = commands.add_parser("fetch", help="where the age key is: download, decrypt and check the files")
     fetching.add_argument("--date", type=day_of_a_set, help="the UTC day of the dump that you restore, YYYY-MM-DD")
     fetching.add_argument("--identity", type=pathlib.Path, required=True, help="the file with the private age key")
@@ -628,6 +635,10 @@ def main(arguments):
             return stream_files(options.folder)
         if options.command == "unpack":
             return unpack(settings)
+        if options.command == "clean":
+            with only_run(settings.state_dir):
+                shutil.rmtree(settings.stage, ignore_errors=True)
+            return 0
         for command in ("age", "aws"):
             if shutil.which(command) is None:
                 raise Failure(f"missing required command: {command}", 69)
@@ -636,7 +647,11 @@ def main(arguments):
         if options.dry_run:
             return send(settings, dry_run=True)
         with only_run(settings.state_dir):
-            return send(settings, dry_run=False)
+            try:
+                return send(settings, dry_run=False)
+            finally:
+                # Up to the size of the largest file, on the disk of PostgreSQL. After a kill `clean` does it.
+                shutil.rmtree(settings.stage, ignore_errors=True)
     except (Failure, OSError, tarfile.TarError) as error:
         say(error, sys.stderr)
         return getattr(error, "code", 1)

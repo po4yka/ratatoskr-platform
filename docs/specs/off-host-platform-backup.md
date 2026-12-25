@@ -75,7 +75,9 @@ Pi, and how a restore is tested. Operators follow [deploy/backup/README.md](../.
 - One run at a time: a second one exits 75. Neither the dump nor its copy waits for this job.
 - It runs as root with the capability to read every file and no other one. It writes only to
   `/mnt/nvme/backups/ratatoskr/offhost-files`; its temporary files are in memory.
-- A run that is cut off keeps its finished packs and makes no list. The next run removes the rest and goes on.
+- A run that is cut off keeps its finished packs and makes no list. The next run goes on from there.
+- Each run removes its unfinished pack from the disk when it ends, also after a failure. After a kill the unit does it
+  with `clean`, which leaves the pack of another run alone.
 - `last-complete` in the same folder has the time of the last run without a problem. A failed run leaves it as it was,
   ends the unit with an error and names each problem in the journal. **Until the monitoring stack exists, a failure
   tells nobody.**
@@ -87,7 +89,8 @@ The private age key is never on the host, so a restore has two halves. Neither w
 - `fetch --identity FILE --out DIR` runs where the key is. It downloads the packs that one list names, decrypts them
   and writes each file only when its bytes have the digest in its name.
 - With `--date DAY` it takes the first list that is not older than the newest dump of that UTC day. When there is none it
-  takes the newest list and prints a warning. Without a date it takes the newest list. A day without a dump is refused.
+  takes the newest list and prints a warning. Without a date it takes the newest list. A day without a dump is refused,
+  and so is a bucket without a list. A pack without a list opens with `age` and any `tar`, and `stream` checks its files.
 - A pack that is absent or damaged does not stop it. It names each file that is missing, also those that the host could
   not send, and ends with `FAIL` and exit 1. A second run downloads only packs with files that are still missing.
 - It refuses a folder with files that the list does not name, because a deleted file would come back with them.
