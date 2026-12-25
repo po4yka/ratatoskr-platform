@@ -21,6 +21,7 @@ use ratatoskr_operational_contracts::{
     SCHEDULES_INSPECT_CAPABILITY,
 };
 
+use crate::archives::family::Family;
 use crate::{ApiState, Principal};
 
 /// The major version of this surface, as a client reads it. `ARCHITECTURE.md` S12.
@@ -103,6 +104,13 @@ pub async fn read(State(state): State<Arc<ApiState>>, principal: Principal) -> R
         .map(Capability::as_str)
         .collect();
 
+    // The session decides who may send an AI archive, and the routes hide themselves from the rest.
+    if capabilities.iter().any(|name| is_ai_archive(name))
+        && Family::AiArchive.owner(&state, principal).await.is_err()
+    {
+        capabilities.retain(|name| !is_ai_archive(name));
+    }
+
     if deployment.database_reachable {
         let owner = match platform_identity::grant::holds(
             state.database.pool(),
@@ -142,6 +150,10 @@ pub async fn read(State(state): State<Arc<ApiState>>, principal: Principal) -> R
         }),
     )
         .into_response()
+}
+
+fn is_ai_archive(name: &str) -> bool {
+    name == Capability::AiArchivesChatgpt.as_str() || name == Capability::AiArchivesClaude.as_str()
 }
 
 /// How this route is described in the generated `OpenAPI` document.

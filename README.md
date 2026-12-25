@@ -229,6 +229,10 @@ probe as ready ([docs/specs/channel-digests.md](docs/specs/channel-digests.md)).
 service of the provider answers its probe as a receiver, and the operation reports are read
 ([docs/specs/social-export-acceptance.md](docs/specs/social-export-acceptance.md)).
 
+`ai_archives.chatgpt` and `ai_archives.claude` appear by the same rule for the importer of that provider, and only for
+a caller that may upload: a browser session or an export agent
+([docs/specs/ai-archive-acceptance.md](docs/specs/ai-archive-acceptance.md)).
+
 `sessions.passkeys` appears while the database is reachable and `RATATOSKR__IDENTITY__PASSKEY_RP_ID` is
 set (ADR-0019). The sign-in page has no session and cannot read the capabilities, so it learns the same
 from the `404` of the challenge route.

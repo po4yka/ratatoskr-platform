@@ -121,7 +121,7 @@ pub struct ApiState {
     pub gateway: gateway::Gateway,
     /// Private durable root for operation-owned archive staging.
     pub archive_staging_root: Arc<PathBuf>,
-    /// The largest archive a device may prepare, in bytes (`archive_staging.max_archive_bytes`).
+    /// The largest archive a caller may prepare, in bytes (`archive_staging.max_archive_bytes`).
     pub archive_max_bytes: u64,
     /// How the free space of the staging volume is measured.
     pub archive_free_bytes: Arc<archives::staging::FreeBytes>,
@@ -218,6 +218,8 @@ impl ApiState {
             notes_route_configured: self.gateway.routes().contains_key("notes"),
             passkeys_configured: self.passkeys.is_some(),
             sites_route_configured: self.gateway.routes().contains_key(sites::SERVICE),
+            chatgpt_archives_ready: self.takes_archives("chatgpt"),
+            claude_archives_ready: self.takes_archives("claude"),
             instagram_exports_ready: self.takes_archives("instagram"),
             threads_exports_ready: self.takes_archives("threads"),
         }

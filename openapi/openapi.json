@@ -33,11 +33,6 @@
             "const": "data_export",
             "description": "Parsed out of a provider data export the user supplied.",
             "type": "string"
-          },
-          {
-            "const": "legacy_import",
-            "description": "Carried over from the retired monolith's stored state.",
-            "type": "string"
           }
         ]
       },
@@ -546,6 +541,46 @@
         ],
         "type": "object"
       },
+      "ChannelDigestCitation": {
+        "description": "Reference of one immutable post revision that a recap cites,\n`channel-post-revision:<uuid>`. The manifest calls the same value `revision_ref`.",
+        "examples": [
+          "channel-post-revision:018f0000-0000-7000-8000-000000000b01"
+        ],
+        "maxLength": 58,
+        "pattern": "^channel-post-revision:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        "title": "ChannelDigestCitation",
+        "type": "string"
+      },
+      "ChannelDigestCitedSource": {
+        "additionalProperties": true,
+        "description": "Where one cited post revision comes from. It never carries the text of the post.",
+        "properties": {
+          "channel_username": {
+            "$ref": "#/components/schemas/ChannelUsername",
+            "description": "Public username of the channel that published the post."
+          },
+          "citation": {
+            "$ref": "#/components/schemas/ChannelDigestCitation",
+            "description": "The cited revision, spelled as in the recap."
+          },
+          "public_link": {
+            "$ref": "#/components/schemas/ChannelPostLink",
+            "description": "Public address of the post."
+          },
+          "published_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "Instant of publication according to Telegram."
+          }
+        },
+        "required": [
+          "citation",
+          "channel_username",
+          "published_at",
+          "public_link"
+        ],
+        "type": "object",
+        "x-ratatoskr-unknown-policy": "preserve"
+      },
       "ChannelDigestFailureClass": {
         "description": "Content-free operational class explaining why a digest run or result failed, such as\n`provider_unavailable` or `manifest_invalid`.\n\nOpen on purpose: the digest service owns the vocabulary and a consumer treats an\nunrecognized class as opaque display text.",
         "examples": [
@@ -577,10 +612,190 @@
           }
         ]
       },
+      "ChannelDigestPageCursor": {
+        "description": "Opaque continuation of a listing. Only the digest service reads what is inside.",
+        "examples": [
+          "MjAyNi0wOC0yNlQwNjowMDowMFo"
+        ],
+        "maxLength": 512,
+        "pattern": "^[A-Za-z0-9_-]{1,512}$",
+        "title": "ChannelDigestPageCursor",
+        "type": "string"
+      },
+      "ChannelDigestRecapCoverage": {
+        "description": "Exact source coverage reported by one successful recap.",
+        "properties": {
+          "channel_count": {
+            "$ref": "#/components/schemas/DigestChannelCount",
+            "description": "Public channels represented by the included sources."
+          },
+          "included_count": {
+            "description": "Complete source revisions included in provider context.",
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "omitted_count": {
+            "description": "Complete source revisions omitted under the context budget.",
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "selected_count": {
+            "$ref": "#/components/schemas/DigestSourceCount",
+            "description": "Verified source revisions selected from the manifest."
+          }
+        },
+        "required": [
+          "selected_count",
+          "included_count",
+          "omitted_count",
+          "channel_count"
+        ],
+        "type": "object"
+      },
       "ChannelDigestRecapDocument": {
         "additionalProperties": true,
-        "description": "The recap of a digest result: an opaque JSON object owned by Knowledge.\n\nThe digest service relays the object after checking its identity and digest against the stored\ncompletion fact, and never interprets it. The contract names it so that an absent recap is a\ntyped optional member; its members are Knowledge's to define. On the wire it is exactly the\nobject, with no wrapper member.",
-        "type": "object"
+        "description": "The recap of a digest result, written by Knowledge.\n\nThe digest service relays it after checking its identity and digest against the stored\ncompletion fact. The texts are generated from public posts and are untrusted. The further\nmembers that Knowledge stores, such as its contract, prompt and context versions and the\nmanifest digest, stay in `extensions`. A length counts characters, not bytes.",
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/ChannelDigestRecapCoverage",
+            "description": "How many of the selected posts the recap is based on."
+          },
+          "headline": {
+            "description": "Headline, 1 to 160 characters.",
+            "maxLength": 160,
+            "minLength": 1,
+            "type": "string"
+          },
+          "notable_items": {
+            "description": "At most 5 items that stand out. Can be empty.",
+            "items": {
+              "$ref": "#/components/schemas/ChannelDigestRecapNotableItem"
+            },
+            "maxItems": 5,
+            "type": "array"
+          },
+          "output_language": {
+            "$ref": "#/components/schemas/OutputLanguage",
+            "description": "Language of the texts, the one that the run asked for."
+          },
+          "overview": {
+            "description": "Overview of the whole window, 1 to 1600 characters.",
+            "maxLength": 1600,
+            "minLength": 1,
+            "type": "string"
+          },
+          "topics": {
+            "description": "The 1 to 5 topics.",
+            "items": {
+              "$ref": "#/components/schemas/ChannelDigestRecapTopic"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "type": "array"
+          },
+          "warnings": {
+            "description": "At most 10 warnings. Can be empty.",
+            "items": {
+              "$ref": "#/components/schemas/ChannelDigestRecapWarning"
+            },
+            "maxItems": 10,
+            "type": "array"
+          }
+        },
+        "required": [
+          "output_language",
+          "headline",
+          "overview",
+          "topics",
+          "notable_items",
+          "coverage",
+          "warnings"
+        ],
+        "type": "object",
+        "x-ratatoskr-unknown-policy": "preserve"
+      },
+      "ChannelDigestRecapNotableItem": {
+        "additionalProperties": true,
+        "description": "One item of a recap that stands out.",
+        "properties": {
+          "citations": {
+            "description": "The 1 to 10 revisions that the summary rests on.",
+            "items": {
+              "$ref": "#/components/schemas/ChannelDigestCitation"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "type": "array"
+          },
+          "summary": {
+            "description": "What the cited posts say about it, 1 to 320 characters.",
+            "maxLength": 320,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": {
+            "description": "Title of the item, 1 to 160 characters.",
+            "maxLength": 160,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "summary",
+          "citations"
+        ],
+        "type": "object",
+        "x-ratatoskr-unknown-policy": "preserve"
+      },
+      "ChannelDigestRecapTopic": {
+        "additionalProperties": true,
+        "description": "One topic of a recap.",
+        "properties": {
+          "citations": {
+            "description": "The 1 to 10 revisions that the summary rests on.",
+            "items": {
+              "$ref": "#/components/schemas/ChannelDigestCitation"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "type": "array"
+          },
+          "label": {
+            "description": "Name of the topic, 1 to 80 characters.",
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "summary": {
+            "description": "What the cited posts say about it, 1 to 400 characters.",
+            "maxLength": 400,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "summary",
+          "citations"
+        ],
+        "type": "object",
+        "x-ratatoskr-unknown-policy": "preserve"
+      },
+      "ChannelDigestRecapWarning": {
+        "description": "Something that a reader of a recap should know, without content.\n\nKnowledge writes `partial_acquisition`, `context_omitted_sources`, `conflicting_sources`,\n`edited_sources` and `limited_evidence`.\n\nOpen on purpose: Knowledge owns the vocabulary, and a consumer shows an unrecognized\nwarning in a generic way.",
+        "examples": [
+          "partial_acquisition",
+          "limited_evidence"
+        ],
+        "maxLength": 64,
+        "pattern": "^[a-z][a-z0-9_]{0,63}$",
+        "title": "ChannelDigestRecapWarning",
+        "type": "string"
       },
       "ChannelDigestResultId": {
         "description": "Canonical channel-digest UUID identity.",
@@ -593,6 +808,17 @@
         "additionalProperties": true,
         "description": "Response of `GET /v1/results`: the owner's results, newest first, summaries only.",
         "properties": {
+          "next_cursor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChannelDigestPageCursor"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cursor of the next page, sent back as `cursor`. Absent on the last page."
+          },
           "results": {
             "description": "The result summaries in this page.",
             "items": {
@@ -619,6 +845,10 @@
             "$ref": "#/components/schemas/ChannelDigestOutcome",
             "description": "How the result ended."
           },
+          "output_language": {
+            "$ref": "#/components/schemas/OutputLanguage",
+            "description": "Language that the run asked for, also when the result failed."
+          },
           "result_id": {
             "$ref": "#/components/schemas/ChannelDigestResultId",
             "description": "Identity of the result."
@@ -637,12 +867,23 @@
               }
             ],
             "description": "Why a failed result failed. Present exactly for failed results."
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/ChannelDigestRunTriggerKind",
+            "description": "What started the run."
+          },
+          "window": {
+            "$ref": "#/components/schemas/DigestWindow",
+            "description": "Closed-open publication window that the run covered."
           }
         },
         "required": [
           "result_id",
           "run_id",
           "outcome",
+          "window",
+          "output_language",
+          "trigger",
           "created_at"
         ],
         "type": "object",
@@ -650,10 +891,10 @@
       },
       "ChannelDigestResultView": {
         "additionalProperties": true,
-        "description": "Response of `GET /v1/results/{result_id}`.\n\nA completed or partial result carries the local linkage and the Knowledge-owned recap, which\nthe digest service returns only after the analysis identity and digest match the stored\ncompletion fact. A failed result is local and minimized to `result_id`, `run_id`, `outcome`\nand `safe_failure_class`. Absent optionals are not serialized.",
+        "description": "Response of `GET /v1/results/{result_id}`.\n\nA completed or partial result carries the local linkage and the Knowledge-owned recap, which\nthe digest service returns only after the analysis identity and digest match the stored\ncompletion fact. A failed result is local and has none of it: only the members of a\nsummary, with `safe_failure_class`. Absent optionals are not serialized.",
         "properties": {
           "citation_count": {
-            "description": "Number of citations the recap carries. Absent for a failed result.",
+            "description": "Number of sources that went into the context of the recap, the same as\n`coverage.included_count`. It is not the number of citations. Absent for a failed result.",
             "format": "uint16",
             "maximum": 65535,
             "minimum": 0,
@@ -662,9 +903,17 @@
               "null"
             ]
           },
+          "created_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "Instant the digest service recorded the result, on its own clock."
+          },
           "outcome": {
             "$ref": "#/components/schemas/ChannelDigestOutcome",
             "description": "How the result ended."
+          },
+          "output_language": {
+            "$ref": "#/components/schemas/OutputLanguage",
+            "description": "Language that the run asked for, also when the result failed."
           },
           "recap": {
             "anyOf": [
@@ -675,7 +924,7 @@
                 "type": "null"
               }
             ],
-            "description": "The recap itself, an opaque JSON object owned by Knowledge. Absent for a failed result."
+            "description": "The recap itself, written by Knowledge. Absent for a failed result."
           },
           "recap_id": {
             "description": "Knowledge's analysis identity of the recap, a bare canonical UUID. Absent for a failed\nresult.",
@@ -714,12 +963,32 @@
               }
             ],
             "description": "Why a failed result failed. Present exactly for failed results."
+          },
+          "sources": {
+            "description": "One entry for each cited revision that the digest service still knows, however often the recap\ncites it. A reader must accept a citation without an entry. The order has no meaning. Absent\nfor a failed result.",
+            "items": {
+              "$ref": "#/components/schemas/ChannelDigestCitedSource"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/ChannelDigestRunTriggerKind",
+            "description": "What started the run."
+          },
+          "window": {
+            "$ref": "#/components/schemas/DigestWindow",
+            "description": "Closed-open publication window that the run covered."
           }
         },
         "required": [
           "result_id",
           "run_id",
-          "outcome"
+          "outcome",
+          "window",
+          "output_language",
+          "trigger",
+          "created_at"
         ],
         "type": "object",
         "x-ratatoskr-unknown-policy": "preserve"
@@ -730,6 +999,21 @@
         "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
         "title": "ChannelDigestRunId",
         "type": "string"
+      },
+      "ChannelDigestRunTriggerKind": {
+        "description": "What started a digest run. The words are the `kind` of\n[`ChannelDigestRunTrigger`](crate::ChannelDigestRunTrigger).",
+        "oneOf": [
+          {
+            "const": "on_demand",
+            "description": "The user asked for the digest.",
+            "type": "string"
+          },
+          {
+            "const": "scheduled",
+            "description": "The schedule of the digests was due.",
+            "type": "string"
+          }
+        ]
       },
       "ChannelDigestSubscriptionId": {
         "description": "Canonical channel-digest UUID identity.",
@@ -742,6 +1026,17 @@
         "additionalProperties": true,
         "description": "Response of `GET /v1/subscriptions`: the owner's subscriptions, newest first.",
         "properties": {
+          "next_cursor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChannelDigestPageCursor"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cursor of the next page, sent back as `cursor`. Absent on the last page."
+          },
           "subscriptions": {
             "description": "The subscriptions in this page.",
             "items": {
@@ -768,6 +1063,21 @@
             "description": "Whether the subscription currently feeds digest runs.",
             "type": "boolean"
           },
+          "read_state": {
+            "$ref": "#/components/schemas/ChannelReadState",
+            "description": "What Telegram last answered about the channel."
+          },
+          "read_state_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Instant of the stored state, by the clock of the digest service. A later failure does not\nmove the instant of an answer. Absent exactly for `not_read_yet`; decoding refuses any other\ncombination."
+          },
           "subscription_id": {
             "$ref": "#/components/schemas/ChannelDigestSubscriptionId",
             "description": "Identity of the subscription."
@@ -776,10 +1086,46 @@
         "required": [
           "subscription_id",
           "channel_username",
-          "enabled"
+          "enabled",
+          "read_state"
         ],
         "type": "object",
         "x-ratatoskr-unknown-policy": "preserve"
+      },
+      "ChannelPostLink": {
+        "description": "Public address of one post, `https://t.me/<username>/<message_id>`, without a query or a\nfragment. The post can be gone from Telegram.",
+        "examples": [
+          "https://t.me/example_channel/1234"
+        ],
+        "maxLength": 65,
+        "pattern": "^https://t\\.me/[a-z][a-z0-9_]{4,31}/[1-9][0-9]{0,18}$",
+        "title": "ChannelPostLink",
+        "type": "string"
+      },
+      "ChannelReadState": {
+        "description": "What Telegram last answered about the channel of a subscription.\n\nIt is a state of the subscription and not of the channel: only the runs of its owner count. A\nfailure or a delay of Telegram keeps an earlier answer. Closed on purpose: a client branches on\nit to tell the user whether the username has to be corrected.",
+        "oneOf": [
+          {
+            "const": "not_read_yet",
+            "description": "No run of the owner has asked Telegram yet.",
+            "type": "string"
+          },
+          {
+            "const": "available",
+            "description": "Telegram resolved the name to a public channel. Its posts can still have failed to load.",
+            "type": "string"
+          },
+          {
+            "const": "not_found",
+            "description": "Telegram knows no public channel with this username.",
+            "type": "string"
+          },
+          {
+            "const": "unavailable",
+            "description": "Every request failed or was delayed, and Telegram has never answered for this subscription.",
+            "type": "string"
+          }
+        ]
       },
       "ChannelUsername": {
         "description": "Canonical lowercase public Telegram channel username.",
@@ -2336,6 +2682,13 @@
           }
         ]
       },
+      "DigestChannelCount": {
+        "description": "Positive bounded channel-digest count.",
+        "maximum": 20,
+        "minimum": 1,
+        "title": "DigestChannelCount",
+        "type": "integer"
+      },
       "DigestHex": {
         "description": "Lowercase hexadecimal bytes of a content digest.",
         "examples": [
@@ -2345,6 +2698,32 @@
         "pattern": "^[0-9a-f]{64}$",
         "title": "DigestHex",
         "type": "string"
+      },
+      "DigestSourceCount": {
+        "description": "Positive bounded channel-digest count.",
+        "maximum": 100,
+        "minimum": 1,
+        "title": "DigestSourceCount",
+        "type": "integer"
+      },
+      "DigestWindow": {
+        "additionalProperties": false,
+        "description": "Closed-open UTC source window for one digest run.",
+        "properties": {
+          "end_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "Exclusive upper bound."
+          },
+          "start_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "Inclusive lower bound."
+          }
+        },
+        "required": [
+          "start_at",
+          "end_at"
+        ],
+        "type": "object"
       },
       "EntityRef": {
         "description": "A namespaced, polymorphic wire reference, serialized as `<kind>:<local_id>`. The kind vocabulary is open: an unrecognised kind is preserved verbatim. The local identity is opaque and need not be a UUID; when it is one it must be the canonical lowercase hyphenated spelling, so one identity has one reference. Equality is octet equality of `<kind>:<local_id>`: the kind is lowercase by grammar, and the local part is case-sensitive and never case-folded, because provider identities are case-significant. This rule is narrower than the `pattern` below, which cannot express it.",
@@ -6066,11 +6445,6 @@
             "const": "export_observation",
             "description": "A provider data export shows the item was saved at some point, without live authority.",
             "type": "string"
-          },
-          {
-            "const": "legacy_observation",
-            "description": "Migrated from the retired monolith; authority is as good as that record was.",
-            "type": "string"
           }
         ]
       },
@@ -9251,7 +9625,7 @@
     },
     "/v1/ai-archives/{provider}": {
       "post": {
-        "description": "Accepts immutable metadata for a registered export-agent archive and returns the operation-bound upload path. It does not mean that archive bytes have been received or imported.",
+        "description": "Accepts the size and the digest of an archive that the user exported from the provider, and returns the path that takes its bytes. It does not mean that bytes have been received or imported.\n\nTwo callers may send one: a paired export agent, and a browser session of the user. The archive of an agent belongs to its device, and the one of a browser to the user and to no device. Neither sees the transfer of the other. Offer the upload only while `GET /v1/capabilities` names `ai_archives.chatgpt` or `ai_archives.claude`.\n\nMake the idempotency key of a browser from the provider and the digest, for example `chatgpt:<sha256>`. A page that was closed then goes on when the user chooses the same file again: this route returns the same operation, the open returns the same session, and its status names the chunks that arrived. When the import has ended or was cancelled, use another key.",
         "operationId": "prepareAiArchive",
         "parameters": [
           {
@@ -9322,7 +9696,7 @@
                 }
               }
             },
-            "description": "The provider is unsupported or this is not a registered export-agent device."
+            "description": "The provider is unknown or takes no archives now, or this session is neither an export agent nor a browser session."
           },
           "409": {
             "content": {
@@ -9332,7 +9706,7 @@
                 }
               }
             },
-            "description": "The idempotency key is in use for different metadata."
+            "description": "The idempotency key is in use for different metadata, or by the other kind of caller: a browser and an export agent of one user need keys of their own."
           },
           "413": {
             "content": {
@@ -9343,6 +9717,25 @@
               }
             },
             "description": "The declared archive is larger than this deployment accepts. Permanent for this archive: retrying cannot help."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This caller has spent its request allowance. Each chunk counts. Nothing was stored, and the same request passes after the whole seconds of `Retry-After`.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "503": {
             "content": {
@@ -9443,7 +9836,7 @@
                 }
               }
             },
-            "description": "The bound operation is unavailable to this device."
+            "description": "The caller has no such operation."
           },
           "409": {
             "content": {
@@ -9454,6 +9847,25 @@
               }
             },
             "description": "The import was cancelled, with the code `platform.ai_archive.cancelled`, or it has ended in another way and would need a new session, with the code `platform.ai_archive.ended`. Both are permanent for this operation, and the operation says how it ended. An open also gets `409` when it contradicts the session that lives."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This caller has spent its request allowance. Each chunk counts. Nothing was stored, and the same request passes after the whole seconds of `Retry-After`.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "503": {
             "content": {
@@ -9563,7 +9975,7 @@
                 }
               }
             },
-            "description": "The bound session is unavailable to this device."
+            "description": "The caller has no such session."
           },
           "409": {
             "content": {
@@ -9584,6 +9996,25 @@
               }
             },
             "description": "The chunk is larger than the route accepts. Permanent for this chunk: retrying the same bytes cannot help."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This caller has spent its request allowance. Each chunk counts. Nothing was stored, and the same request passes after the whole seconds of `Retry-After`.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -9683,7 +10114,7 @@
                 }
               }
             },
-            "description": "The bound session is unavailable to this device."
+            "description": "The caller has no such session."
           },
           "409": {
             "content": {
@@ -9694,6 +10125,25 @@
               }
             },
             "description": "The import was cancelled, with the code `platform.ai_archive.cancelled`. Permanent for this operation. A chunk also gets `409` when it contradicts what is stored."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This caller has spent its request allowance. Each chunk counts. Nothing was stored, and the same request passes after the whole seconds of `Retry-After`.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "502": {
             "content": {
@@ -9783,7 +10233,7 @@
                 }
               }
             },
-            "description": "The bound session is unavailable to this device."
+            "description": "The caller has no such session."
           },
           "409": {
             "content": {
@@ -9794,6 +10244,25 @@
               }
             },
             "description": "The import was cancelled, with the code `platform.ai_archive.cancelled`. Permanent for this operation. A chunk also gets `409` when it contradicts what is stored."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This caller has spent its request allowance. Each chunk counts. Nothing was stored, and the same request passes after the whole seconds of `Retry-After`.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -10555,7 +11024,7 @@
     },
     "/v1/channel-digests/results": {
       "get": {
-        "description": "Summaries of the caller's digest results, newest first, without recap content. Read from the digest service on the caller's behalf; the response is never cached.",
+        "description": "Summaries of the caller's digest results, newest first, without recap content. Each one has the window, the language and the trigger of its run, also when it failed. Read from the digest service on the caller's behalf; the response is never cached.",
         "operationId": "listChannelDigestResults",
         "parameters": [
           {
@@ -10565,6 +11034,15 @@
             "required": false,
             "schema": {
               "format": "uint32",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the page before, unchanged. Absent for the first page. A page without `next_cursor` is the last one.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -10588,7 +11066,7 @@
                 }
               }
             },
-            "description": "An invalid page size."
+            "description": "An invalid page size, or a cursor that no page returned."
           },
           "401": {
             "content": {
@@ -10647,7 +11125,7 @@
     },
     "/v1/channel-digests/results/{result_id}": {
       "get": {
-        "description": "One of the caller's digest results, with its recap when it has one. A result that does not exist and one that belongs to someone else are the same 404. The response is never cached.",
+        "description": "One of the caller's digest results, with its recap when it has one. The texts of the recap are generated from public posts and are untrusted. `sources` says where a cited post comes from; a citation can have no source there. A result that does not exist and one that belongs to someone else are the same 404. The response is never cached.",
         "operationId": "getChannelDigestResult",
         "parameters": [
           {
@@ -10749,7 +11227,7 @@
     },
     "/v1/channel-digests/runs": {
       "post": {
-        "description": "Accepts the request durably and returns the operation that tracks it. The digest covers the 24 hours before acceptance. `Idempotency-Key` is required; retrying with the same key and body returns the original operation.",
+        "description": "Accepts the request durably and returns the operation that tracks it. The digest covers the 24 hours before acceptance. `Idempotency-Key` is required; retrying with the same key and body returns the original operation. An operation that failed with `channel_digest.channels_not_found` is not retryable: Telegram knows no public channel with the subscribed names, so the user has to correct them.",
         "operationId": "requestChannelDigestRun",
         "parameters": [
           {
@@ -10859,7 +11337,7 @@
     },
     "/v1/channel-digests/subscriptions": {
       "get": {
-        "description": "The caller's subscriptions, newest first. Read from the digest service on the caller's behalf; the response is never cached.",
+        "description": "The caller's subscriptions, newest first. `read_state` is what Telegram last answered about the channel, and `read_state_at` is absent only for `not_read_yet`. Read from the digest service on the caller's behalf; the response is never cached.",
         "operationId": "listChannelDigestSubscriptions",
         "parameters": [
           {
@@ -10869,6 +11347,15 @@
             "required": false,
             "schema": {
               "format": "uint32",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the page before, unchanged. Absent for the first page. A page without `next_cursor` is the last one.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -10892,7 +11379,7 @@
                 }
               }
             },
-            "description": "An invalid page size."
+            "description": "An invalid page size, or a cursor that no page returned."
           },
           "401": {
             "content": {
@@ -10951,7 +11438,7 @@
     },
     "/v1/channel-digests/subscriptions/{channel_username}": {
       "put": {
-        "description": "Accepts the change durably and returns the operation that tracks it; the digest service applies it and reports the outcome on the operation. The username must already be canonical: lowercase, 5 to 32 characters, starting with a letter. `Idempotency-Key` is required; retrying with the same key and body returns the original operation.",
+        "description": "Accepts the change durably and returns the operation that tracks it; the digest service applies it and reports the outcome on the operation. The username must already be canonical: lowercase, 5 to 32 characters, starting with a letter. `Idempotency-Key` is required; retrying with the same key and body returns the original operation. The change does not check that the channel exists: after a digest run, `read_state` of the subscription says so.",
         "operationId": "setChannelDigestSubscription",
         "parameters": [
           {

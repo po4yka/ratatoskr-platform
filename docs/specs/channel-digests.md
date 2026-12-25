@@ -20,16 +20,28 @@ results. `ratatoskr-channel-digests` does the work.
 - A run covers the 24 hours before acceptance. The window is closed-open and ends at the acceptance instant, and
   the on-demand trigger carries the same instant.
 
+## The end of an operation
+
+The digest service reports it, and Platform keeps its error code as it is: there is no list of allowed codes. A run
+whose channels Telegram does not know fails with `channel_digest.channels_not_found`, not retryable. The
+subscriptions then have the `read_state` `not_found`, so the client can say which name to correct.
+
 ## Reads
 
 - `GET /v1/channel-digests/subscriptions`, `GET /v1/channel-digests/results` and
   `GET /v1/channel-digests/results/{result_id}` call the channel-digests API on its loopback listener, with the
   service secret and the user id of the caller.
-- They answer with the view types of the contract and `Cache-Control: no-store`.
+- They answer with the view types of the contract and `Cache-Control: no-store`. Their members are described in
+  `docs/specs/channel-digest-contracts.md` of `ratatoskr-contracts`. An answer that breaks a bound of these types, for
+  example a recap without a topic, is an invalid body.
+- Both lists take `page_size`, 1 to 100, and `cursor`, and pass them on unchanged. The `cursor` is the `next_cursor` of
+  the page before; the last page has none. A value outside 1 to 512 characters from `A-Z a-z 0-9 _ -`, and any other
+  parameter, is `400` and does not reach the service.
 
 | Upstream | Answer |
 |---|---|
 | `404` | `404` |
+| `400`, which can only be about the cursor or the id | `400` (`platform.request.invalid`) |
 | Not configured, or a transport failure | `503` (`edge.upstream_unavailable`) |
 | No answer in time | `504` (`edge.upstream_timeout`) |
 | Any other failure, an invalid body or an oversize body | `502` (`edge.upstream_invalid_response`) |

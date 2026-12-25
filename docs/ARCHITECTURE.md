@@ -476,6 +476,8 @@ no capability document, so the name follows the route. `sites.manage` follows th
 the same rule, and `sessions.passkeys` follows the configured relying party id (ADR-0019).
 `social_exports.instagram` and `social_exports.threads` require staging, a healthy last probe of the
 service that names `social_export.receipt`, and a running consumer of operation reports.
+`ai_archives.chatgpt` and `ai_archives.claude` require the same for the importer that names the archive receipt, and
+a caller that may upload: a browser session or an export agent.
 `channel_digests.manage` requires a bus and a digest service that answered its last background probe as ready.
 The corresponding routes derive tenant `user:<internal-user-uuid>` from the authenticated principal,
 delegate only to fixed loopback paths, and return bounded public projections with `Cache-Control:

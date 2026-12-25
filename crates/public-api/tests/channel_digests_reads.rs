@@ -47,6 +47,12 @@ const NOT_JSON: &str = "00000000-0000-4000-8000-0000000000aa";
 const OVERSIZED: &str = "00000000-0000-4000-8000-0000000000bb";
 /// A result id the stub answers with JSON that is not a result view.
 const WRONG_SHAPE: &str = "00000000-0000-4000-8000-0000000000cc";
+/// A result id the stub answers with a recap that has no topic, which the contract refuses.
+const WRONG_RECAP: &str = "00000000-0000-4000-8000-0000000000dd";
+/// A cursor that the digest service does not know.
+const STALE_CURSOR: &str = "c3RhbGU";
+/// The cursor that the stub hands out.
+const NEXT_CURSOR: &str = "MjAyNi0xMC0xMFQwNjowMDowMFo";
 /// A result the stub knows.
 const KNOWN: &str = "018f0000-0000-7000-8000-000000000003";
 
@@ -98,13 +104,22 @@ async fn subscriptions(
     if !stub.authorized(&headers) {
         return StatusCode::UNAUTHORIZED.into_response();
     }
+    let stale = query
+        .get("cursor")
+        .is_some_and(|cursor| cursor == STALE_CURSOR);
     stub.record("/v1/subscriptions", query);
+    if stale {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
     Json(serde_json::json!({
         "subscriptions": [{
             "subscription_id": "018f0000-0000-7000-8000-000000000001",
             "channel_username": "example_channel",
-            "enabled": true
-        }]
+            "enabled": true,
+            "read_state": "not_found",
+            "read_state_at": "2026-10-10T05:00:00Z"
+        }],
+        "next_cursor": NEXT_CURSOR
     }))
     .into_response()
 }
@@ -124,10 +139,54 @@ async fn results(
             "run_id": "018f0000-0000-7000-8000-000000000002",
             "outcome": "failed",
             "safe_failure_class": "provider_unavailable",
+            "window": window(),
+            "output_language": "en",
+            "trigger": "scheduled",
             "created_at": "2026-10-10T06:00:00Z"
-        }]
+        }],
+        "next_cursor": NEXT_CURSOR
     }))
     .into_response()
+}
+
+fn window() -> serde_json::Value {
+    serde_json::json!({
+        "start_at": "2026-10-09T06:00:00Z",
+        "end_at": "2026-10-10T06:00:00Z"
+    })
+}
+
+/// A completed result. The recap cites two revisions, and the service still knows one of them.
+fn completed(id: &str) -> serde_json::Value {
+    let known = "channel-post-revision:018f0000-0000-7000-8000-000000000b01";
+    let gone = "channel-post-revision:018f0000-0000-7000-8000-000000000b02";
+    serde_json::json!({
+        "result_id": id,
+        "run_id": "018f0000-0000-7000-8000-000000000002",
+        "outcome": "completed",
+        "window": window(),
+        "output_language": "en",
+        "trigger": "on_demand",
+        "created_at": "2026-10-10T06:00:00Z",
+        "recap_id": "018f0000-0000-7000-8000-000000000004",
+        "citation_count": 3,
+        "result_digest": { "algorithm": "sha256", "hex": "ab".repeat(32) },
+        "recap": {
+            "output_language": "en",
+            "headline": "A headline",
+            "overview": "An overview",
+            "topics": [{ "label": "One", "summary": "A topic", "citations": [known, gone] }],
+            "notable_items": [],
+            "coverage": { "selected_count": 3, "included_count": 3, "omitted_count": 0, "channel_count": 1 },
+            "warnings": ["limited_evidence"]
+        },
+        "sources": [{
+            "citation": known,
+            "channel_username": "example_channel",
+            "published_at": "2026-10-10T01:00:00Z",
+            "public_link": "https://t.me/example_channel/1234"
+        }]
+    })
 }
 
 async fn result(
@@ -145,19 +204,16 @@ async fn result(
         NOT_JSON => "this is not json".into_response(),
         OVERSIZED => "a".repeat(262_145).into_response(),
         WRONG_SHAPE => Json(serde_json::json!({ "unexpected": true })).into_response(),
-        _ => Json(serde_json::json!({
-            "result_id": id,
-            "run_id": "018f0000-0000-7000-8000-000000000002",
-            "outcome": "completed",
-            "recap_id": "018f0000-0000-7000-8000-000000000004",
-            "citation_count": 3,
-            "result_digest": {
-                "algorithm": "sha256",
-                "hex": "ab".repeat(32)
-            },
-            "recap": { "headline": "A headline", "topics": ["one", "two"] }
-        }))
-        .into_response(),
+        WRONG_RECAP => {
+            let mut result = completed(&id);
+            result
+                .pointer_mut("/recap/topics")
+                .and_then(serde_json::Value::as_array_mut)
+                .expect("the topics")
+                .clear();
+            Json(result).into_response()
+        }
+        _ => Json(completed(&id)).into_response(),
     }
 }
 
@@ -267,7 +323,7 @@ async fn results_get_forwards_bearer_and_owner_id_and_returns_the_contract_view(
     assert_eq!(view["result_id"], KNOWN);
     assert_eq!(view["outcome"], "completed");
     assert_eq!(view["citation_count"], 3);
-    assert_eq!(view["recap"]["headline"], "A headline");
+    assert_eq!(view, completed(KNOWN), "the whole view arrives");
     assert!(
         view.get("safe_failure_class").is_none(),
         "absent optionals are not serialized: {view}"
@@ -333,7 +389,7 @@ async fn oversized_or_invalid_json_is_upstream_invalid_response() {
     let (address, _, task) = start_stub(user).await;
     let app = app(state_with(&harness, Some(address)));
 
-    for id in [NOT_JSON, OVERSIZED, WRONG_SHAPE] {
+    for id in [NOT_JSON, OVERSIZED, WRONG_SHAPE, WRONG_RECAP] {
         let (status, _, body) = get_path(&app, &format!("/v1/channel-digests/results/{id}")).await;
         assert_eq!(status, StatusCode::BAD_GATEWAY, "{id}: {body}");
         assert_eq!(body["code"], "edge.upstream_invalid_response", "{id}");
@@ -418,6 +474,74 @@ async fn list_routes_pass_page_size_through() {
         ],
         "only the two valid requests reached the digest service"
     );
+    task.abort();
+    harness.cleanup().await.expect("cleanup");
+}
+
+#[tokio::test]
+async fn both_lists_pass_the_cursor_on_and_return_the_next_one() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let user = seed(harness.pool()).await;
+    let (address, seen, task) = start_stub(user).await;
+    let app = app(state_with(&harness, Some(address)));
+
+    let (status, _, page) = get_path(&app, "/v1/channel-digests/subscriptions").await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["next_cursor"], NEXT_CURSOR);
+    assert_eq!(page["subscriptions"][0]["read_state"], "not_found");
+    assert_eq!(
+        page["subscriptions"][0]["read_state_at"],
+        "2026-10-10T05:00:00Z"
+    );
+    for path in [
+        format!("/v1/channel-digests/subscriptions?cursor={NEXT_CURSOR}"),
+        format!("/v1/channel-digests/results?page_size=5&cursor={NEXT_CURSOR}"),
+    ] {
+        let (status, _, page) = get_path(&app, &path).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {page}");
+        assert_eq!(page["next_cursor"], NEXT_CURSOR, "{path}");
+    }
+    let cursor = ("cursor".to_owned(), NEXT_CURSOR.to_owned());
+    let size = ("page_size".to_owned(), "5".to_owned());
+    assert_eq!(
+        *seen.requests.lock().expect("a recorder"),
+        [
+            ("/v1/subscriptions".to_owned(), BTreeMap::new()),
+            (
+                "/v1/subscriptions".to_owned(),
+                BTreeMap::from([cursor.clone()])
+            ),
+            ("/v1/results".to_owned(), BTreeMap::from([cursor, size])),
+        ]
+    );
+    task.abort();
+    harness.cleanup().await.expect("cleanup");
+}
+
+/// A cursor that is no cursor stays here, and one that the service refuses is an error of the
+/// client and not of the service.
+#[tokio::test]
+async fn a_wrong_cursor_is_an_invalid_request() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let user = seed(harness.pool()).await;
+    let (address, seen, task) = start_stub(user).await;
+    let app = app(state_with(&harness, Some(address)));
+
+    let long = "a".repeat(513);
+    for cursor in ["", "a%26page_size%3D100", "a%2Fb", &long] {
+        for list in ["subscriptions", "results"] {
+            let path = format!("/v1/channel-digests/{list}?cursor={cursor}");
+            let (status, _, body) = get_path(&app, &path).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{path}: {body}");
+            assert_eq!(body["code"], "platform.request.invalid", "{path}");
+        }
+    }
+    assert_eq!(seen.requests.lock().expect("a recorder").len(), 0);
+
+    let path = format!("/v1/channel-digests/subscriptions?cursor={STALE_CURSOR}");
+    let (status, _, body) = get_path(&app, &path).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["code"], "platform.request.invalid");
     task.abort();
     harness.cleanup().await.expect("cleanup");
 }
