@@ -885,7 +885,8 @@ create index operations_correlation_id_idx
 
 -- ARCHITECTURE S8.1 scopes the idempotency key by actor, route and operation kind. The route is not
 -- a column here — it belongs to the ledger below, which is where a reservation is taken — so what
--- this index enforces is the actor-and-kind half, on the operation itself.
+-- this index enforces is the actor-and-kind half, on the operation itself. The operation holds its key
+-- as long as its ledger row lives. The key of a scheduled occurrence has no ledger row and stays.
 create unique index operations_idempotency_key_scope_key
     on operations.operations (owner_user_id, kind, idempotency_key)
     where idempotency_key is not null;
@@ -1425,11 +1426,13 @@ comment on column operations.idempotency_records.request_fingerprint is
     'A digest of the canonical request body. S8.1: "Reusing a key with a different payload is '
     'rejected." Comparing digests rather than bodies means the ledger never holds request content.';
 comment on column operations.idempotency_records.expires_at is
-    'The replay window. After it passes the row is collectable and the key may be used again; '
+    'The replay window. After it passes the row is collectable and the key may be used again, so '
+    'whoever deletes the row also clears the key of its operation; '
     'DATA_MODEL.md lists the idempotency window as its own retention class for exactly this reason.';
 
 -- The scope S8.1 fixes: actor, route, and operation kind. A key is only meaningful inside it, so two
--- different clients, or the same client on two routes, never collide.
+-- different clients never collide. The same client on two routes of one kind does, in
+-- operations_idempotency_key_scope_key, and gets a conflict.
 create unique index idempotency_scope_key
     on operations.idempotency_records (owner_user_id, route, operation_kind, key_hash);
 

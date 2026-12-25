@@ -33,7 +33,10 @@ All paths start with `/v1/ai-archives/{provider}`, and the provider is `chatgpt`
 ## Prepare
 
 - An `Idempotency-Key` header of 1 to 255 bytes is required. A repeat with the same body returns the original
-  operation. The same key with another body is a `409` conflict.
+  operation. The same key with another body, or for the other provider, is a `409` conflict.
+- The key is known for 24 hours. A repeat after that is a new operation with its own upload. The first operation, when
+  nobody continued it, ends as `failed` through the
+  [reaper of stale operations](operations-reconciliation.md).
 - The declared size must be above zero, and the digest is 64 lowercase hex characters.
 - `archive_staging.max_archive_bytes` bounds the declared size: default `10737418240`, allowed range `1048576`
   to `10737418240`. A larger declaration is `413` (`platform.request.payload_too_large`). This ceiling does not

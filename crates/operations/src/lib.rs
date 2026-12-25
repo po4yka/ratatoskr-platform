@@ -75,6 +75,11 @@ pub enum OperationError {
         reporter: String,
     },
 
+    /// Another operation of the same owner and kind holds the idempotency key. Its reservation is on
+    /// another route, because the ledger counts the route and this table does not.
+    #[error("another operation of this owner and kind holds the idempotency key")]
+    KeyTaken,
+
     /// A stored row does not satisfy a contract invariant, so no snapshot can be emitted for it.
     /// This is a defect in whatever wrote the row, and it is caught before the value reaches a
     /// client rather than after.
@@ -161,6 +166,9 @@ pub(crate) fn from_offset(value: time::OffsetDateTime) -> jiff::Timestamp {
         .unwrap_or(jiff::Timestamp::UNIX_EPOCH)
 }
 
+/// The unique index on owner, kind and idempotency key.
+const KEY_INDEX: &str = "operations_idempotency_key_scope_key";
+
 /// Accept an operation.
 ///
 /// It starts in `accepted`, which ARCHITECTURE S5.1 defines as durable acceptance — the state the
@@ -174,8 +182,8 @@ pub(crate) fn from_offset(value: time::OffsetDateTime) -> jiff::Timestamp {
 /// # Errors
 ///
 /// [`OperationError::ReporterNotAllowed`] if `reporter` is not in the allow-list of `kind`; nothing
-/// is written. [`OperationError::Persistence`] if the insert fails, including a duplicate
-/// idempotency key within one owner and kind.
+/// is written. [`OperationError::KeyTaken`] for a duplicate idempotency key within one owner and
+/// kind. [`OperationError::Persistence`] if the insert fails in another way.
 pub async fn accept<'e, E>(
     executor: E,
     owner_user_id: Uuid,
@@ -212,7 +220,12 @@ where
     .bind(to_offset(now))
     .execute(executor)
     .await
-    .map_err(PersistenceError::Query)?;
+    .map_err(|error| match &error {
+        sqlx::Error::Database(refusal) if refusal.constraint() == Some(KEY_INDEX) => {
+            OperationError::KeyTaken
+        }
+        _ => PersistenceError::Query(error).into(),
+    })?;
 
     Ok(Operation {
         operation_id,

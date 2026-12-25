@@ -19,7 +19,7 @@ Scheduler state contains definitions and dispatch checkpoints only, and it lives
 
 Retention separates security audit, session expiry, operation history, uploaded staging blobs, and idempotency windows.
 
-`ratatoskr-edge` sweeps hourly, in batches, and the split it enforces is mechanical against user-visible. The idempotency ledger and expired OAuth relays go when their own `expires_at` says so, because that expiry is a fact the writer recorded rather than a policy. Audit events and schedule occurrences go on configured windows (`RATATOSKR__RETENTION__*`).
+`ratatoskr-edge` sweeps hourly, in batches, and the split it enforces is mechanical against user-visible. The idempotency ledger and expired OAuth relays go when their own `expires_at` says so, because that expiry is a fact the writer recorded rather than a policy. An operation gives its idempotency key back in the statement that deletes its ledger row. Audit events and schedule occurrences go on configured windows (`RATATOSKR__RETENTION__*`).
 
 The relay deletes a published outbox row after `RATATOSKR__RETENTION__OUTBOX_DAYS`, up to 100 rows after a pass. An UNDELIVERABLE row is work a client was told had been accepted and that nobody delivered, so it is kept until a person resolves it. The consumers delete an inbox row after 8 days, one day more than the streams keep a message, so that a message never comes back after its row is gone. That time has no setting. No table may refer to a row of either table.
 

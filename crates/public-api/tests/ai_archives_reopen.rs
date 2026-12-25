@@ -21,7 +21,7 @@ use tokio::sync::mpsc;
 mod support;
 
 use support::{
-    app, device_credential, finalize_request, open_session, prepare_and_open, put_chunk,
+    app, device_credential, finalize_request, now, open_session, prepare_and_open, put_chunk,
     receipt_stub, seed_device, send, sha256_hex, state,
 };
 
@@ -279,4 +279,69 @@ async fn an_accepted_chunk_extends_its_session_up_to_a_week() {
 
     assert_eq!(left, [24.0, 1.0], "hours that are left");
     edge.finish().await;
+}
+
+/// The agent makes its key from the digest of the archive, so it always repeats the same one. When
+/// the answer to its prepare was lost for longer than the window, the archive must still arrive.
+#[tokio::test]
+async fn a_prepare_after_the_window_is_a_new_operation() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let device_id = seed_device(harness.pool()).await;
+    let mut api_state = state(&harness, "127.0.0.1:9".parse().expect("an address"));
+    let mut routes = api_state.gateway.routes().clone();
+    let mut claude = routes["chatgpt"].clone();
+    claude.prefix = "/v1/claude".to_owned();
+    routes.insert("claude".to_owned(), claude);
+    api_state.gateway =
+        platform_public_api::gateway::Gateway::from_config(&platform_core::config::GatewayConfig {
+            routes,
+            ..platform_core::config::GatewayConfig::default()
+        });
+    api_state.health.set_archive_receipt_ready("claude", true);
+    api_state.health.set_archive_report_ready("claude", true);
+    let api = app(api_state);
+    let credential = device_credential(&api, device_id).await;
+    let digest = "ab".repeat(32);
+    let prepare = |provider: &str| {
+        Request::builder()
+            .method("POST")
+            .uri(format!("/v1/ai-archives/{provider}"))
+            .header("authorization", format!("Bearer {credential}"))
+            .header("idempotency-key", "one")
+            .header("content-type", "application/json")
+            .body(Body::from(format!(
+                r#"{{"sha256":"{digest}","byte_size":65537}}"#
+            )))
+            .expect("a prepare request")
+    };
+    let (status, first) = send(&api, prepare("chatgpt")).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{first}");
+
+    // The other provider is another route of the same kind, so the key is taken there.
+    let (status, taken) = send(&api, prepare("claude")).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{taken}");
+    assert_eq!(taken["code"], "platform.request.idempotency_conflict");
+
+    // Nobody works on the first operation, so the reaper ends it, once.
+    let later = now() + jiff::SignedDuration::from_hours(25);
+    let day = jiff::SignedDuration::from_hours(24);
+    for ended in [1, 0] {
+        let report = platform_operations::reconcile::run_once(harness.pool(), day, 8, later)
+            .await
+            .expect("a pass");
+        assert_eq!(report.reconciled, ended);
+    }
+
+    sqlx::query(
+        "update operations.idempotency_records
+            set reserved_at = reserved_at - interval '1 day',
+                completed_at = completed_at - interval '1 day',
+                expires_at = expires_at - interval '1 day'",
+    )
+    .execute(harness.pool())
+    .await
+    .expect("an older key");
+    let (second, _, _) = prepare_and_open(&api, &credential, "one", &digest, 65_537, 65_536).await;
+    assert_ne!(first["operation_id"], second.as_str());
+    harness.cleanup().await.expect("cleanup");
 }
