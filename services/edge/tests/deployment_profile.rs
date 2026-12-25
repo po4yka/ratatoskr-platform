@@ -288,9 +288,21 @@ fn edge_profile_declares_the_canonical_domain_gateway_table() {
         .collect();
     assert_eq!(
         directives,
-        ["d /mnt/nvme/ratatoskr/archive-staging 0700 ratatoskr-edge ratatoskr-edge -"],
+        [
+            "d /mnt/nvme/ratatoskr/archive-staging 0700 ratatoskr-edge ratatoskr-edge -",
+            "d /mnt/nvme/ratatoskr/blobs 0755 root root -",
+            "d /mnt/nvme/ratatoskr/blobs/ratatoskr-platform 2750 ratatoskr-edge ratatoskr-platform-blobs -",
+        ],
         "the age stays `-`: the staging reaper owns removal (XR-021 R5-04)"
     );
+    // The root for captured files: the setting, the sandbox, the directory and its group agree.
+    assert_eq!(
+        setting(&text, "RATATOSKR__CAPTURES__FILE_ROOT").as_deref(),
+        Some("/mnt/nvme/ratatoskr/blobs/ratatoskr-platform")
+    );
+    let edge = unit(RuntimeRole::Edge);
+    assert!(edge.contains(" /mnt/nvme/ratatoskr/blobs/ratatoskr-platform\n"));
+    assert!(edge.contains("SupplementaryGroups=ratatoskr ratatoskr-platform-blobs\n"));
     assert!(
         tmpfiles.contains("reaper owns removal") || tmpfiles.contains("owns removal"),
         "the file says why the age is `-`"
