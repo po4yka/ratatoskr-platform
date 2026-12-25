@@ -1,7 +1,8 @@
 //! What differs between the two kinds of archives that Edge takes for a service.
 //!
-//! An AI archive comes from a paired export agent, and a Data Export of a social account comes from
-//! the user. Everything else is one path: [`super`] and [`crate::uploads`].
+//! An AI archive comes from a paired export agent or from the browser of the user, and a Data Export
+//! of a social account from any client of the user. Everything else is one path: [`super`] and
+//! [`crate::uploads`].
 
 use platform_core::FailureKind;
 use platform_identity::{DeviceKind, SessionKind};
@@ -22,7 +23,7 @@ pub(crate) enum Family {
     SocialExport,
 }
 
-/// Who an archive belongs to: its user, and for an AI archive also its device.
+/// Who an archive belongs to: its user, and the archive of an export agent also to its device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Owner {
     pub(crate) user_id: Uuid,
@@ -103,8 +104,8 @@ impl Family {
 
     /// The owner of what this caller sends, or the refusal of a caller that sends none.
     ///
-    /// The two answers differ on purpose. A caller that is no export agent learns nothing about the
-    /// AI archives. The user of a Data Export may see that this session cannot send one.
+    /// The two answers differ on purpose. A caller that may not send an AI archive learns nothing
+    /// about them. The user of a Data Export may see that this session cannot send one.
     pub(crate) async fn owner(
         self,
         state: &ApiState,
@@ -118,6 +119,10 @@ impl Family {
         };
         let user_id = principal.user_id;
         match self {
+            Self::AiArchive if principal.kind == SessionKind::Browser => Ok(Owner {
+                user_id,
+                device_id: None,
+            }),
             Self::AiArchive if kind == Some(DeviceKind::ExportAgent) => Ok(Owner {
                 user_id,
                 device_id: principal.device_id,

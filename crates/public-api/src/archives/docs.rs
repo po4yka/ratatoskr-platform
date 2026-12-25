@@ -16,6 +16,12 @@ const ENDED: ResponseDoc = ResponseDoc {
     payload: Some(Payload::Json("ErrorEnvelope")),
 };
 
+const RATE: ResponseDoc = ResponseDoc {
+    status: 429,
+    description: "This caller has spent its request allowance. Each chunk counts. Nothing was stored, and the same request passes after the whole seconds of `Retry-After`.",
+    payload: Some(Payload::Json("ErrorEnvelope")),
+};
+
 /// Generated `OpenAPI` description for preparation. The body upload is intentionally a binary
 /// transport endpoint and uses the operation-bound URL returned here.
 pub const PREPARE_DOC: RouteDoc = RouteDoc {
@@ -23,7 +29,17 @@ pub const PREPARE_DOC: RouteDoc = RouteDoc {
     path: PREPARE_ROUTE,
     operation_id: "prepareAiArchive",
     summary: "Prepare an AI archive import",
-    description: "Accepts immutable metadata for a registered export-agent archive and returns the operation-bound upload path. It does not mean that archive bytes have been received or imported.",
+    description: "\
+Accepts the size and the digest of an archive that the user exported from the provider, and returns \
+the path that takes its bytes. It does not mean that bytes have been received or imported.\n\n\
+Two callers may send one: a paired export agent, and a browser session of the user. The archive of \
+an agent belongs to its device, and the one of a browser to the user and to no device. Neither sees \
+the transfer of the other. Offer the upload only while `GET /v1/capabilities` names \
+`ai_archives.chatgpt` or `ai_archives.claude`.\n\n\
+Make the idempotency key of a browser from the provider and the digest, for example \
+`chatgpt:<sha256>`. A page that was closed then goes on when the user chooses the same file again: \
+this route returns the same operation, the open returns the same session, and its status names the \
+chunks that arrived. When the import has ended or was cancelled, use another key.",
     tag: "ai-archives",
     security: Security::Session,
     parameters: &[
@@ -61,12 +77,12 @@ pub const PREPARE_DOC: RouteDoc = RouteDoc {
         },
         ResponseDoc {
             status: 404,
-            description: "The provider is unsupported or this is not a registered export-agent device.",
+            description: "The provider is unknown or takes no archives now, or this session is neither an export agent nor a browser session.",
             payload: Some(Payload::Json("ErrorEnvelope")),
         },
         ResponseDoc {
             status: 409,
-            description: "The idempotency key is in use for different metadata.",
+            description: "The idempotency key is in use for different metadata, or by the other kind of caller: a browser and an export agent of one user need keys of their own.",
             payload: Some(Payload::Json("ErrorEnvelope")),
         },
         ResponseDoc {
@@ -74,6 +90,7 @@ pub const PREPARE_DOC: RouteDoc = RouteDoc {
             description: "The declared archive is larger than this deployment accepts. Permanent for this archive: retrying cannot help.",
             payload: Some(Payload::Json("ErrorEnvelope")),
         },
+        RATE,
         ResponseDoc {
             status: 503,
             description: "The host has no room for this archive now, with the code `platform.ai_archive.storage_full`. Nothing was created, so the same request can succeed later.",
@@ -126,10 +143,11 @@ pub const OPEN_DOC: RouteDoc = RouteDoc {
         },
         ResponseDoc {
             status: 404,
-            description: "The bound operation is unavailable to this device.",
+            description: "The caller has no such operation.",
             payload: Some(Payload::Json("ErrorEnvelope")),
         },
         ENDED,
+        RATE,
         ResponseDoc {
             status: 503,
             description: "The host has no room for this archive now, with the code `platform.ai_archive.storage_full`. The operation stays, so the same request can succeed later.",
@@ -191,7 +209,7 @@ pub const CHUNK_DOC: RouteDoc = RouteDoc {
         },
         ResponseDoc {
             status: 404,
-            description: "The bound session is unavailable to this device.",
+            description: "The caller has no such session.",
             payload: Some(Payload::Json("ErrorEnvelope")),
         },
         CANCELLED,
@@ -200,6 +218,7 @@ pub const CHUNK_DOC: RouteDoc = RouteDoc {
             description: "The chunk is larger than the route accepts. Permanent for this chunk: retrying the same bytes cannot help.",
             payload: Some(Payload::Json("ErrorEnvelope")),
         },
+        RATE,
     ],
 };
 
@@ -244,10 +263,11 @@ pub const STATUS_DOC: RouteDoc = RouteDoc {
         },
         ResponseDoc {
             status: 404,
-            description: "The bound session is unavailable to this device.",
+            description: "The caller has no such session.",
             payload: Some(Payload::Json("ErrorEnvelope")),
         },
         CANCELLED,
+        RATE,
     ],
 };
 
@@ -306,10 +326,11 @@ pub const FINALIZE_DOC: RouteDoc = RouteDoc {
         },
         ResponseDoc {
             status: 404,
-            description: "The bound session is unavailable to this device.",
+            description: "The caller has no such session.",
             payload: Some(Payload::Json("ErrorEnvelope")),
         },
         CANCELLED,
+        RATE,
         ResponseDoc {
             status: 502,
             description: "The receiver answered something Edge cannot relay, including an \

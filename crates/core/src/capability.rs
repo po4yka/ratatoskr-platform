@@ -18,6 +18,11 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum Capability {
+    /// `ai_archives.chatgpt` — uploading the export of this provider, starting at
+    /// `POST /v1/ai-archives/{provider}`. Only a caller that may upload one sees the name.
+    AiArchivesChatgpt,
+    /// `ai_archives.claude` — the same for Claude.
+    AiArchivesClaude,
     /// `channel_digests.manage` — subscribing to channels, asking for a digest and reading it,
     /// starting at `GET /v1/channel-digests/subscriptions`.
     ChannelDigestsManage,
@@ -52,7 +57,9 @@ impl Capability {
     /// Every capability, in wire order — sorted, so two consecutive responses from an unchanged
     /// deployment are byte-identical. The array length is the documented count, so adding a variant
     /// without extending this does not compile.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 13] = [
+        Self::AiArchivesChatgpt,
+        Self::AiArchivesClaude,
         Self::ChannelDigestsManage,
         Self::ContentSubmit,
         Self::ContentSubmitFile,
@@ -70,6 +77,8 @@ impl Capability {
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
+            Self::AiArchivesChatgpt => "ai_archives.chatgpt",
+            Self::AiArchivesClaude => "ai_archives.claude",
             Self::ChannelDigestsManage => "channel_digests.manage",
             Self::ContentSubmit => "content.submit",
             Self::ContentSubmitFile => "content.submit_file",
@@ -89,6 +98,9 @@ impl Capability {
     #[must_use]
     pub const fn requires(self) -> Requirement {
         match self {
+            // The whole path: staging, the last probe of the importer, and the reports that end it.
+            Self::AiArchivesChatgpt => Requirement::DatabaseAndChatgptArchives,
+            Self::AiArchivesClaude => Requirement::DatabaseAndClaudeArchives,
             // The commands need the bus, for the reason below, and the reads need the service. The
             // name follows its API alone: a lost Telegram session stops its worker, not these routes.
             Self::ChannelDigestsManage => Requirement::DatabaseBusAndChannelDigests,
@@ -148,6 +160,10 @@ pub enum Requirement {
     DatabaseAndPasskeys,
     /// A reachable database and a configured sites route.
     DatabaseAndSitesRoute,
+    /// A reachable database and a healthy path for the archives of the first AI provider.
+    DatabaseAndChatgptArchives,
+    /// A reachable database and a healthy path for the archives of Claude.
+    DatabaseAndClaudeArchives,
     /// A reachable database and a healthy path for the Data Exports of Instagram.
     DatabaseAndInstagramExports,
     /// A reachable database and a healthy path for the Data Exports of Threads.
@@ -189,6 +205,12 @@ impl Requirement {
             }
             Self::DatabaseAndSitesRoute => {
                 deployment.database_reachable && deployment.sites_route_configured
+            }
+            Self::DatabaseAndChatgptArchives => {
+                deployment.database_reachable && deployment.chatgpt_archives_ready
+            }
+            Self::DatabaseAndClaudeArchives => {
+                deployment.database_reachable && deployment.claude_archives_ready
             }
             Self::DatabaseAndInstagramExports => {
                 deployment.database_reachable && deployment.instagram_exports_ready
@@ -242,6 +264,10 @@ pub struct Deployment {
     pub passkeys_configured: bool,
     /// Whether the gateway routes the sites service.
     pub sites_route_configured: bool,
+    /// Whether an archive of `chatgpt` can be staged, delivered and reported.
+    pub chatgpt_archives_ready: bool,
+    /// The same for `claude`.
+    pub claude_archives_ready: bool,
     /// Whether a Data Export of Instagram can be staged, delivered and reported.
     pub instagram_exports_ready: bool,
     /// The same for Threads.

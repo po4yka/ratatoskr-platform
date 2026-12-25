@@ -69,7 +69,10 @@ capabilities. A reachable endpoint with a partial or unrelated document fails cl
 key. `content.submit_file` names the routes that take a file, and requires the configured root for
 such files. `social_exports.instagram` and `social_exports.threads` name the routes that take a Data
 Export, and require the whole path to that service: staging, its last probe and the consumer of the
-operation reports. `channel_digests.manage` names the digest routes, and requires the bus for their
+operation reports. `ai_archives.chatgpt` and `ai_archives.claude` name the routes that take an AI
+archive and require the same path, and they are the first names that also depend on the session: only a
+browser session and an export agent get them, because the routes hide themselves from every other one.
+`channel_digests.manage` names the digest routes, and requires the bus for their
 commands and a digest service that answered its last background probe as ready. The vocabulary remains
 short and true.
 

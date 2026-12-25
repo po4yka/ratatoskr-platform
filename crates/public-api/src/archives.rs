@@ -184,7 +184,9 @@ async fn accept(
     };
     let record_id = match reservation.outcome() {
         Outcome::Proceed(record_id) => record_id,
-        Outcome::Replay(operation_id) => return accepted(family, &provider, operation_id),
+        Outcome::Replay(operation_id) => {
+            return replayed(&mut transaction, family, owner, &provider, operation_id).await;
+        }
         Outcome::Refuse => return platform_http::reject(FailureKind::IdempotencyConflict),
     };
     let declared = u64::try_from(archive.byte_size).unwrap_or(u64::MAX);
@@ -252,6 +254,27 @@ async fn accept(
         return platform_http::reject(FailureKind::RequestTimeout);
     }
     accepted(family, &provider, operation.operation_id)
+}
+
+/// The answer to a key that is in use. The ledger knows the user and not the device, so a browser and
+/// an export agent of one user can meet in it. Neither gets the import of the other.
+async fn replayed(
+    transaction: &mut sqlx::PgTransaction<'_>,
+    family: Family,
+    owner: Owner,
+    provider: &str,
+    operation_id: Uuid,
+) -> Response {
+    match platform_operations::find_archive_acceptance(&mut **transaction, operation_id).await {
+        Ok(Some(first)) if first.device_id.is_some() != owner.device_id.is_some() => {
+            platform_http::reject(FailureKind::IdempotencyConflict)
+        }
+        Ok(_) => accepted(family, provider, operation_id),
+        Err(error) => {
+            tracing::error!(%error, "archive transfer binding could not be read");
+            platform_http::reject(FailureKind::RequestTimeout)
+        }
+    }
 }
 
 /// `POST /v1/ai-archives/{provider}/{operation_id}/uploads`.

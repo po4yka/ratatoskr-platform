@@ -850,9 +850,10 @@ create table operations.archive_acceptances (
 
     constraint archive_acceptances_provider_is_supported
         check (provider in ('chatgpt', 'claude', 'instagram', 'threads')),
-    -- An AI archive belongs to the export agent that prepared it. A Data Export belongs to its user.
+    -- An AI archive belongs to the export agent that prepared it, and one from a browser to its user
+    -- alone. A Data Export always belongs to its user alone.
     constraint archive_acceptances_device_fits_the_provider
-        check ((device_id is null) = (provider in ('instagram', 'threads'))),
+        check (device_id is null or provider in ('chatgpt', 'claude')),
     constraint archive_acceptances_sha256_is_lower_hex
         check (sha256 ~ '^[a-f0-9]{64}$'),
     constraint archive_acceptances_byte_size_is_positive
@@ -861,7 +862,7 @@ create table operations.archive_acceptances (
 
 comment on table operations.archive_acceptances is
     'The edge-owned binding from the import of an AI archive or of a social Data Export to its owner, '
-    'provider, digest and declared byte length, and for an AI archive to its device. It stores no '
+    'provider, digest and declared byte length, and to the export agent that sent it, if any. It stores no '
     'source path or parser state.';
 
 create index archive_acceptances_owner_operation_idx

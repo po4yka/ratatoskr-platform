@@ -9251,7 +9251,7 @@
     },
     "/v1/ai-archives/{provider}": {
       "post": {
-        "description": "Accepts immutable metadata for a registered export-agent archive and returns the operation-bound upload path. It does not mean that archive bytes have been received or imported.",
+        "description": "Accepts the size and the digest of an archive that the user exported from the provider, and returns the path that takes its bytes. It does not mean that bytes have been received or imported.\n\nTwo callers may send one: a paired export agent, and a browser session of the user. The archive of an agent belongs to its device, and the one of a browser to the user and to no device. Neither sees the transfer of the other. Offer the upload only while `GET /v1/capabilities` names `ai_archives.chatgpt` or `ai_archives.claude`.\n\nMake the idempotency key of a browser from the provider and the digest, for example `chatgpt:<sha256>`. A page that was closed then goes on when the user chooses the same file again: this route returns the same operation, the open returns the same session, and its status names the chunks that arrived. When the import has ended or was cancelled, use another key.",
         "operationId": "prepareAiArchive",
         "parameters": [
           {
@@ -9322,7 +9322,7 @@
                 }
               }
             },
-            "description": "The provider is unsupported or this is not a registered export-agent device."
+            "description": "The provider is unknown or takes no archives now, or this session is neither an export agent nor a browser session."
           },
           "409": {
             "content": {
@@ -9332,7 +9332,7 @@
                 }
               }
             },
-            "description": "The idempotency key is in use for different metadata."
+            "description": "The idempotency key is in use for different metadata, or by the other kind of caller: a browser and an export agent of one user need keys of their own."
           },
           "413": {
             "content": {
@@ -9343,6 +9343,25 @@
               }
             },
             "description": "The declared archive is larger than this deployment accepts. Permanent for this archive: retrying cannot help."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This caller has spent its request allowance. Each chunk counts. Nothing was stored, and the same request passes after the whole seconds of `Retry-After`.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "503": {
             "content": {
@@ -9443,7 +9462,7 @@
                 }
               }
             },
-            "description": "The bound operation is unavailable to this device."
+            "description": "The caller has no such operation."
           },
           "409": {
             "content": {
@@ -9454,6 +9473,25 @@
               }
             },
             "description": "The import was cancelled, with the code `platform.ai_archive.cancelled`, or it has ended in another way and would need a new session, with the code `platform.ai_archive.ended`. Both are permanent for this operation, and the operation says how it ended. An open also gets `409` when it contradicts the session that lives."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This caller has spent its request allowance. Each chunk counts. Nothing was stored, and the same request passes after the whole seconds of `Retry-After`.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "503": {
             "content": {
@@ -9563,7 +9601,7 @@
                 }
               }
             },
-            "description": "The bound session is unavailable to this device."
+            "description": "The caller has no such session."
           },
           "409": {
             "content": {
@@ -9584,6 +9622,25 @@
               }
             },
             "description": "The chunk is larger than the route accepts. Permanent for this chunk: retrying the same bytes cannot help."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This caller has spent its request allowance. Each chunk counts. Nothing was stored, and the same request passes after the whole seconds of `Retry-After`.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -9683,7 +9740,7 @@
                 }
               }
             },
-            "description": "The bound session is unavailable to this device."
+            "description": "The caller has no such session."
           },
           "409": {
             "content": {
@@ -9694,6 +9751,25 @@
               }
             },
             "description": "The import was cancelled, with the code `platform.ai_archive.cancelled`. Permanent for this operation. A chunk also gets `409` when it contradicts what is stored."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This caller has spent its request allowance. Each chunk counts. Nothing was stored, and the same request passes after the whole seconds of `Retry-After`.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "502": {
             "content": {
@@ -9783,7 +9859,7 @@
                 }
               }
             },
-            "description": "The bound session is unavailable to this device."
+            "description": "The caller has no such session."
           },
           "409": {
             "content": {
@@ -9794,6 +9870,25 @@
               }
             },
             "description": "The import was cancelled, with the code `platform.ai_archive.cancelled`. Permanent for this operation. A chunk also gets `409` when it contradicts what is stored."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This caller has spent its request allowance. Each chunk counts. Nothing was stored, and the same request passes after the whole seconds of `Retry-After`.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [

@@ -1,7 +1,7 @@
 # AI archive acceptance
 
-How Edge takes a ChatGPT or Claude export from a paired export agent in chunks, checks it, and hands it to the
-importer of that provider. The export agent sees the routes; the importers see one receipt request. The
+How Edge takes a ChatGPT or Claude export in chunks, checks it, and hands it to the importer of that provider. A
+paired export agent or the browser of the user sends it; the importers see one receipt request. The
 cross-repository contract is `docs/specs/ai-archive-upload-path.md` of `ratatoskr-workspace`.
 
 ## Routes
@@ -18,12 +18,22 @@ All paths start with `/v1/ai-archives/{provider}`, and the provider is `chatgpt`
 
 ## Who may use them
 
-- Every request goes through the common device authentication. The caller must be an active export-agent
-  device. A revoked credential gets the common authentication refusal, and stored chunks do not change.
-- Preparation binds one operation of kind `ai_archive.import` to one owner, device, provider, byte size and
-  SHA-256. The binding never changes.
+- An active export-agent device, and a browser session of the user. The person who has the export file of the provider
+  can then upload it without the agent. The session of a phone, the browser extension or the Obsidian plugin, the
+  Mini App and an API token get the `404` of an unknown provider. A deploy command and a session of a site owner do
+  not reach the routes: the common authentication refuses them with `403` and `401`.
+- A browser session authenticates with its cookie, and an unsafe request needs the origin and the header of
+  [browser-sessions.md](browser-sessions.md#forged-requests).
+- A revoked credential gets the common authentication refusal, and stored chunks do not change.
+- Preparation binds one operation of kind `ai_archive.import` to one owner, provider, byte size and SHA-256, and the
+  one of an export agent also to its device. The binding never changes.
+- An archive from a browser belongs to the user and to no device, so any browser session of the user can go on with
+  it. An export agent does not see it, and a browser does not see the transfer of an agent. Both see the operation
+  at `GET /v1/operations/{operation_id}`, and both can [cancel](#a-cancel) it.
 - A valid credential of another owner, device or provider gets the same `404` as a missing transfer. The answer
   never says which part of the binding was wrong.
+- The capabilities `ai_archives.chatgpt` and `ai_archives.claude` say that the path of that provider is ready and
+  that the caller may upload. A client offers the upload only for a provider whose capability is present.
 - Preparation answers `404` for an unknown provider, and for a provider whose path is not ready. The other
   provider stays available. A provider is ready when the staging root is ready, its receiver passed the last
   probe, and its report consumer runs.
@@ -34,6 +44,9 @@ All paths start with `/v1/ai-archives/{provider}`, and the provider is `chatgpt`
 
 - An `Idempotency-Key` header of 1 to 255 bytes is required. A repeat with the same body returns the original
   operation. The same key with another body, or for the other provider, is a `409` conflict.
+- A browser and an export agent of one user cannot share a key: the second one gets the same `409`. The agent makes
+  its key as `ratatoskr-export-agent/sha256/<sha256>`, and a browser makes it from the provider and the digest, for
+  example `chatgpt:<sha256>`.
 - The key is known for 24 hours. A repeat after that is a new operation with its own upload. The first operation, when
   nobody continued it, ends as `failed` through the
   [reaper of stale operations](operations-reconciliation.md).
@@ -65,7 +78,8 @@ All paths start with `/v1/ai-archives/{provider}`, and the provider is `chatgpt`
   `succeeded`, `partially_succeeded` or `failed` one is `409` (`platform.ai_archive.ended`). Both are not retryable,
   and the dead session is removed. The archive then needs a preparation with a new key, or with the old key after
   its 24 hours. An open that finds a live or `finalized` session still returns its token.
-- After a restart the device reads the transfer status and sends only the missing chunks.
+- After a restart the device reads the transfer status and sends only the missing chunks. A browser loses the file with
+  the page, so the user chooses it again, and the same key leads to the same session.
 
 ## Chunks
 
@@ -73,6 +87,12 @@ All paths start with `/v1/ai-archives/{provider}`, and the provider is `chatgpt`
   allows it. A chunk whose length differs from the declared plan is refused.
 - An identical repeat of an acknowledged chunk returns the recorded acknowledgement. Other bytes for the same
   index are a conflict and do not replace the chunk.
+- Every request counts for the request limit of the user, `public.actor_requests_per_minute`: 120 by default, all at
+  once or two in a second. All sessions of the user share it. A chunk above it is `429`
+  (`platform.limit.rate_exceeded`) with `Retry-After`, stores nothing and changes nothing. The client waits and sends
+  the same chunk again.
+- An archive of 10 GiB is 1280 chunks of 8 MiB, which this limit lets through in 580 seconds at the fastest. It
+  slows only an uplink of more than 134 Mbit/s. Chunks of 16 MiB halve the number of requests.
 
 ## Finalize
 
@@ -85,8 +105,9 @@ All paths start with `/v1/ai-archives/{provider}`, and the provider is `chatgpt`
 - When a chunk no longer has its recorded size in the second pass, Edge breaks the request off before that chunk, so
   the importer never sees a complete body. A change that keeps the size is found by the importer, which checks the
   SHA-256 claim.
-- Edge mints six claim headers: `x-ratatoskr-user-id`, `x-ratatoskr-device-id`, `x-ratatoskr-operation-id`,
-  `x-ratatoskr-archive-sha256`, `x-ratatoskr-archive-byte-size` and `x-correlation-id`. No header of the caller
+- Edge mints the claims `x-ratatoskr-user-id`, `x-ratatoskr-session-kind`, `x-ratatoskr-operation-id`,
+  `x-ratatoskr-archive-sha256`, `x-ratatoskr-archive-byte-size` and `x-correlation-id`. The archive of an export agent
+  also has `x-ratatoskr-device-id`, and the one of a browser has no such header. No header of the caller
   is forwarded, so a caller can neither choose nor replace the operation id.
 - After a success the session is `finalized`, its staging directory is removed, and the answer carries a
   `BlobRef` that names the importer as owner. A repeat returns the same completion for 24 hours, also after the

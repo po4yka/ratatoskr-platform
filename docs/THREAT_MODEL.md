@@ -10,6 +10,12 @@ Identity, sessions, device credentials, authorization, operation integrity, capt
 - **Replay:** nonce, expiry, idempotency, assertion/device binding.
 - **Browser credential theft:** the credential of a browser session is only in a host-only, `HttpOnly`,
   `Secure`, `SameSite=Strict` cookie, has its own audience, and is replaced by each refresh (ADR-0018).
+- **Upload with a stolen browser session:** such a session can start an import of a ChatGPT or Claude archive. It is
+  accepted because the user needs no agent then. The archive goes into the library of that user only. The ceiling of
+  an archive, the room check of the host, the request limit and four deliveries at a time bound the disk. Knowledge
+  keeps a cost limit for archives that is apart from the one for new work, so an import cannot use up the analysis
+  of new captures. The preparation is audited with its session. The user can cancel the import until its delivery
+  starts, and end the session.
 - **Forged browser request:** an unsafe method that the cookie authenticates needs a request header that
   no other origin can send without a preflight, and the exact `Origin`. A sibling host of the web client
   is another origin and is refused.

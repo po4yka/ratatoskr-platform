@@ -407,6 +407,9 @@ fn every_capability_names_a_route_this_build_serves() {
 
     for capability in Capability::ALL {
         let required = match capability {
+            Capability::AiArchivesChatgpt | Capability::AiArchivesClaude => {
+                "/v1/ai-archives/{provider}"
+            }
             Capability::ChannelDigestsManage => "/v1/channel-digests/subscriptions",
             Capability::ContentSubmit => "/v1/captures",
             Capability::ContentSubmitFile => "/v1/captures/files",
