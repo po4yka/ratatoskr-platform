@@ -9,6 +9,7 @@ import io
 import json
 import os
 import pathlib
+import signal
 import subprocess
 import sys
 import tarfile
@@ -240,12 +241,53 @@ class Send(Host):
             self.assertEqual(len(self.packs()), 1)
             self.assertFalse(any(key.startswith(LISTS) for key in self.server.objects))
             self.assertFalse((self.state / "last-complete").exists())
-            (self.state / "stage" / "left.tar.age").write_bytes(b"of a run that was killed")
             self.later(1)
             self.send()
         self.assertEqual(len(self.packs()), 3)
         self.assertEqual(sorted(self.listed()), sorted(paths))
-        self.assertEqual(list((self.state / "stage").iterdir()), [])
+        self.assertFalse((self.state / "stage").exists())
+
+    def kill_a_run(self):
+        """A run that the system kills while a pack is on the disk."""
+        path = self.put("ratatoskr-notes", b"one")
+        tools = self.root / "tools"
+        tools.mkdir()
+        (tools / "age").write_text('#!/bin/sh\nfor last; do :; done\necho part > "$last"\nkill -9 "$PPID"\n')
+        (tools / "age").chmod(0o755)
+        environment = {**self.environment, "PATH": f"{tools}:{self.environment['PATH']}"}
+        done = subprocess.run([sys.executable, SCRIPT, "send"], env=environment, capture_output=True)
+        self.assertEqual(done.returncode, -signal.SIGKILL)
+        self.assertEqual(len(list((self.state / "stage").iterdir())), 1)
+        return path
+
+    def test_clean_removes_what_a_killed_run_left(self):
+        path = self.kill_a_run()
+        with mock.patch.dict(self.environment):
+            # The unit cleans up also when the settings are the reason for the failure.
+            for name in ("RATATOSKR_OFFHOST_BUCKET", "RATATOSKR_OFFHOST_AGE_RECIPIENT"):
+                del self.environment[name]
+            self.assertEqual(self.run_script("clean"), 0, self.output)
+        self.assertFalse((self.state / "stage").exists())
+        self.send()
+        self.assertEqual(self.listed(), {path: b"one"})
+
+    def test_a_run_removes_what_a_killed_run_left(self):
+        path = self.kill_a_run()
+        self.send()
+        self.assertFalse((self.state / "stage").exists())
+        self.assertEqual(self.listed(), {path: b"one"})
+
+    def test_clean_leaves_the_pack_of_a_run_that_goes_on(self):
+        pack = self.state / "stage" / "1.tar.age"
+        pack.parent.mkdir()
+        pack.write_bytes(b"in work")
+        with files.only_run(self.state):
+            self.assertEqual(self.run_script("clean"), 75)
+        self.assertTrue(pack.exists())
+
+    def test_the_unit_cleans_up_after_every_end(self):
+        unit = (HERE.parent / "ratatoskr-offhost-files.service").read_text().splitlines()
+        self.assertIn("ExecStopPost=/usr/local/bin/ratatoskr-offhost-files.py clean", unit)
 
     def test_new_files_go_before_files_that_are_due(self):
         old = self.put("ratatoskr-notes", b"a" * 600)
@@ -368,6 +410,7 @@ class Send(Host):
         self.server.refuse_writes = True
         self.send(expected=1)
         self.assertEqual(self.server.objects, {})
+        self.assertFalse((self.state / "stage").exists(), "a pack must not fill the disk until the next night")
         self.server.refuse_writes = False
         self.send()
         self.assertEqual(self.listed(), {path: b"one"})
@@ -376,6 +419,7 @@ class Send(Host):
         self.put("ratatoskr-notes", b"one")
         self.environment["RATATOSKR_OFFHOST_AGE_RECIPIENT"] = "age1change-me"
         self.send(expected=1)
+        self.assertFalse((self.state / "stage").exists())
         self.assertEqual(self.server.objects, {})
 
     def test_only_one_run_at_a_time(self):

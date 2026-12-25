@@ -75,7 +75,9 @@ Pi, and how a restore is tested. Operators follow [deploy/backup/README.md](../.
 - One run at a time: a second one exits 75. Neither the dump nor its copy waits for this job.
 - It runs as root with the capability to read every file and no other one. It writes only to
   `/mnt/nvme/backups/ratatoskr/offhost-files`; its temporary files are in memory.
-- A run that is cut off keeps its finished packs and makes no list. The next run removes the rest and goes on.
+- A run that is cut off keeps its finished packs and makes no list. The next run goes on from there.
+- Each run removes its unfinished pack from the disk when it ends, also after a failure. After a kill the unit does it
+  with `clean`, which leaves the pack of another run alone.
 - `last-complete` in the same folder has the time of the last run without a problem. A failed run leaves it as it was,
   ends the unit with an error and names each problem in the journal. **Until the monitoring stack exists, a failure
   tells nobody.**

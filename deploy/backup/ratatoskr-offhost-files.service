@@ -14,6 +14,9 @@ CapabilityBoundingSet=CAP_DAC_READ_SEARCH
 UMask=0077
 EnvironmentFile=/etc/ratatoskr/offhost-backup.env
 ExecStart=/usr/local/bin/ratatoskr-offhost-files.py send
+# A run that is killed, also at the end of its time, cannot remove its pack. This leaves the pack of
+# another run alone.
+ExecStopPost=/usr/local/bin/ratatoskr-offhost-files.py clean
 
 Nice=10
 IOSchedulingClass=idle

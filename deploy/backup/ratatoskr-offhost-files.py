@@ -2,6 +2,7 @@
 """Copy the files of the services off the host, encrypted.
 
     ratatoskr-offhost-files.py send [--dry-run]
+    ratatoskr-offhost-files.py clean
 
 New files go into tar packs of about 1 GiB, and each run that gets to its end sends a list that says
 which pack holds which file. A file is sent again after 30 days, in a new pack, because the bucket
@@ -80,10 +81,10 @@ class Settings(NamedTuple):
     recipient: str
 
     @classmethod
-    def read(cls):
-        def required(name):
-            value = os.environ.get(name)
-            if not value:
+    def read(cls, command):
+        def required(name, commands):
+            value = os.environ.get(name, "")
+            if not value and command in commands:
                 raise Failure(f"{name} is required", 64)
             return value
 
@@ -92,10 +93,15 @@ class Settings(NamedTuple):
             pathlib.Path(
                 os.environ.get("RATATOSKR_OFFHOST_FILES_DIR") or "/mnt/nvme/backups/ratatoskr/offhost-files"
             ),
-            required("RATATOSKR_OFFHOST_BUCKET"),
+            required("RATATOSKR_OFFHOST_BUCKET", ("send",)),
             os.environ.get("RATATOSKR_OFFHOST_PREFIX") or "ratatoskr-platform",
-            required("RATATOSKR_OFFHOST_AGE_RECIPIENT"),
+            required("RATATOSKR_OFFHOST_AGE_RECIPIENT", ("send",)),
         )
+
+    @property
+    def stage(self):
+        """Where a pack is until its upload."""
+        return self.state_dir / "stage"
 
     @property
     def target(self):
@@ -332,7 +338,7 @@ def send(settings, dry_run):
         return 0
 
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(started))
-    stage = settings.state_dir / "stage"
+    stage = settings.stage
     shutil.rmtree(stage, ignore_errors=True)
     stage.mkdir(mode=0o700)
     packs = sent = 0
@@ -383,16 +389,25 @@ def main(arguments):
     commands = parser.add_subparsers(dest="command", required=True)
     sending = commands.add_parser("send", help="on the host: encrypt and upload what is new")
     sending.add_argument("--dry-run", action="store_true", help="say what would be sent, and change nothing")
+    commands.add_parser("clean", help="remove the pack that a killed run left on the disk")
     options = parser.parse_args(arguments)
     try:
-        settings = Settings.read()
+        settings = Settings.read(options.command)
+        if options.command == "clean":
+            with only_run(settings.state_dir):
+                shutil.rmtree(settings.stage, ignore_errors=True)
+            return 0
         for command in ("age", "aws"):
             if shutil.which(command) is None:
                 raise Failure(f"missing required command: {command}", 69)
         if options.dry_run:
             return send(settings, dry_run=True)
         with only_run(settings.state_dir):
-            return send(settings, dry_run=False)
+            try:
+                return send(settings, dry_run=False)
+            finally:
+                # Up to the size of the largest file, on the disk of PostgreSQL. After a kill `clean` does it.
+                shutil.rmtree(settings.stage, ignore_errors=True)
     except (Failure, OSError) as error:
         say(error, sys.stderr)
         return getattr(error, "code", 1)
