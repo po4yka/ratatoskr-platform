@@ -292,6 +292,63 @@ async fn an_expired_reservation_frees_the_key() {
     harness.cleanup().await.expect("cleanup");
 }
 
+/// The collection takes the key only from the operation whose window closed.
+#[tokio::test]
+async fn a_live_reservation_keeps_the_key_of_its_operation() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let pool = harness.pool();
+    let owner = Uuid::now_v7();
+    for (name, hours) in [("ended", 1), ("live", 48)] {
+        let operation_id = Uuid::now_v7();
+        sqlx::query(
+            "insert into operations.operations
+                 (operation_id, owner_user_id, kind, status, correlation_id, idempotency_key,
+                  accepted_at, status_changed_at)
+             values ($1, $2, $3, 'accepted', $4, $5, now(), now())",
+        )
+        .bind(operation_id)
+        .bind(owner)
+        .bind(KIND)
+        .bind("correlation:01a0153f-63e5-7010-a4c9-1fe6c43bcc39")
+        .bind(name)
+        .execute(pool)
+        .await
+        .expect("seeding an operation");
+        let mut transaction = pool.begin().await.expect("a transaction");
+        let Reservation::Fresh { record_id } = reserve(
+            &mut transaction,
+            owner,
+            ROUTE,
+            KIND,
+            Digest::of_key(name),
+            Digest::of_body(b"payload"),
+            now(),
+            jiff::SignedDuration::from_hours(hours),
+        )
+        .await
+        .expect("reserving") else {
+            panic!("expected a fresh reservation");
+        };
+        complete(&mut *transaction, record_id, Some(operation_id), 202, now())
+            .await
+            .expect("completing");
+        transaction.commit().await.expect("commit");
+    }
+
+    let collected = platform_idempotency::collect_expired(pool, now() + ttl())
+        .await
+        .expect("collecting");
+    assert_eq!(collected, 1);
+    let held: Vec<String> = sqlx::query_scalar(
+        "select idempotency_key from operations.operations where idempotency_key is not null",
+    )
+    .fetch_all(pool)
+    .await
+    .expect("the keys");
+    assert_eq!(held, ["live"]);
+    harness.cleanup().await.expect("cleanup");
+}
+
 /// K-6. Neither the key nor the body is recoverable from the ledger.
 #[tokio::test]
 async fn the_ledger_stores_no_recoverable_key_or_body() {

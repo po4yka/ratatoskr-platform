@@ -174,10 +174,7 @@ async fn accept(
     .await
     {
         Ok(value) => value,
-        Err(error) => {
-            tracing::error!(%error, "archive operation could not be accepted");
-            return platform_http::reject(FailureKind::RequestTimeout);
-        }
+        Err(error) => return platform_http::reject(crate::intake::not_accepted(&error)),
     };
     let acceptance = platform_operations::AiArchiveAcceptance {
         operation_id: operation.operation_id,

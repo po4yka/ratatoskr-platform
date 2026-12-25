@@ -60,7 +60,7 @@ impl IngestState {
                 platform_core::config::DEFAULT_ACTOR_REQUESTS_PER_MINUTE,
             )),
             database,
-            idempotency_ttl: jiff::SignedDuration::from_hours(24),
+            idempotency_ttl: platform_idempotency::CAPTURE_KEY_LIFETIME,
         }
     }
 }

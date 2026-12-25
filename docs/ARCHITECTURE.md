@@ -318,7 +318,7 @@ The idempotency key is scoped by actor, route, and operation kind. Platform stor
 - response status/reference;
 - expiry.
 
-Reusing a key with a different payload is rejected. Retrying the same payload returns the original operation.
+Reusing a key with a different payload is rejected. Retrying the same payload returns the original operation. After the expiry the key is free, and a request with it is new work.
 
 ### 8.2. Event processing
 

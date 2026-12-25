@@ -9035,7 +9035,7 @@
                 }
               }
             },
-            "description": "The key is in use for a different body, or an earlier attempt with it has not finished."
+            "description": "The key is in use for a different body or on another capture route, or an earlier attempt with it has not finished."
           },
           "429": {
             "content": {
@@ -9155,7 +9155,7 @@
                 }
               }
             },
-            "description": "The key is in use for a different body, or an earlier attempt with it has not finished."
+            "description": "The key is in use for a different body or on another capture route, or an earlier attempt with it has not finished."
           },
           "429": {
             "content": {

@@ -259,6 +259,28 @@ async fn a_redelivery_returns_the_original_operation() {
     );
 }
 
+/// A webhook capture keeps its identifier for 31 days, as every other capture does.
+#[tokio::test]
+async fn a_redelivery_after_30_days_returns_the_original_operation() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let (_, source) = seed(harness.pool(), TOKEN).await;
+    let app = app(&harness);
+    let (_, first) = send(&app, push(source, Some(TOKEN), Some("d-1"), SIGNAL)).await;
+    sqlx::query(
+        "update operations.idempotency_records
+            set reserved_at = reserved_at - interval '30 days',
+                completed_at = completed_at - interval '30 days',
+                expires_at = expires_at - interval '30 days'",
+    )
+    .execute(harness.pool())
+    .await
+    .expect("an older delivery");
+    let (status, second) = send(&app, push(source, Some(TOKEN), Some("d-1"), SIGNAL)).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{second}");
+    assert_eq!(second["operation_id"], first["operation_id"]);
+    harness.cleanup().await.expect("cleanup");
+}
+
 /// I-4. The same identifier with a different body is refused, because honouring it would silently
 /// replace the meaning of a signal already accepted.
 #[tokio::test]

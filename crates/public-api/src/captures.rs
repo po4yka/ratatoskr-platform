@@ -48,10 +48,6 @@ pub(crate) const MAX_BLOB_CAPTURE_BYTES: u64 = 52_428_800;
 /// What the submitted work is. Present tense: a kind names an activity, not a completed fact.
 pub(crate) const OPERATION_KIND: &str = "content.capture.submit";
 
-/// How long the key of a capture is known. A phone keeps a capture for up to 30 days while it cannot
-/// reach the server, and then repeats it with the same key.
-pub(crate) const KEY_LIFETIME: jiff::SignedDuration = jiff::SignedDuration::from_hours(31 * 24);
-
 /// The command this route emits. The extractor is its consumer.
 const COMMAND_TYPE: &str = "content.capture.requested.v1";
 
@@ -533,8 +529,8 @@ bounding what it returns belong to the service that opens the connection, not to
         },
         ResponseDoc {
             status: 409,
-            description: "The key is in use for a different body, or an earlier attempt with it \
-                          has not finished.",
+            description: "The key is in use for a different body or on another capture route, or an \
+                          earlier attempt with it has not finished.",
             payload: Some(Payload::Json("ErrorEnvelope")),
         },
         ResponseDoc {
@@ -600,8 +596,8 @@ than `blob` are ignored.",
         },
         ResponseDoc {
             status: 409,
-            description: "The key is in use for a different body, or an earlier attempt with it \
-                          has not finished.",
+            description: "The key is in use for a different body or on another capture route, or an \
+                          earlier attempt with it has not finished.",
             payload: Some(Payload::Json("ErrorEnvelope")),
         },
         ResponseDoc {

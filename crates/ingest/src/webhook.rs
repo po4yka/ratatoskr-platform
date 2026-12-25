@@ -234,16 +234,16 @@ fn correlation_of(context: Option<&axum::Extension<platform_http::RequestContext
 
 /// The operation a signal creates, inside the caller's transaction and dispatched to the lane of the
 /// source's target, which is therefore the only producer that may report for it (XR-021 R3-02).
-/// `None` after logging when it cannot be created.
+/// `Err` is the refusal to answer.
 async fn open_operation(
     transaction: &mut sqlx::PgTransaction<'_>,
     source: &WebhookSource,
     qualified: &str,
     correlation: &str,
     now: jiff::Timestamp,
-) -> Option<platform_operations::Operation> {
+) -> Result<platform_operations::Operation, FailureKind> {
     let target = source.target;
-    match platform_operations::accept(
+    platform_operations::accept(
         &mut **transaction,
         source.owner_user_id,
         target.operation_kind(),
@@ -253,13 +253,13 @@ async fn open_operation(
         now,
     )
     .await
-    {
-        Ok(operation) => Some(operation),
-        Err(error) => {
-            tracing::error!(%error, "the operation could not be accepted");
-            None
+    .map_err(|error| {
+        if matches!(error, platform_operations::OperationError::KeyTaken) {
+            return FailureKind::IdempotencyConflict;
         }
-    }
+        tracing::error!(%error, "the operation could not be accepted");
+        FailureKind::RequestTimeout
+    })
 }
 
 /// Reserve, create, enqueue, complete — in one transaction, so a crash at any point leaves all four
@@ -296,11 +296,11 @@ async fn accept(
         Reserved::Answer(response) => return response,
     };
 
-    let Some(operation) =
-        open_operation(&mut transaction, source, &qualified, correlation, now).await
-    else {
-        return platform_http::reject(FailureKind::RequestTimeout);
-    };
+    let operation =
+        match open_operation(&mut transaction, source, &qualified, correlation, now).await {
+            Ok(operation) => operation,
+            Err(kind) => return platform_http::reject(kind),
+        };
 
     // The same typed envelope `POST /v1/captures` emits, built by the same function: a consumer
     // cannot tell which door a request came through (CONTRACTS.md S11).

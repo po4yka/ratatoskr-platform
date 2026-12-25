@@ -17,6 +17,10 @@ use sha2::{Digest as _, Sha256};
 use sqlx::{PgExecutor, Row as _};
 use uuid::Uuid;
 
+/// How long the key of a capture is known, whichever route takes it. A phone keeps a capture for up
+/// to 30 days while it cannot reach the server, and then repeats it with the same key.
+pub const CAPTURE_KEY_LIFETIME: jiff::SignedDuration = jiff::SignedDuration::from_hours(31 * 24);
+
 /// A SHA-256 digest of something that must not be stored in the clear.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Digest([u8; 32]);
@@ -184,11 +188,17 @@ async fn decide(
 ) -> Result<Reservation, PersistenceError> {
     // An expired reservation is not a reservation. Deleting it first means the insert below either
     // succeeds cleanly or collides with a LIVE row, so the caller never has to reason about whether
-    // a conflict it was told about is still in force.
+    // a conflict it was told about is still in force. Its operation gives the key back in the same
+    // statement, or the unique index on the operations would refuse the new one.
     sqlx::query(
-        "delete from operations.idempotency_records
-          where owner_user_id = $1 and route = $2 and operation_kind = $3 and key_hash = $4
-            and expires_at <= $5",
+        "with ended as (
+             delete from operations.idempotency_records
+              where owner_user_id = $1 and route = $2 and operation_kind = $3 and key_hash = $4
+                and expires_at <= $5
+             returning operation_id
+         )
+         update operations.operations set idempotency_key = null
+          where operation_id in (select operation_id from ended)",
     )
     .bind(owner_user_id)
     .bind(route)
@@ -298,7 +308,9 @@ where
     Ok(())
 }
 
-/// Delete reservations whose window has closed.
+/// Delete reservations whose window has closed, and give back the keys that their operations hold.
+///
+/// The key of a scheduled occurrence has no reservation, so it stays.
 ///
 /// Returns how many were collected. `DATA_MODEL.md` gives the idempotency window its own retention
 /// class; without collection the ledger grows for the life of the deployment.
@@ -313,12 +325,21 @@ pub async fn collect_expired<'e, E>(
 where
     E: PgExecutor<'e>,
 {
-    let result = sqlx::query("delete from operations.idempotency_records where expires_at <= $1")
-        .bind(to_offset(now))
-        .execute(executor)
-        .await
-        .map_err(PersistenceError::Query)?;
-    Ok(result.rows_affected())
+    let collected: i64 = sqlx::query_scalar(
+        "with ended as (
+             delete from operations.idempotency_records where expires_at <= $1
+             returning operation_id
+         ), released as (
+             update operations.operations set idempotency_key = null
+              where operation_id in (select operation_id from ended)
+         )
+         select count(*) from ended",
+    )
+    .bind(to_offset(now))
+    .fetch_one(executor)
+    .await
+    .map_err(PersistenceError::Query)?;
+    Ok(u64::try_from(collected).unwrap_or(0))
 }
 
 fn to_offset(value: jiff::Timestamp) -> time::OffsetDateTime {
