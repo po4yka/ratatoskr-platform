@@ -1,0 +1,63 @@
+{
+  "items": [
+    {
+      "acquisition": {
+        "method": "browser_extension",
+        "saved_authority": "explicit_user_capture"
+      },
+      "author": "fixture_author",
+      "availability": {
+        "observed_at": "2026-08-17T06:45:00Z",
+        "state": "available"
+      },
+      "bookmark": null,
+      "collected_at": "2026-08-17T06:45:00Z",
+      "excerpt": "A captured post.",
+      "media": [],
+      "permalink": "https://x.com/fixture_author/status/1957000000000000102",
+      "published_at": null,
+      "source_id": "01991000-0000-7000-8000-0000000000c1"
+    },
+    {
+      "acquisition": {
+        "method": "official_api",
+        "saved_authority": "authoritative_platform_state"
+      },
+      "author": "fixture_author",
+      "availability": {
+        "observed_at": "2026-08-18T06:30:05Z",
+        "state": "available"
+      },
+      "bookmark": {
+        "first_observed_saved_at": "2026-08-17T06:30:05Z",
+        "last_observed_saved_at": "2026-08-18T06:30:05Z",
+        "observed_removed_at": null
+      },
+      "collected_at": "2026-08-17T06:30:00Z",
+      "excerpt": "A bookmarked post.",
+      "media": [],
+      "permalink": "https://x.com/fixture_author/status/1957000000000000101",
+      "published_at": "2026-08-15T09:30:00Z",
+      "source_id": "01991000-0000-7000-8000-0000000000b1"
+    },
+    {
+      "acquisition": {
+        "method": "sent_link",
+        "saved_authority": "explicit_user_capture"
+      },
+      "author": "fixture_author",
+      "availability": {
+        "observed_at": null,
+        "state": "unknown"
+      },
+      "bookmark": null,
+      "collected_at": "2026-08-17T06:10:00Z",
+      "excerpt": null,
+      "media": [],
+      "permalink": "https://x.com/fixture_author/status/1957000000000000103",
+      "published_at": null,
+      "source_id": "00000000-0000-0000-0000-0000000000c2"
+    }
+  ],
+  "next_cursor": null
+}

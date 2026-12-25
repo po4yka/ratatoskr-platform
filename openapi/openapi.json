@@ -7965,6 +7965,263 @@
             "type": "object"
           }
         ]
+      },
+      "XAcquisition": {
+        "description": "How a post came into the archive, and what that proves.",
+        "properties": {
+          "method": {
+            "description": "`official_api` for a bookmark, `browser_extension` or `sent_link` for a captured post.",
+            "type": "string"
+          },
+          "saved_authority": {
+            "description": "`authoritative_platform_state` for a bookmark, `explicit_user_capture` for a captured post. The\nsecond does not say that the post is a bookmark at X.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "saved_authority"
+        ],
+        "type": "object"
+      },
+      "XAvailability": {
+        "description": "The newest observation of a post. It does not say that the post is there now.",
+        "properties": {
+          "observed_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was observed."
+          },
+          "state": {
+            "description": "`available`, or `unknown` for a link that nobody has read.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "observed_at",
+          "state"
+        ],
+        "type": "object"
+      },
+      "XBookmark": {
+        "description": "What the scans of the bookmark list saw. X does not say when the user saved a bookmark.",
+        "properties": {
+          "first_observed_saved_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "When a scan saw the bookmark for the first time."
+          },
+          "last_observed_saved_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "When a scan saw it for the last time."
+          },
+          "observed_removed_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When a scan saw that the bookmark is gone, or `null` while it is there. The post stays in the\nlisting."
+          }
+        },
+        "required": [
+          "first_observed_saved_at",
+          "last_observed_saved_at",
+          "observed_removed_at"
+        ],
+        "type": "object"
+      },
+      "XListedPost": {
+        "description": "One post in the listing.",
+        "properties": {
+          "acquisition": {
+            "$ref": "#/components/schemas/XAcquisition",
+            "description": "How the post came into the archive."
+          },
+          "author": {
+            "description": "The handle that X or the captured link gave.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "availability": {
+            "$ref": "#/components/schemas/XAvailability",
+            "description": "The newest observation of the post at X."
+          },
+          "bookmark": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/XBookmark"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the scans saw of the bookmark, or `null` for a captured post."
+          },
+          "collected_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "When the post came into the archive. For a bookmark it is the start of the scan that found it, not\nthe time when the user saved it. The listing follows this time."
+          },
+          "excerpt": {
+            "description": "The first 280 characters of the text, or `null` for a link that nobody has read.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "media": {
+            "description": "Always empty today, because the service records no media of a post yet.",
+            "items": true,
+            "type": "array"
+          },
+          "permalink": {
+            "description": "The link to the post.",
+            "type": "string"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the author published the post, or `null` when X did not say it to this user."
+          },
+          "source_id": {
+            "description": "The identity of the post, also for the way to its analysis. A post that the user bookmarked and\nalso captured is two entries with two identities.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "acquisition",
+          "author",
+          "availability",
+          "bookmark",
+          "collected_at",
+          "excerpt",
+          "media",
+          "permalink",
+          "published_at",
+          "source_id"
+        ],
+        "type": "object"
+      },
+      "XListedPostPage": {
+        "description": "One page of a listing, the first entry first.",
+        "properties": {
+          "items": {
+            "description": "The entries of this page.",
+            "items": {
+              "$ref": "#/components/schemas/XListedPost"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "The `cursor` of the next page, or `null` on the last one. It has no meaning for a client.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
+      "XPost": {
+        "description": "One post.",
+        "properties": {
+          "acquisition": {
+            "$ref": "#/components/schemas/XAcquisition",
+            "description": "How the post came into the archive."
+          },
+          "author": {
+            "description": "The handle that X or the captured link gave.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "availability": {
+            "$ref": "#/components/schemas/XAvailability",
+            "description": "The newest observation of the post at X."
+          },
+          "bookmark": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/XBookmark"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the scans saw of the bookmark, or `null` for a captured post."
+          },
+          "collected_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "When the post came into the archive. For a bookmark it is the start of the scan that found it, not\nthe time when the user saved it. The listing follows this time."
+          },
+          "media": {
+            "description": "Always empty today, because the service records no media of a post yet.",
+            "items": true,
+            "type": "array"
+          },
+          "permalink": {
+            "description": "The link to the post.",
+            "type": "string"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the author published the post, or `null` when X did not say it to this user."
+          },
+          "source_id": {
+            "description": "The identity of the post, also for the way to its analysis. A post that the user bookmarked and\nalso captured is two entries with two identities.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "text": {
+            "description": "The whole text, as plain text and not as markup, or `null` for a link that nobody has read.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "acquisition",
+          "author",
+          "availability",
+          "bookmark",
+          "collected_at",
+          "media",
+          "permalink",
+          "published_at",
+          "source_id",
+          "text"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -21308,6 +21565,257 @@
         "summary": "Read the state of the backups",
         "tags": [
           "vault"
+        ]
+      }
+    },
+    "/v1/x/posts": {
+      "get": {
+        "description": "The bookmarked and captured posts, the one that came into the archive last first.",
+        "operationId": "listXPosts",
+        "parameters": [
+          {
+            "description": "Page size from 1 through 100; defaults to 25.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the page before, with the same filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/XListedPostPage"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This deployment does not serve the route."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "List the archived posts",
+        "tags": [
+          "x"
+        ]
+      }
+    },
+    "/v1/x/posts/{source_id}": {
+      "get": {
+        "description": "One archived post of the user.",
+        "operationId": "readXPost",
+        "parameters": [
+          {
+            "description": "The `source_id` of a post.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/XPost"
+                }
+              }
+            },
+            "description": "The answer of the service."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is unknown, is there twice or breaks its rule, or a cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No credential, or one that does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The user has no such post."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service gave an answer that Edge cannot relay."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service is not there or cannot read its database now. Try again later."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The service did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Read one post",
+        "tags": [
+          "x"
         ]
       }
     }

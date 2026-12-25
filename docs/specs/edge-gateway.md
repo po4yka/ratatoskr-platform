@@ -37,15 +37,14 @@ service behind a route, see this. The decision is in [ADR-0015](../adr/0015-edge
 - The two listeners of ChatGPT and Claude serve the reads under `/v1/chatgpt` and `/v1/claude`. No public path reaches the receipt
   path on them: it is outside both prefixes, and a path that would leave its prefix is `404`
   (tests: `crates/public-api/tests/gateway_archive_services.rs`).
-- X serves no listener yet. Edge answers `503` on its routes and shows its capabilities as stale.
 - Vault serves its reads and no capability document. Its section in `/v1/capabilities` therefore has
   `document: null` and stays stale, and Edge relays its routes all the same. The section alone tells a client that the
   deployment routes Vault (tests: `crates/public-api/tests/vault_routes.rs`).
 - The public document `openapi/openapi.json` describes the reads that clients use of `/v1/gh`, `/v1/claude`,
-  `/v1/threads`, `/v1/instagram` and `/v1/vault`, and the preview of a GitHub repository with the action on it. Edge has no
-  handler for them and does not check the answers. The service owns the rules: `docs/specs/catalog-read-api.md` and
+  `/v1/threads`, `/v1/instagram`, `/v1/x` and `/v1/vault`, and the preview of a GitHub repository with the action on
+  it. Edge has no handler for them and does not check the answers. The service owns the rules: `docs/specs/catalog-read-api.md` and
   `docs/specs/repository-interaction-api.md` of `ratatoskr-github`, and `docs/specs/read-routes.md` of each of the other
-  four repositories. A test compares each description with an example that the service produced
+  five repositories. A test compares each description with an example that the service produced
   (`tools/openapic/tests/service_examples.rs`).
 - A configuration with a route that is not in the table, or with another prefix or port, is refused.
 - A configuration violation names its route in `key` and `env_var`, one entry for each failed field: a wrong
