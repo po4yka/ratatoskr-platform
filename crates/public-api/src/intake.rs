@@ -139,8 +139,7 @@ where
     ) -> Result<Option<Prepared>, FailureKind>,
 {
     let now = jiff::Timestamp::now();
-    let pool = state.database.pool();
-    let Ok(mut transaction) = pool.begin().await else {
+    let Ok(mut transaction) = state.database.pool().begin().await else {
         tracing::error!("a transaction could not be started");
         return Err(FailureKind::RequestTimeout);
     };
