@@ -80,6 +80,8 @@ pub struct Feed {
     pub candidates: Vec<Candidate>,
     /// The most automatic captures on a UTC day.
     pub daily_captures: i16,
+    /// The automatic captures of this feed on the current UTC day.
+    pub captures_today: i32,
     /// How it is doing.
     pub state: FeedState,
     /// The class of the last failure, until a read ends well.
@@ -187,7 +189,7 @@ pub async fn add(
     .fetch_optional(&mut *transaction)
     .await?;
     if let Some(feed_id) = existing {
-        let feed = find(&mut *transaction, owner, feed_id).await?;
+        let feed = find(&mut *transaction, owner, feed_id, now).await?;
         return feed
             .map(Added::Existing)
             .ok_or_else(|| sqlx::Error::RowNotFound.into());
@@ -214,7 +216,7 @@ pub async fn add(
     .bind(to_offset(now))
     .execute(&mut *transaction)
     .await?;
-    let feed = find(&mut *transaction, owner, feed_id)
+    let feed = find(&mut *transaction, owner, feed_id, now)
         .await?
         .ok_or(sqlx::Error::RowNotFound)?;
     transaction.commit().await?;
@@ -230,6 +232,7 @@ pub async fn find(
     executor: impl sqlx::PgExecutor<'_>,
     owner: Uuid,
     feed_id: Uuid,
+    now: jiff::Timestamp,
 ) -> Result<Option<Feed>, FeedError> {
     sqlx::query(
         "select f.*, (select count(*) from platform_ingest.feed_entries e
@@ -242,7 +245,7 @@ pub async fn find(
     .fetch_optional(executor)
     .await?
     .as_ref()
-    .map(from_row)
+    .map(|row| from_row(row, now))
     .transpose()
 }
 
@@ -283,7 +286,7 @@ pub async fn list(
         feeds: rows
             .iter()
             .take(limit)
-            .map(from_row)
+            .map(|row| from_row(row, now))
             .collect::<Result<_, _>>()?,
         captures_today: captures_today.unwrap_or(0),
     })
@@ -339,7 +342,7 @@ pub async fn change(
     if changed.rows_affected() == 0 {
         return Ok(None);
     }
-    let feed = find(&mut *transaction, owner, feed_id).await?;
+    let feed = find(&mut *transaction, owner, feed_id, now).await?;
     transaction.commit().await?;
     Ok(feed)
 }
@@ -353,7 +356,7 @@ async fn choose(
     feed_url: &str,
     now: jiff::Timestamp,
 ) -> Result<bool, FeedError> {
-    let Some(feed) = find(&mut *connection, owner, feed_id).await? else {
+    let Some(feed) = find(&mut *connection, owner, feed_id, now).await? else {
         return Ok(false);
     };
     // A repeat of the choice.
@@ -398,7 +401,8 @@ pub async fn remove(pool: &PgPool, owner: Uuid, feed_id: Uuid) -> Result<bool, F
     Ok(removed.rows_affected() > 0)
 }
 
-fn from_row(row: &PgRow) -> Result<Feed, FeedError> {
+fn from_row(row: &PgRow, now: jiff::Timestamp) -> Result<Feed, FeedError> {
+    let captures_day: Option<time::Date> = row.try_get("captures_day")?;
     let paused: Option<String> = row.try_get("paused_reason")?;
     let failures: i32 = row.try_get("failure_count")?;
     let last_read_at: Option<time::OffsetDateTime> = row.try_get("last_read_at")?;
@@ -424,6 +428,11 @@ fn from_row(row: &PgRow) -> Result<Feed, FeedError> {
             _ => Vec::new(),
         },
         daily_captures: row.try_get("daily_captures")?,
+        captures_today: if captures_day == Some(to_offset(now).date()) {
+            row.try_get("captures_count")?
+        } else {
+            0
+        },
         state,
         last_error: row.try_get("last_error")?,
         added_at: from_offset(row.try_get("created_at")?),

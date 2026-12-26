@@ -2916,6 +2916,11 @@
             },
             "type": "array"
           },
+          "captures_today": {
+            "description": "The automatic captures of this feed on the current day in UTC. A capture by a click does not count.",
+            "format": "int32",
+            "type": "integer"
+          },
           "daily_captures": {
             "description": "The most automatic captures of this feed on a day in UTC.",
             "format": "int16",
@@ -3008,6 +3013,7 @@
           "address",
           "candidates",
           "daily_captures",
+          "captures_today",
           "state",
           "added_at",
           "waiting_entries"
