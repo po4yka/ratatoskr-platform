@@ -419,6 +419,10 @@ pub struct FeedsConfig {
     /// Each capture costs an analysis, so the number follows the model budget of the host.
     #[serde(default = "default_feeds_daily_captures")]
     pub daily_captures: u16,
+    /// The hour in UTC, 0 to 23 (rule V31), of the one message of a day about new entries and about feeds
+    /// that stopped. `RATATOSKR__FEEDS__NEWS_HOUR`.
+    #[serde(default = "default_feeds_news_hour")]
+    pub news_hour: i8,
     /// The service that reads the feeds. Absent means that this deployment takes no subscription.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reader: Option<FeedReaderConfig>,
@@ -438,6 +442,13 @@ pub struct FeedReaderConfig {
     pub service_secret: SecretString,
 }
 
+/// The default of [`FeedsConfig::news_hour`], the hour of the scheduled channel digest.
+const DEFAULT_FEEDS_NEWS_HOUR: i8 = 6;
+
+const fn default_feeds_news_hour() -> i8 {
+    DEFAULT_FEEDS_NEWS_HOUR
+}
+
 const fn default_feeds_daily_captures() -> u16 {
     DEFAULT_FEEDS_DAILY_CAPTURES
 }
@@ -446,6 +457,7 @@ impl Default for FeedsConfig {
     fn default() -> Self {
         Self {
             daily_captures: DEFAULT_FEEDS_DAILY_CAPTURES,
+            news_hour: DEFAULT_FEEDS_NEWS_HOUR,
             reader: None,
         }
     }

@@ -1,4 +1,4 @@
-//! The loop that reads feeds and captures their entries (ADR-0020).
+//! The loop that reads feeds, captures their entries and tells the user the news of a day (ADR-0020).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,13 +19,20 @@ const AWAY: Duration = Duration::from_mins(1);
 ///
 /// A stop of Edge cuts a read off. Its feed is due again after [`platform_feeds::LEASE`].
 /// Without a reader there is no loop.
-pub(crate) fn spawn(pool: &PgPool, state: &ApiState) -> Option<tokio::task::JoinHandle<()>> {
+pub(crate) fn spawn(pool: &PgPool, state: &ApiState, news_hour: i8) -> Option<tokio::task::JoinHandle<()>> {
     let pool = pool.clone();
     let reader = Arc::clone(state.feed_reader.as_ref()?);
     let daily_captures = state.feeds_daily_captures;
+    let web_origin = state.web_origin.clone();
     Some(tokio::spawn(async move {
         let mut away = false;
         loop {
+            let now = jiff::Timestamp::now();
+            if let Err(error) =
+                platform_feeds::tell_news(&pool, news_hour, web_origin.as_deref(), now).await
+            {
+                tracing::warn!(%error, "the news of the feeds could not be told");
+            }
             let pause = match step(&pool, &reader, daily_captures).await {
                 Ok(ReadStep::Done) => NEXT,
                 Ok(ReadStep::Idle) => IDLE,

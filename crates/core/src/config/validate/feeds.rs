@@ -1,4 +1,5 @@
-//! V29 and V30 — what the feeds of a user may capture on a day, and who reads the feeds.
+//! V29 to V31 — what the feeds of a user may capture on a day, who reads the feeds, and when the user
+//! hears about them.
 
 use secrecy::ExposeSecret as _;
 
@@ -18,6 +19,18 @@ pub(super) fn daily_captures_violations(config: &PlatformConfig) -> Vec<Violatio
         key: "feeds.daily_captures".into(),
         env_var: "RATATOSKR__FEEDS__DAILY_CAPTURES".into(),
         rule: "must be at most 500 (V29)",
+    }]
+}
+
+/// V31 — the message of a day has an hour of the day.
+pub(super) fn news_hour_violations(config: &PlatformConfig) -> Vec<Violation> {
+    if (0..=23).contains(&config.feeds.news_hour) {
+        return Vec::new();
+    }
+    vec![Violation {
+        key: "feeds.news_hour".into(),
+        env_var: "RATATOSKR__FEEDS__NEWS_HOUR".into(),
+        rule: "must be an hour of the day, 0..=23 in UTC (V31)",
     }]
 }
 

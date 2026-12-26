@@ -266,7 +266,8 @@ pub async fn raise(
     .map_err(|error| match error {
         EventingError::Persistence(error) => OperationError::Persistence(error),
         other => violation(other),
-    })
+    })?;
+    Ok(())
 }
 
 fn violation<E: std::fmt::Display>(error: E) -> OperationError {

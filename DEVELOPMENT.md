@@ -119,7 +119,8 @@ must do for each:
 - Feeds. `/v1/feeds` and the routes below it keep the RSS and Atom subscriptions of a user. Edge reads the
   feeds through `RATATOSKR__FEEDS__READER__LISTENER` (loopback, port 8102) and
   `RATATOSKR__FEEDS__READER__SERVICE_SECRET`, both or neither (rule V30), and captures new entries within the
-  bounds of the day (`docs/specs/feeds.md`). Without them `POST /v1/feeds` answers `503` and nothing is read.
+  bounds of the day (`docs/specs/feeds.md`). At `RATATOSKR__FEEDS__NEWS_HOUR` it raises one notification with the
+  news of the day. Without them `POST /v1/feeds` answers `503` and nothing is read.
 - Schedules. The scheduler publishes `channel_digest.schedule.occurrence_requested.v1` as a contract
   envelope whose interval is the schedule's cron grid (previous grid point clamped to seven days).
   `RATATOSKR__SCHEDULING__ALLOWED_REGISTRARS` must name `ratatoskr-channel-digests`, and the

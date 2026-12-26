@@ -125,6 +125,9 @@ RATATOSKR__CHANNEL_DIGESTS__SERVICE_SECRET=CHANGE-ME
 # The most captures that all feeds of one user begin without a click on a day in UTC (rule V29). Each
 # costs an analysis, so set it by the model budget of Knowledge.
 #RATATOSKR__FEEDS__DAILY_CAPTURES=20
+# The hour in UTC of the one message of a day about new entries and feeds that stopped (rule V31). Its
+# link needs RATATOSKR__IDENTITY__WEB_ORIGIN; without it the message names the place in Ratatoskr.
+#RATATOSKR__FEEDS__NEWS_HOUR=6
 
 # The whole URL is a secret: a PostgreSQL URL carries its password in the user information.
 RATATOSKR__DATABASE__URL=postgres://ratatoskr_edge:CHANGE-ME@127.0.0.1:5432/ratatoskr
