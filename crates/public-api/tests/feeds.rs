@@ -622,7 +622,7 @@ async fn a_feed_shows_its_captures_of_today_and_not_of_yesterday() {
     let (app, _) = edge(&harness).await;
     let feed = add(&app, FEED).await;
     let uri = format!("/v1/feeds/{feed}");
-    let now = jiff::Timestamp::now().as_second();
+    let now = jiff::Timestamp::now().as_second(); // wall-clock: the route under test reads the real day
     for (count, seconds_ago, shown) in [(0, 0, 0), (4, 0, 4), (4, 24 * 60 * 60, 0)] {
         sqlx::query(
             "update platform_ingest.feeds set captures_count = $1,
