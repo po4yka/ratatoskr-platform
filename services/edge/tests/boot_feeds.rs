@@ -96,7 +96,7 @@ async fn follow(database: &TestDatabase) -> (FeedState, i64) {
         address: "https://example.test/feed".to_owned(),
         capture_newest: 1,
     };
-    let now = jiff::Timestamp::now();
+    let now = jiff::Timestamp::now(); // wall-clock: the loop under test runs in a process with the real time
     let Added::New(mut feed) = platform_feeds::add(pool, owner, &new, now)
         .await
         .expect("a subscription")
@@ -106,7 +106,7 @@ async fn follow(database: &TestDatabase) -> (FeedState, i64) {
     let mut captured = 0;
     for _ in 0..150 {
         tokio::time::sleep(Duration::from_millis(100)).await;
-        feed = platform_feeds::find(pool, owner, feed.feed_id, jiff::Timestamp::now())
+        feed = platform_feeds::find(pool, owner, feed.feed_id, now)
             .await
             .expect("the subscription")
             .expect("nobody removed it");
