@@ -394,6 +394,30 @@ async fn a_question_is_read_listed_and_deleted_for_its_user() {
     harness.cleanup().await.expect("cleanup");
 }
 
+/// The longest page that Knowledge can give. A smaller bound would hide it and everything behind it.
+#[tokio::test]
+async fn a_full_page_of_the_longest_questions_passes() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    seed(harness.pool()).await;
+    for letter in ["я", "😀"] {
+        let mut entry = answered();
+        entry["question"] = json!(letter.repeat(1000));
+        let statement = json!({"text": letter.repeat(400), "passages": [1, 2, 3, 4]});
+        entry["answer"] = json!({"statements": vec![statement; 6]});
+        let page = json!({"questions": vec![entry; 50], "next_cursor": "17.a"});
+        let (address, task, _) = knowledge(StatusCode::OK, page).await;
+        let (status, _, body) = send(
+            &app(&harness, &gateway(address)),
+            request("GET", &format!("{ROUTE}?limit=50"), None, None),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{letter}");
+        assert_eq!(body["items"].as_array().map(Vec::len), Some(50));
+        task.abort();
+    }
+    harness.cleanup().await.expect("cleanup");
+}
+
 /// Each refusal of Knowledge has one public code, and its body never crosses Edge.
 #[tokio::test]
 async fn a_refusal_of_knowledge_has_a_public_code() {

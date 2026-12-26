@@ -455,9 +455,20 @@ impl<'a> KnowledgeClient<'a> {
         request: hyper::Request<Body>,
         known: &[(StatusCode, FailureKind)],
     ) -> Result<T, FailureKind> {
+        self.execute_within(request, known, KNOWLEDGE_RESPONSE_BYTES)
+            .await
+    }
+
+    /// [`Self::execute`] for an answer that can be larger than most, up to `max_bytes`.
+    pub(crate) async fn execute_within<T: serde::de::DeserializeOwned>(
+        &self,
+        request: hyper::Request<Body>,
+        known: &[(StatusCode, FailureKind)],
+        max_bytes: usize,
+    ) -> Result<T, FailureKind> {
         self.state
             .gateway
-            .fetch_json("knowledge", request, known, KNOWLEDGE_RESPONSE_BYTES)
+            .fetch_json("knowledge", request, known, max_bytes)
             .await
     }
 }

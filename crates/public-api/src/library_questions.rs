@@ -10,6 +10,7 @@ use axum::body::Body;
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::response::{IntoResponse as _, Response};
+use axum::routing::{get, post};
 use http::header::CONTENT_TYPE;
 use http::{HeaderMap, Method, StatusCode};
 use platform_core::FailureKind;
@@ -18,10 +19,13 @@ use uuid::Uuid;
 
 use crate::library::{KnowledgeClient, no_store};
 use crate::library_reader::AnalysisParams;
-use crate::{ApiState, Principal};
+use crate::{ApiState, Endpoint, Principal, library_questions_docs as docs};
 
 const MAX_QUESTION_CHARS: usize = 1000;
 const MAX_CURSOR_BYTES: usize = 256;
+/// A page of 50 questions with 1000 characters and 6 statements of 400, all of 4 bytes, is about
+/// 680 KiB.
+const MAX_PAGE_BYTES: usize = 1024 * 1024;
 const DEFAULT_LIMIT: u32 = 20;
 const MAX_LIMIT: u32 = 50;
 
@@ -165,6 +169,35 @@ pub struct QuestionListParams {
     cursor: Option<String>,
 }
 
+/// The routes of this module, for the table of the crate.
+pub(crate) fn endpoints() -> Vec<Endpoint> {
+    vec![
+        Endpoint {
+            doc: docs::ASK_DOC,
+            handler: post(ask),
+        },
+        Endpoint {
+            doc: docs::LIST_DOC,
+            handler: get(list),
+        },
+        Endpoint {
+            doc: docs::READ_DOC,
+            handler: get(read),
+        },
+        Endpoint {
+            doc: docs::DELETE_DOC,
+            handler: axum::routing::delete(remove),
+        },
+    ]
+}
+
+/// The payload types of these routes.
+pub(crate) fn register(generator: &mut schemars::SchemaGenerator) {
+    generator.subschema_for::<AskLibrary>();
+    generator.subschema_for::<LibraryQuestion>();
+    generator.subschema_for::<LibraryQuestionPage>();
+}
+
 /// The identity of the question that `user` asked with `key`.
 ///
 /// The id of the user comes first and has a fixed length, so no two pairs give the same bytes. The same
@@ -264,7 +297,11 @@ pub async fn list(
             UNAVAILABLE,
         ];
         client
-            .execute::<LibraryQuestionPage>(empty(Method::GET, &url)?, &known)
+            .execute_within::<LibraryQuestionPage>(
+                empty(Method::GET, &url)?,
+                &known,
+                MAX_PAGE_BYTES,
+            )
             .await
     };
     respond(StatusCode::OK, answer.await)

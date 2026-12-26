@@ -299,6 +299,7 @@ struct Endpoint {
 )]
 fn table() -> Vec<Endpoint> {
     let mut table = feeds::endpoints();
+    table.extend(library_questions::endpoints());
     table.extend(vec![
         Endpoint {
             doc: captures::DOC,
@@ -418,22 +419,6 @@ fn table() -> Vec<Endpoint> {
         Endpoint {
             doc: library::FAVORITE_DOC,
             handler: put(library::replace_favorite),
-        },
-        Endpoint {
-            doc: library_questions_docs::ASK_DOC,
-            handler: post(library_questions::ask),
-        },
-        Endpoint {
-            doc: library_questions_docs::LIST_DOC,
-            handler: get(library_questions::list),
-        },
-        Endpoint {
-            doc: library_questions_docs::READ_DOC,
-            handler: get(library_questions::read),
-        },
-        Endpoint {
-            doc: library_questions_docs::DELETE_DOC,
-            handler: delete(library_questions::remove),
         },
         Endpoint {
             doc: library_reader::ANALYSIS_DOC,
@@ -769,6 +754,7 @@ pub fn surface() -> ApiSurface {
 /// registered fails the document build rather than emitting a dangling reference.
 fn register_schemas(generator: &mut schemars::SchemaGenerator) {
     feeds::register(generator);
+    library_questions::register(generator);
     site_docs::register(generator);
     service_docs::register(generator);
     generator.subschema_for::<captures::SubmitCapture>();
@@ -836,9 +822,6 @@ fn register_schemas(generator: &mut schemars::SchemaGenerator) {
     generator.subschema_for::<library_reader::LibraryAnalysis>();
     generator.subschema_for::<library_reader::LibraryDocumentPage>();
     generator.subschema_for::<library_reader::LibrarySourceAnalysis>();
-    generator.subschema_for::<library_questions::AskLibrary>();
-    generator.subschema_for::<library_questions::LibraryQuestion>();
-    generator.subschema_for::<library_questions::LibraryQuestionPage>();
     generator.subschema_for::<library_organize::LibraryName>();
     generator.subschema_for::<library_organize::LibraryTag>();
     generator.subschema_for::<library_organize::LibraryTagPage>();

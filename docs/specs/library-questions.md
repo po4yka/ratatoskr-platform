@@ -45,7 +45,8 @@ answers and keeps it: `docs/specs/library-questions.md` of `ratatoskr-knowledge`
   `GET /v1/library/items/{analysis_id}/document`.
 - `added_on` of a passage is the day in UTC when this text came into the library, not when it was written. An imported
   archive has the day of its import. Knowledge calls it `date`.
-- An entry of the list has no passages.
+- An entry of the list has no passages. The longest page of 50 entries is below the 1 MiB that Edge takes from Knowledge
+  for the list.
 - Every text is untrusted plain text of the user, a model or a source. A client escapes it and makes no link of any part
   of it, also not of the bare name of a site, which the checks of Knowledge let pass.
 
