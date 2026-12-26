@@ -42,6 +42,15 @@ Why Edge does this and `ratatoskr-extractor` reads the feeds is in [ADR-0020](..
   another address of the user, is `200` with the subscription that exists. Nothing in it changes. So the request
   needs no `Idempotency-Key`.
 - A user has at most 200 subscriptions. One more is `409 platform.feed.limit_reached`.
+- `POST /v1/feeds/import` takes the subscriptions of another reader as an OPML document in UTF-8, as the raw body with
+  at most the 1 MiB of any request. Each `outline` with an `xmlUrl` is a feed, also in a folder.
+  - The answer counts the feeds: `added`, `existing` (the user has them, or the document repeats them), `refused` (an
+    address that `POST /v1/feeds` refuses) and `over_limit` (the user has 200 subscriptions).
+  - Titles and folders are not kept, and `capture_newest` is 0 for each feed. All of them are due at once, and the
+    loop reads one after another.
+  - A document that is broken, cut, not in UTF-8 or no OPML is `400`, and then nothing is added. No entity that it
+    declares is expanded, so a document that uses one is broken.
+  - The same document again adds nothing, so the request needs no `Idempotency-Key`.
 - Every new entry is captured without a further step, within the bounds of the day. `capture_newest`, 0 to 5 with the
   default 0, says how many of the entries that are there already are captured too.
 - The state follows from the stored facts:
@@ -184,6 +193,6 @@ Why Edge does this and `ratatoskr-extractor` reads the feeds is in [ADR-0020](..
   `GET /v1/operations` like every other, and its `origin` is `feed`. For every other operation `origin` is null.
 
 Tests: `crates/feeds/tests/reading.rs`, `crates/feeds/tests/automatic.rs`, `crates/feeds/tests/news.rs`,
-`crates/public-api/tests/feeds.rs`,
-`crates/public-api/tests/feed_reader.rs`, `services/edge/tests/boot_feeds.rs`,
-`crates/core/tests/config_feeds.rs`, `crates/operations/tests/failure_notification.rs`.
+`crates/feeds/tests/opml.rs`, `crates/public-api/tests/feeds.rs`, `crates/public-api/tests/feed_reader.rs`,
+`services/edge/tests/boot_feeds.rs`, `crates/core/tests/config_feeds.rs`,
+`crates/operations/tests/failure_notification.rs`.

@@ -140,6 +140,56 @@ pub(crate) const ADD_DOC: RouteDoc = RouteDoc {
     ],
 };
 
+/// `POST /v1/feeds/import`.
+pub(crate) const IMPORT_DOC: RouteDoc = RouteDoc {
+    method: Method::Post,
+    path: "/v1/feeds/import",
+    operation_id: "importFeeds",
+    summary: "Import the subscriptions of another reader",
+    description: "Takes an OPML document as other feed readers export it, in UTF-8, as the raw body with any `Content-Type`, and subscribes the caller to each `xmlUrl` in the order of the document while there is room. Titles and folders are not kept. Nothing of the entries that are there already is captured. The new subscriptions are `pending`, and Platform reads them one after another. The same document again adds nothing.",
+    tag: "feeds",
+    security: Security::Session,
+    parameters: &[],
+    request: Some(Payload::Binary),
+    responses: &[
+        ResponseDoc {
+            status: 200,
+            description: "What became of the feeds of the document.",
+            payload: Some(Payload::Json("FeedImport")),
+        },
+        ResponseDoc {
+            status: 400,
+            description: "The document is no complete OPML in UTF-8. No feed was added.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 401,
+            description: "The session does not authenticate here.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 413,
+            description: "The document is above the limit of a request body, 1 MiB by default.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 429,
+            description: "The caller has spent its request allowance.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 503,
+            description: "This deployment reads no feeds.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+        ResponseDoc {
+            status: 504,
+            description: "The database did not answer in time.",
+            payload: Some(Payload::Json("ErrorEnvelope")),
+        },
+    ],
+};
+
 /// `GET /v1/feeds/{feed_id}`.
 pub(crate) const READ_DOC: RouteDoc = RouteDoc {
     method: Method::Get,

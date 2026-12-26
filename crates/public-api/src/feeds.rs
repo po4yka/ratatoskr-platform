@@ -184,6 +184,19 @@ pub struct ChangeFeed {
     pub paused: Option<bool>,
 }
 
+/// What the import did with each feed of the document.
+#[derive(Debug, serde::Serialize, schemars::JsonSchema)]
+pub struct FeedImport {
+    /// New subscriptions.
+    pub added: usize,
+    /// Feeds that the caller has already, and those that the document repeats.
+    pub existing: usize,
+    /// Feeds whose address `POST /v1/feeds` would refuse.
+    pub refused: usize,
+    /// Feeds without a place, because the caller has 200 subscriptions.
+    pub over_limit: usize,
+}
+
 /// One entry of a feed.
 #[derive(Debug, serde::Serialize, schemars::JsonSchema)]
 pub struct FeedEntry {
@@ -254,6 +267,10 @@ pub(crate) fn endpoints() -> Vec<Endpoint> {
             handler: post(add),
         },
         Endpoint {
+            doc: feeds_docs::IMPORT_DOC,
+            handler: post(import),
+        },
+        Endpoint {
             doc: feeds_docs::READ_DOC,
             handler: get(read),
         },
@@ -280,6 +297,7 @@ pub(crate) fn endpoints() -> Vec<Endpoint> {
 pub(crate) fn register(generator: &mut schemars::SchemaGenerator) {
     generator.subschema_for::<FeedPage>();
     generator.subschema_for::<AddFeed>();
+    generator.subschema_for::<FeedImport>();
     generator.subschema_for::<ChangeFeed>();
     generator.subschema_for::<FeedEntryPage>();
     generator.subschema_for::<FeedEntryCapture>();
@@ -341,6 +359,31 @@ async fn add(
         Ok(Added::Existing(feed)) => answer(StatusCode::OK, Ok(Feed::from(feed))),
         Err(kind) => platform_http::reject(kind),
     }
+}
+
+async fn import(
+    State(state): State<Arc<ApiState>>,
+    principal: Principal,
+    document: axum::body::Bytes,
+) -> Response {
+    let imported = async {
+        let addresses =
+            platform_feeds::addresses(&document).map_err(|_| FailureKind::InvalidRequest)?;
+        if state.feed_reader.is_none() {
+            return Err(FailureKind::UpstreamUnavailable);
+        }
+        let (pool, now) = (state.database.pool(), jiff::Timestamp::now());
+        platform_feeds::import(pool, principal.user_id, &addresses, now)
+            .await
+            .map(|imported| FeedImport {
+                added: imported.added,
+                existing: imported.existing,
+                refused: imported.refused,
+                over_limit: imported.over_limit,
+            })
+            .map_err(|error| failure(&error))
+    };
+    answer(StatusCode::OK, imported.await)
 }
 
 async fn read(State(state): State<Arc<ApiState>>, principal: Principal, path: Id) -> Response {
