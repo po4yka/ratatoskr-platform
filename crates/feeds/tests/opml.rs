@@ -41,7 +41,7 @@ fn a_document_gives_its_addresses_in_order() {
     assert_eq!(addresses(DOCUMENT.as_bytes()).unwrap(), expected);
     let marked = format!("\u{feff}{DOCUMENT}");
     assert_eq!(addresses(marked.as_bytes()).unwrap(), expected);
-    assert!(addresses(b"<opml><body/></opml>").unwrap().is_empty());
+    assert_eq!(addresses(b"<opml><body/></opml>"), Ok(Vec::new()));
 }
 
 #[test]

@@ -52,10 +52,9 @@ pub fn addresses(document: &[u8]) -> Result<Vec<String>, NoOpml> {
                 addresses.extend(address(&element)?);
             }
             Event::Empty(element) if depth > 0 => addresses.extend(address(&element)?),
-            Event::Empty(_) => return Err(NoOpml),
             Event::End(_) => depth = depth.saturating_sub(1),
             Event::Eof if started && depth == 0 => return Ok(addresses),
-            Event::Eof => return Err(NoOpml),
+            Event::Empty(_) | Event::Eof => return Err(NoOpml),
             _ => {}
         }
     }
