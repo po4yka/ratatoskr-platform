@@ -649,3 +649,38 @@ async fn a_feed_shows_its_captures_of_today_and_not_of_yesterday() {
     }
     harness.cleanup().await.expect("cleanup");
 }
+
+/// The body is the document itself. `call` sends JSON, so this test writes its own request.
+#[tokio::test]
+async fn an_opml_document_is_imported() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let (app, _) = edge(&harness).await;
+    let import = |document: &'static str| {
+        let request = Request::builder()
+            .method("POST")
+            .uri("/v1/feeds/import")
+            .header("authorization", format!("Bearer {CREDENTIAL}"))
+            .header("content-type", "text/x-opml")
+            .body(Body::from(document))
+            .expect("a request");
+        let app = app.clone();
+        async move { send(&app, request).await }
+    };
+    let (status, body) = import(
+        r#"<opml><body><outline xmlUrl="https://a.test/feed"/><outline xmlUrl="ftp://a.test/"/></body></opml>"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body,
+        json!({"added": 1, "existing": 0, "refused": 1, "over_limit": 0})
+    );
+    let (_, page) = call(&app, CREDENTIAL, "GET", "/v1/feeds", None).await;
+    assert_eq!(page["items"][0]["address"], "https://a.test/feed");
+    let (status, body) = import(r#"<opml><outline xmlUrl="https://b.test/feed"/>"#).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["code"], "platform.request.invalid");
+    let (_, page) = call(&app, CREDENTIAL, "GET", "/v1/feeds", None).await;
+    assert_eq!(page["items"].as_array().map(Vec::len), Some(1));
+    harness.cleanup().await.expect("cleanup");
+}

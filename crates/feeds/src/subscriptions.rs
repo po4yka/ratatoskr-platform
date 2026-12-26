@@ -1,5 +1,7 @@
 //! The subscriptions themselves: add, list, change and remove.
 
+use std::collections::HashSet;
+
 use platform_core::address;
 use sqlx::types::Json;
 use sqlx::{PgConnection, PgPool, Row as _, postgres::PgRow};
@@ -202,6 +204,29 @@ pub async fn add(
     if count >= MAX_FEEDS {
         return Err(FeedError::TooMany);
     }
+    let feed_id = insert(
+        &mut transaction,
+        owner,
+        &new.address,
+        new.capture_newest,
+        now,
+    )
+    .await?;
+    let feed = find(&mut *transaction, owner, feed_id, now)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
+    transaction.commit().await?;
+    Ok(Added::New(feed))
+}
+
+/// Store a new subscription. The caller has the lock of `owner`, and checked the address and the limit.
+pub(crate) async fn insert(
+    connection: &mut PgConnection,
+    owner: Uuid,
+    address: &str,
+    capture_newest: i16,
+    now: jiff::Timestamp,
+) -> Result<Uuid, FeedError> {
     let feed_id = Uuid::now_v7();
     sqlx::query(
         "insert into platform_ingest.feeds
@@ -210,17 +235,33 @@ pub async fn add(
     )
     .bind(feed_id)
     .bind(owner)
-    .bind(&new.address)
+    .bind(address)
     .bind(DEFAULT_FEED_CAPTURES)
-    .bind(new.capture_newest)
+    .bind(capture_newest)
     .bind(to_offset(now))
-    .execute(&mut *transaction)
+    .execute(connection)
     .await?;
-    let feed = find(&mut *transaction, owner, feed_id, now)
-        .await?
-        .ok_or(sqlx::Error::RowNotFound)?;
-    transaction.commit().await?;
-    Ok(Added::New(feed))
+    Ok(feed_id)
+}
+
+/// How many subscriptions `owner` has, and every address that leads to one of them.
+pub(crate) async fn known_addresses(
+    connection: &mut PgConnection,
+    owner: Uuid,
+) -> Result<(i64, HashSet<String>), FeedError> {
+    let rows: Vec<(String, Option<String>)> = sqlx::query_as(
+        "select address, feed_url from platform_ingest.feeds where owner_user_id = $1",
+    )
+    .bind(owner)
+    .fetch_all(connection)
+    .await?;
+    let count = i64::try_from(rows.len()).unwrap_or(i64::MAX);
+    let known = rows
+        .into_iter()
+        .flat_map(|(address, feed_url)| [Some(address), feed_url])
+        .flatten()
+        .collect();
+    Ok((count, known))
 }
 
 /// Read one subscription of `owner`.

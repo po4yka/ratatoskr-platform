@@ -3188,6 +3188,42 @@
           }
         ]
       },
+      "FeedImport": {
+        "description": "What the import did with each feed of the document.",
+        "properties": {
+          "added": {
+            "description": "New subscriptions.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "existing": {
+            "description": "Feeds that the caller has already, and those that the document repeats.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "over_limit": {
+            "description": "Feeds without a place, because the caller has 200 subscriptions.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "refused": {
+            "description": "Feeds whose address `POST /v1/feeds` would refuse.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "added",
+          "existing",
+          "refused",
+          "over_limit"
+        ],
+        "type": "object"
+      },
       "FeedPage": {
         "description": "A bounded page of subscriptions, the newest first.",
         "properties": {
@@ -15851,6 +15887,116 @@
           }
         ],
         "summary": "Subscribe to a feed",
+        "tags": [
+          "feeds"
+        ]
+      }
+    },
+    "/v1/feeds/import": {
+      "post": {
+        "description": "Takes an OPML document as other feed readers export it, in UTF-8, as the raw body with any `Content-Type`, and subscribes the caller to each `xmlUrl` in the order of the document while there is room. Titles and folders are not kept. Nothing of the entries that are there already is captured. The new subscriptions are `pending`, and Platform reads them one after another. The same document again adds nothing.",
+        "operationId": "importFeeds",
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedImport"
+                }
+              }
+            },
+            "description": "What became of the feeds of the document."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The document is no complete OPML in UTF-8. No feed was added."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The session does not authenticate here."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The document is above the limit of a request body, 1 MiB by default."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its request allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "This deployment reads no feeds."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The database did not answer in time."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Import the subscriptions of another reader",
         "tags": [
           "feeds"
         ]
