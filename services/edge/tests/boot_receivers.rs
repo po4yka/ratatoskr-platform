@@ -55,7 +55,7 @@ fn edge_with_the_shipped_route_table_is_ready_without_any_receiver() {
         .map(|(key, value)| (key.to_owned(), value.to_owned()))
         .collect();
     assert!(shipped.len() >= 24, "the shipped route table: {shipped:?}");
-    for port in 8091..=8101 {
+    for port in 8091..=8102 {
         assert!(
             TcpStream::connect(("127.0.0.1", port)).is_err(),
             "port {port} must be free: this test needs every receiver absent"

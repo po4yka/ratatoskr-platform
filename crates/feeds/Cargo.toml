@@ -27,6 +27,7 @@ serde.workspace     = true
 time.workspace      = true
 sha2.workspace      = true
 thiserror.workspace = true
+metrics.workspace   = true
 
 [dev-dependencies]
 ratatoskr-platform-persistence = { workspace = true, features = ["test-support"] }

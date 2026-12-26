@@ -5,9 +5,28 @@ How a user subscribes to RSS and Atom feeds and captures their entries. The code
 
 Why Edge does this and `ratatoskr-extractor` reads the feeds is in [ADR-0020](../adr/0020-feed-reading.md).
 
-No deployment reads a feed yet, because the extractor has no route for it. The rules below for a read and for the
-automatic captures are in `crates/feeds`, and Edge does not start them. `ApiState::feeds_read` is false, so
-`POST /v1/feeds` answers `503` `edge.upstream_unavailable`, and no capability names the feeds.
+## The feed reader
+
+- Edge calls `POST /internal/feeds/read` of the extractor on `RATATOSKR__FEEDS__READER__LISTENER`, a loopback address on
+  port 8102, with the secret `RATATOSKR__FEEDS__READER__SERVICE_SECRET` (rule V30). The route is in
+  `docs/specs/feed-reader.md` of `ratatoskr-extractor`. A call has 40 seconds.
+- Without these two settings nothing is read, and `POST /v1/feeds` answers `503` `edge.upstream_unavailable`. The other
+  routes work.
+- The capability `feeds.manage` is there while the database is reachable, the bus is configured and the last background
+  probe found the route and its secret accepted. The probe is a call without a body, which reads no feed.
+- `last_error` follows from the answer of the extractor:
+
+| `last_error` | Answer |
+|---|---|
+| `unreachable` | `dns`, `transport`, `timeout`, `redirect`, a status of 500 or above |
+| `refused` | A status from 400 to 499 without its own word |
+| `not_found`, `gone`, `rate_limited` | The status 404, 410 or 429 |
+| `no_feed` | `not_a_feed` |
+| `unreadable` | `malformed`, `unsafe_document`, or an answer that Edge cannot read |
+| `too_large` | `too_large` |
+| `address_denied` | `url_invalid`, `address_denied`, or a request that the extractor refuses |
+
+- `platform_feed_reads_total{outcome}` counts the reads. Neither it nor a log line names a feed.
 
 ## Subscriptions
 
@@ -57,7 +76,8 @@ automatic captures are in `crates/feeds`, and Edge does not start them. `ApiStat
 
 ## Reads
 
-- Edge reads the feed that is due the longest, one at a time. The next read is stored in `next_read_at`.
+- Edge reads the feed that is due the longest, one at a time, with a second between two reads. It looks for one every 5
+  seconds when none is due. The next read is stored in `next_read_at`.
 - A read goes to the feed that was found before, with the `ETag` and the `Last-Modified` of its last answer. The first
   read goes to the address of the user, and so does the next read each time after three failures in a row.
 - A redirect changes the stored feed only when the site says that it is for good.
@@ -76,6 +96,7 @@ automatic captures are in `crates/feeds`, and Edge does not start them. `ApiStat
   the reason `no_feed`, because another try cannot help.
 - Any other feed is paused as `failing` after at least 10 failures in a row over at least 21 days.
 - When the extractor does not answer or is busy, the feed keeps its state and is due again after 5 minutes.
+  Edge asks for no other feed for one minute.
 - When a read leads to a feed that the user has through another subscription, this one is paused as `duplicate`.
 
 ## Entries
@@ -91,14 +112,15 @@ automatic captures are in `crates/feeds`, and Edge does not start them. `ApiStat
 
 - An entry keeps its title and its address and no content. Two entries of one feed with the same address are one.
 - The entries of the first read are `known`, except the newest `capture_newest`, which are `waiting`.
-- An entry that appears later is `waiting`. It is `known` when its date is before the subscription or more than 30 days
-  ago, so that a site that is built again brings no flood.
+- An entry that appears later is `waiting`. It is `known` when its date is more than a day before the subscription or
+  more than 30 days ago, so that a site that is built again brings no flood. The day is there because some sites date an
+  entry with a day only.
 - Platform looks at the newest 200 entries of a read. The dates give the order when every entry has one, and otherwise
   the feed does.
 - An entry whose link is no `http` or `https` address, has a user name or a password, or is longer than 2048 characters
   is not stored.
-- An entry stays as long as it is in the feed. Platform forgets it at the first changed read that comes more than 90 days
-  after the last one that had it. Of the entries that are not in the feed it keeps no more than the newest 1000 of the
+- An entry stays as long as it is in the feed. Platform forgets it at the first changed read that comes more than 90
+  days after the last one that had it. Of the entries that are not in the feed it keeps no more than the newest 1000 of the
   subscription.
 - An answer that the extractor had to cut does not say what left the feed, so every known entry counts as seen.
 
@@ -140,4 +162,5 @@ automatic captures are in `crates/feeds`, and Edge does not start them. `ApiStat
   `GET /v1/operations` like every other, and its `origin` is `feed`. For every other operation `origin` is null.
 
 Tests: `crates/feeds/tests/reading.rs`, `crates/feeds/tests/automatic.rs`, `crates/public-api/tests/feeds.rs`,
+`crates/public-api/tests/feed_reader.rs`, `services/edge/tests/boot_feeds.rs`,
 `crates/core/tests/config_feeds.rs`, `crates/operations/tests/failure_notification.rs`.

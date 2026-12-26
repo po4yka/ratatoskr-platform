@@ -63,6 +63,19 @@ pub enum ReadOutcome {
     ReaderUnavailable,
 }
 
+impl ReadOutcome {
+    /// The word of the metric.
+    pub(crate) const fn as_str(&self) -> &'static str {
+        match self {
+            Self::Unchanged { .. } => "unchanged",
+            Self::Read(_) => "read",
+            Self::Found(_) => "found",
+            Self::Failed { error, .. } => error.as_str(),
+            Self::ReaderUnavailable => "reader_unavailable",
+        }
+    }
+}
+
 /// A parsed feed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FeedDocument {

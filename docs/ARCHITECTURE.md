@@ -481,6 +481,7 @@ service that names `social_export.receipt`, and a running consumer of operation 
 `ai_archives.chatgpt` and `ai_archives.claude` require the same for the importer that names the archive receipt, and
 a caller that may upload: a browser session or an export agent.
 `channel_digests.manage` requires a bus and a digest service that answered its last background probe as ready.
+`feeds.manage` requires a bus and a feed reader of the extractor that answered its last background probe.
 The corresponding routes derive tenant `user:<internal-user-uuid>` from the authenticated principal,
 delegate only to fixed loopback paths, and return bounded public projections with `Cache-Control:
 no-store`. Search ranking and read-state persistence remain owned by Knowledge. The fleet-visible

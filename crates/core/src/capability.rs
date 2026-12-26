@@ -30,6 +30,8 @@ pub enum Capability {
     ContentSubmit,
     /// `content.submit_file` — sending a file for capture, starting at `POST /v1/captures/files`.
     ContentSubmitFile,
+    /// `feeds.manage` — subscribing to RSS and Atom feeds, starting at `POST /v1/feeds`.
+    FeedsManage,
     /// `library.read_state` — replacing one caller-owned analysis read state.
     LibraryReadState,
     /// `library.search` — searching or browsing the caller-owned library.
@@ -57,12 +59,13 @@ impl Capability {
     /// Every capability, in wire order — sorted, so two consecutive responses from an unchanged
     /// deployment are byte-identical. The array length is the documented count, so adding a variant
     /// without extending this does not compile.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::AiArchivesChatgpt,
         Self::AiArchivesClaude,
         Self::ChannelDigestsManage,
         Self::ContentSubmit,
         Self::ContentSubmitFile,
+        Self::FeedsManage,
         Self::LibraryReadState,
         Self::LibrarySearch,
         Self::NotesVaults,
@@ -82,6 +85,7 @@ impl Capability {
             Self::ChannelDigestsManage => "channel_digests.manage",
             Self::ContentSubmit => "content.submit",
             Self::ContentSubmitFile => "content.submit_file",
+            Self::FeedsManage => "feeds.manage",
             Self::LibraryReadState => "library.read_state",
             Self::LibrarySearch => "library.search",
             Self::NotesVaults => "notes.vaults",
@@ -109,6 +113,8 @@ impl Capability {
             // operation never progresses. From the client's side that is not a working feature.
             Self::ContentSubmit => Requirement::DatabaseAndBus,
             Self::ContentSubmitFile => Requirement::DatabaseBusAndFileRoot,
+            // The bus takes the captures, and the extractor reads the feeds (ADR-0020).
+            Self::FeedsManage => Requirement::DatabaseBusAndFeedReader,
             Self::LibraryReadState | Self::LibrarySearch => Requirement::DatabaseAndKnowledge,
             // Not a sample of notes: the notes service serves no capability document. The route
             // is what Edge needs to serve the connect and every other notes path.
@@ -150,6 +156,8 @@ pub enum Requirement {
     DatabaseBusAndFileRoot,
     /// A reachable database, a configured bus and a healthy last probe of the digest service.
     DatabaseBusAndChannelDigests,
+    /// A reachable database, a configured bus and a healthy last probe of the feed reader.
+    DatabaseBusAndFeedReader,
     /// A reachable database and a configured assertion key.
     DatabaseAndAssertionKey,
     /// A reachable database and a healthy last background observation of Knowledge.
@@ -189,6 +197,11 @@ impl Requirement {
                         deployment.channel_digests,
                         DependencyAvailability::Available
                     )
+            }
+            Self::DatabaseBusAndFeedReader => {
+                deployment.database_reachable
+                    && deployment.bus_configured
+                    && matches!(deployment.feed_reader, DependencyAvailability::Available)
             }
             Self::DatabaseAndAssertionKey => {
                 deployment.database_reachable && deployment.assertion_key_configured
@@ -256,6 +269,8 @@ pub struct Deployment {
     pub assertion_key_configured: bool,
     /// The last background probe of the digest service, unavailable where none is configured.
     pub channel_digests: DependencyAvailability,
+    /// The last background probe of the feed reader, unavailable where none is configured.
+    pub feed_reader: DependencyAvailability,
     /// The last background Knowledge capability observation.
     pub knowledge: DependencyAvailability,
     /// Whether the gateway routes the notes service.

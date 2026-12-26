@@ -116,6 +116,10 @@ must do for each:
   `GET` routes read through `RATATOSKR__CHANNEL_DIGESTS__LISTENER` (loopback, port 8098) and
   `RATATOSKR__CHANNEL_DIGESTS__SERVICE_SECRET`, both or neither (rule V22). Without them the reads
   answer `503` and the commands still work.
+- Feeds. `/v1/feeds` and the routes below it keep the RSS and Atom subscriptions of a user. Edge reads the
+  feeds through `RATATOSKR__FEEDS__READER__LISTENER` (loopback, port 8102) and
+  `RATATOSKR__FEEDS__READER__SERVICE_SECRET`, both or neither (rule V30), and captures new entries within the
+  bounds of the day (`docs/specs/feeds.md`). Without them `POST /v1/feeds` answers `503` and nothing is read.
 - Schedules. The scheduler publishes `channel_digest.schedule.occurrence_requested.v1` as a contract
   envelope whose interval is the schedule's cron grid (previous grid point clamped to seven days).
   `RATATOSKR__SCHEDULING__ALLOWED_REGISTRARS` must name `ratatoskr-channel-digests`, and the
@@ -522,6 +526,7 @@ before it breaks a dashboard.
 | archive staging hygiene (XR-021) | `platform_archive_staging_removed_total{reason}`, `platform_archive_staging_directories`, `platform_archive_staging_oldest_directory_age_seconds` | the archive staging reaper |
 | stream erasure outcomes (XR-021) | `platform_stream_erasure_total{outcome}` | the erasure consumer, per stream sequence |
 | bus consumer lag and stream size (XR-021) | `platform_bus_consumer_{pending,ack_pending,redelivered,oldest_unacked_age_seconds}{stream,durable}`, `platform_bus_stream_{messages,bytes,max_bytes,oldest_message_age_seconds}{stream}` | the observer |
+| reads of feeds | `platform_feed_reads_total{outcome}` | `read_due`, once the reader has answered |
 
 Two rules held throughout, and they are the reason this was its own piece of work rather than a tail
 end of some milestone that happened to notice the table.

@@ -112,7 +112,8 @@ fn the_metric_name_set_is_exactly_the_documented_set() {
             "platform_bus_stream_messages",
             "platform_bus_stream_bytes",
             "platform_bus_stream_max_bytes",
-            "platform_bus_stream_oldest_message_age_seconds"
+            "platform_bus_stream_oldest_message_age_seconds",
+            "platform_feed_reads_total",
         ],
     );
 
