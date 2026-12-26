@@ -52,13 +52,9 @@ pub async fn tell_news(
 
 /// The last time that it was `hour`.
 fn last(hour: i8, now: Timestamp) -> Result<Timestamp, FeedError> {
-    let zoned = now.to_zoned(jiff::tz::TimeZone::UTC);
-    let today = zoned.date().at(hour, 0, 0, 0).in_tz("UTC")?.timestamp();
-    Ok(if today <= now {
-        today
-    } else {
-        today.saturating_sub(DAY)?
-    })
+    let hour = SignedDuration::from_hours(hour.into());
+    let since = (now.as_second() - hour.as_secs()).rem_euclid(DAY.as_secs());
+    Ok(Timestamp::from_second(now.as_second() - since)?)
 }
 
 async fn tell_user(

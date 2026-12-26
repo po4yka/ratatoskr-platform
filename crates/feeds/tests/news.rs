@@ -11,7 +11,9 @@
 mod support;
 
 use jiff::Timestamp;
-use platform_feeds::{FeedDocument, ReadError, ReadOutcome, read_due, tell_news};
+use platform_feeds::{
+    FeedDocument, FeedReader, ReadError, ReadOutcome, ReadRequest, read_due, tell_news,
+};
 use platform_persistence::test_support::TestDatabase;
 use ratatoskr_event_envelope::EventEnvelope;
 use ratatoskr_notification_contracts::{NotificationClass, NotificationRaised};
@@ -68,9 +70,23 @@ fn titled(title: &str, names: &[&str]) -> ReadOutcome {
     })
 }
 
-async fn read(pool: &PgPool, reader: &Fake, at: Timestamp, times: usize) {
+async fn read(pool: &PgPool, reader: &impl FeedReader, at: Timestamp, times: usize) {
     for _ in 0..times {
         read_due(pool, reader, at).await.expect("a read");
+    }
+}
+
+/// The entries of the feeds One and Two. Both are due at the same time, so their order is open and the
+/// address decides.
+struct Two<'a>(&'a [&'a str], &'a [&'a str]);
+
+impl FeedReader for Two<'_> {
+    fn read(&self, request: ReadRequest<'_>) -> impl Future<Output = ReadOutcome> + Send {
+        std::future::ready(if request.address == "https://one.test/feed" {
+            titled("One", self.0)
+        } else {
+            titled("Two", self.1)
+        })
     }
 }
 
@@ -78,8 +94,7 @@ async fn read(pool: &PgPool, reader: &Fake, at: Timestamp, times: usize) {
 async fn two_feeds(pool: &PgPool, owner: Uuid) {
     subscribe(pool, owner, "https://one.test/feed", 0).await;
     subscribe(pool, owner, "https://two.test/feed", 0).await;
-    let reader = Fake::new([titled("One", &["a"]), titled("Two", &["b"])]);
-    read(pool, &reader, now(), 2).await;
+    read(pool, &Two(&["a"], &["b"]), now(), 2).await;
 }
 
 #[tokio::test]
@@ -88,10 +103,7 @@ async fn a_day_with_news_brings_one_message() {
     let pool = harness.pool();
     let owner = user(pool).await;
     two_feeds(pool, owner).await;
-    let reader = Fake::new([
-        titled("One", &["c", "a"]),
-        titled("Two", &["f", "e", "d", "b"]),
-    ]);
+    let reader = Two(&["c", "a"], &["f", "e", "d", "b"]);
     read(pool, &reader, now() + hours(3), 2).await;
 
     assert_eq!(tell(pool, morning(1) - hours(1)).await, 0, "too early");
@@ -122,13 +134,13 @@ async fn two_processes_at_one_time_send_one_message() {
     let pool = harness.pool();
     let owner = user(pool).await;
     two_feeds(pool, owner).await;
-    let reader = Fake::new([titled("One", &["c", "a"]), titled("Two", &["b"])]);
+    let reader = Two(&["c", "a"], &["b"]);
     read(pool, &reader, now() + hours(3), 2).await;
     let (first, second) = tokio::join!(tell(pool, morning(1)), tell(pool, morning(1)));
     assert_eq!(first + second, 1);
 
     // The host was off for some days: one message for all of them, when it is on again.
-    let reader = Fake::new([titled("One", &["d", "c", "a"]), titled("Two", &["b"])]);
+    let reader = Two(&["d", "c", "a"], &["b"]);
     read(pool, &reader, morning(1) + hours(6), 2).await;
     assert_eq!(tell(pool, morning(5) + hours(9)).await, 1);
     assert_eq!(tell(pool, morning(5) + hours(10)).await, 0);

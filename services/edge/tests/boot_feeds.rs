@@ -43,7 +43,7 @@ fn an_edge_with_a_feed_reader_reads_feeds_and_captures_entries() {
     reader.set_nonblocking(true).expect("a listener to poll");
     let stop = AtomicBool::new(false);
 
-    let (offered, feed, captured) = std::thread::scope(|scope| {
+    let (offered, feed, captured, told) = std::thread::scope(|scope| {
         scope.spawn(|| {
             while !stop.load(Ordering::Relaxed) {
                 match reader.accept() {
@@ -70,7 +70,8 @@ fn an_edge_with_a_feed_reader_reads_feeds_and_captures_entries() {
                     .is_some_and(|(_, body)| body.contains("\"feeds.manage\""))
             });
             let (feed, captured) = runtime.block_on(follow(&database));
-            (offered, Some(feed), captured)
+            let told = runtime.block_on(told(&database));
+            (offered, Some(feed), captured, told)
         });
         terminate(&child);
         child.wait().expect("waiting for edge");
@@ -83,6 +84,7 @@ fn an_edge_with_a_feed_reader_reads_feeds_and_captures_entries() {
     assert!(offered, "feeds.manage is offered");
     assert_eq!(feed, Some(FeedState::Active));
     assert_eq!(captured, 1, "only the newest entry was asked for");
+    assert!(told, "the user hears of the entry on the next day");
 }
 
 /// Subscribe, and wait until Edge read the feed and captured the entry.
@@ -119,6 +121,31 @@ async fn follow(database: &TestDatabase) -> (FeedState, i64) {
         }
     }
     (feed.state, captured)
+}
+
+/// Let the entry be two days old, and wait for the message of the day.
+async fn told(database: &TestDatabase) -> bool {
+    let pool = database.pool();
+    for change in [
+        "update platform_ingest.feed_entries set first_seen_at = first_seen_at - interval '2 days'",
+        "delete from platform_ingest.feed_news",
+    ] {
+        sqlx::query(change).execute(pool).await.expect("a change");
+    }
+    for _ in 0..100 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let told: bool = sqlx::query_scalar(
+            "select exists (select 1 from operations.outbox
+                             where subject = 'evt.platform.notification.raised.v1')",
+        )
+        .fetch_one(pool)
+        .await
+        .expect("the outbox");
+        if told {
+            return true;
+        }
+    }
+    false
 }
 
 /// Answer one request as `POST /internal/feeds/read` does.

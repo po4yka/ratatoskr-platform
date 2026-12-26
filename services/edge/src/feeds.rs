@@ -19,7 +19,11 @@ const AWAY: Duration = Duration::from_mins(1);
 ///
 /// A stop of Edge cuts a read off. Its feed is due again after [`platform_feeds::LEASE`].
 /// Without a reader there is no loop.
-pub(crate) fn spawn(pool: &PgPool, state: &ApiState, news_hour: i8) -> Option<tokio::task::JoinHandle<()>> {
+pub(crate) fn spawn(
+    pool: &PgPool,
+    state: &ApiState,
+    news_hour: i8,
+) -> Option<tokio::task::JoinHandle<()>> {
     let pool = pool.clone();
     let reader = Arc::clone(state.feed_reader.as_ref()?);
     let daily_captures = state.feeds_daily_captures;

@@ -187,7 +187,11 @@ impl platform_http::PublicRoutes for EdgeRoutes {
                 config.operations.stale_after_seconds,
             ),
         ];
-        tasks.extend(feeds::spawn(database.pool(), &state, config.feeds.news_hour));
+        tasks.extend(feeds::spawn(
+            database.pool(),
+            &state,
+            config.feeds.news_hour,
+        ));
         // The reaper and the periodic staging readiness exist only where an archive or a file can arrive:
         // any other deployment never writes under the root, so there is nothing to reap.
         if uploads_enabled {
