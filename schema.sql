@@ -1634,6 +1634,7 @@ create table platform_ingest.feeds (
     failing_since   timestamptz,
     captures_day    date,
     captures_count  integer     not null default 0,
+    told_reason     text,
     created_at      timestamptz not null,
 
     constraint feeds_address_is_bounded check (length(address) between 1 and 2048),
@@ -1675,6 +1676,9 @@ comment on column platform_ingest.feeds.feed_url is
 comment on column platform_ingest.feeds.candidates is
     'The feeds that the address names, when they are several: objects with `url` and optional `title` '
     'and `format`. The user chooses one.';
+comment on column platform_ingest.feeds.told_reason is
+    'The `paused_reason` that the user was told in the message of a day. Null after a read that ended '
+    'well, so that the next stop is told again.';
 comment on column platform_ingest.feeds.next_read_at is
     'When the feed is due. It is stored, so a restart reads only what is due.';
 comment on column platform_ingest.feeds.last_read_at is
@@ -1729,6 +1733,15 @@ create unique index feed_entries_url_key on platform_ingest.feed_entries (url, f
 create index feed_entries_list_idx on platform_ingest.feed_entries (feed_id, entry_id desc);
 create index feed_entries_open_idx on platform_ingest.feed_entries (feed_id, entry_id desc)
     where state = 'waiting';
+
+create table platform_ingest.feed_news (
+    owner_user_id  uuid        primary key,
+    told_until     timestamptz not null
+);
+
+comment on table platform_ingest.feed_news is
+    'Until when a user was told about new entries, in at most one message a day (docs/specs/feeds.md). '
+    'It is set in the transaction that queues the message.';
 
 create table platform_ingest.feed_usage (
     owner_user_id  uuid     primary key,

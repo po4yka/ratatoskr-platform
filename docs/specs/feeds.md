@@ -1,7 +1,8 @@
 # Feeds
 
 How a user subscribes to RSS and Atom feeds and captures their entries. The code is `crates/feeds` and
-`crates/public-api/src/feeds.rs`, and the state is `platform_ingest.feeds`, `feed_entries` and `feed_usage`.
+`crates/public-api/src/feeds.rs`, and the state is `platform_ingest.feeds`, `feed_entries`,
+`feed_news` and `feed_usage`.
 
 Why Edge does this and `ratatoskr-extractor` reads the feeds is in [ADR-0020](../adr/0020-feed-reading.md).
 
@@ -144,6 +145,28 @@ Why Edge does this and `ratatoskr-extractor` reads the feeds is in [ADR-0020](..
 - Knowledge raises `analysis_ready` for each analysis that it had to defer, also for the entry of a feed. The last two
   conditions above keep that at about 3 messages after a day whose budget was used up.
 
+## The message of a day
+
+- Edge tells the user the news of the feeds in one message a day, at the hour `RATATOSKR__FEEDS__NEWS_HOUR` in UTC
+  (0 to 23, 6 by default, rule V31). No entry has a message of its own, and a day without news has none.
+- News are the entries that came since the last message and are not `known`, and the feeds that Platform stopped reading
+  since then: `gone`, `failing`, `no_feed` and `choosing`. A pause of the user and a `duplicate` are no news.
+- A feed that stopped is told once. It is told again when a read ended well in between, or when the reason is another
+  one.
+- The message names at most 8 feeds with their number of entries, the most first, and at most 4 that stopped with the
+  reason. A name is the title, on one line and cut to 36 characters, or the host when there is no title. It never
+  holds the rest of an address. The text is English, as in the notices of `ratatoskr-channel-digests`. The contract
+  bounds the text to 1024 bytes, so in a long text all names are cut further, and the link stays whole.
+- The link is `<RATATOSKR__IDENTITY__WEB_ORIGIN>/feeds`. Without that setting the message names the place in Ratatoskr.
+- It is a `platform.notification.raised.v1` of the class `watch_triggered` without an operation. Telegram shows its
+  title and its detail. `/settings notification watch_triggered off` in the bot switches it off, and the quiet hours
+  of the bot hold it back until they end.
+- `feed_news.told_until` is set in the transaction that queues the message, under the lock of the user. So a restart or
+  a second process sends no second one.
+- When Edge was off at the hour, the message goes out after its start, and one message covers all the days that were
+  missed.
+- Without the feed reader nobody is told anything.
+
 ## The capture of an entry by a click
 
 - `POST /v1/feeds/{feed_id}/entries/{entry_id}/capture` captures the page of the entry in every state. The answer is
@@ -161,6 +184,7 @@ Why Edge does this and `ratatoskr-extractor` reads the feeds is in [ADR-0020](..
   `operations.operations.from_feed` records this when the operation is accepted. The operation is in
   `GET /v1/operations` like every other, and its `origin` is `feed`. For every other operation `origin` is null.
 
-Tests: `crates/feeds/tests/reading.rs`, `crates/feeds/tests/automatic.rs`, `crates/public-api/tests/feeds.rs`,
+Tests: `crates/feeds/tests/reading.rs`, `crates/feeds/tests/automatic.rs`, `crates/feeds/tests/news.rs`,
+`crates/public-api/tests/feeds.rs`,
 `crates/public-api/tests/feed_reader.rs`, `services/edge/tests/boot_feeds.rs`,
 `crates/core/tests/config_feeds.rs`, `crates/operations/tests/failure_notification.rs`.

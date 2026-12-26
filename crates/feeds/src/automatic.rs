@@ -183,11 +183,13 @@ pub async fn sweep(pool: &PgPool, now: Timestamp) -> Result<Swept, FeedError> {
     .execute(pool)
     .await?
     .rows_affected();
-    sqlx::query(
+    for forgotten in [
         "delete from platform_ingest.feed_usage
           where owner_user_id in (select user_id from identity.users where status = 'deleted')",
-    )
-    .execute(pool)
-    .await?;
+        "delete from platform_ingest.feed_news
+          where owner_user_id in (select user_id from identity.users where status = 'deleted')",
+    ] {
+        sqlx::query(forgotten).execute(pool).await?;
+    }
     Ok(Swept { skipped, removed })
 }

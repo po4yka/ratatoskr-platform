@@ -1,4 +1,5 @@
-//! The bound of the automatic captures from feeds (rule V29) and the feed reader (rule V30).
+//! The bound of the automatic captures from feeds (rule V29), the feed reader (rule V30) and the hour
+//! of the message of a day (rule V31).
 
 #![allow(
     clippy::expect_used,
@@ -86,6 +87,25 @@ fn the_feed_reader_is_a_loopback_listener_with_a_secret() {
                 [variable],
                 "{listener} {secret}"
             );
+        }
+        Ok(())
+    });
+}
+
+#[test]
+fn the_message_of_a_day_has_an_hour() {
+    const HOUR: &str = "RATATOSKR__FEEDS__NEWS_HOUR";
+    Jail::expect_with(|jail| {
+        let loaded = config::load(RuntimeRole::Edge).expect("the defaults are valid");
+        assert_eq!(loaded.feeds.news_hour, 6);
+        for allowed in [0, 23] {
+            jail.set_env(HOUR, allowed);
+            let loaded = config::load(RuntimeRole::Edge).expect("an hour");
+            assert_eq!(loaded.feeds.news_hour, allowed);
+        }
+        for wrong in [-1, 24] {
+            jail.set_env(HOUR, wrong);
+            assert_eq!(refused(RuntimeRole::Edge), [HOUR]);
         }
         Ok(())
     });

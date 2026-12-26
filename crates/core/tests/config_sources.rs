@@ -29,7 +29,7 @@ use platform_core::config::{self, ConfigError, LogFormat, PlatformConfig, Social
 /// configuration variable, and milestones 5 to 8 added the database, the bus and the identity keys
 /// without touching it — so the claim had been false for four milestones, and this list is what
 /// makes it checkable again.
-const DOCUMENTED: [(&str, &str); 37] = [
+const DOCUMENTED: [(&str, &str); 38] = [
     ("RATATOSKR__ADMIN__BIND", "127.0.0.1:19464"),
     ("RATATOSKR__PUBLIC__BIND", "127.0.0.1:18080"),
     ("RATATOSKR__PUBLIC__REQUEST_TIMEOUT_SECONDS", "17"),
@@ -83,6 +83,7 @@ const DOCUMENTED: [(&str, &str); 37] = [
         "/tmp/ratatoskr-probe-blobs",
     ),
     ("RATATOSKR__FEEDS__DAILY_CAPTURES", "61"),
+    ("RATATOSKR__FEEDS__NEWS_HOUR", "7"),
     ("RATATOSKR__FEEDS__READER__LISTENER", "127.0.0.1:8102"),
     (
         "RATATOSKR__FEEDS__READER__SERVICE_SECRET",
@@ -340,6 +341,7 @@ fn every_variable_in_env_example_overrides_its_field() {
             Some("/tmp/ratatoskr-probe-blobs".into())
         );
         assert_eq!(config.feeds.daily_captures, 61);
+        assert_eq!(config.feeds.news_hour, 7);
         assert_eq!(
             config.feeds.reader.map(|reader| reader.listener),
             Some("127.0.0.1:8102".parse().expect("a listener"))

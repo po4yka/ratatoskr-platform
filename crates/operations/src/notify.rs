@@ -1,4 +1,4 @@
-//! Telling the owner that background work ended badly.
+//! Telling a user something through the bot, above all that background work ended badly.
 //!
 //! The notification goes through the outbox in the transaction that ends the operation, so a failure
 //! raises exactly one: a repeated report finds the operation finished and raises nothing. Only the
@@ -156,9 +156,6 @@ pub(crate) async fn operation_ended_badly(
     message: Option<SafeMessage>,
     now: Timestamp,
 ) -> Result<(), OperationError> {
-    fn violation<E: std::fmt::Display>(error: E) -> OperationError {
-        OperationError::ContractViolation(error.to_string())
-    }
     let shown_elsewhere: bool = sqlx::query_scalar(
         "select followed_by_bot or from_feed from operations.operations where operation_id = $1",
     )
@@ -178,18 +175,58 @@ pub(crate) async fn operation_ended_badly(
     } else {
         "did not finish"
     };
-    let operation_ref = OperationId(operation.operation_id).as_entity_ref();
+    let title = format!("{} {end}", work(&operation.kind));
+    let notice = Notice {
+        recipient: operation.owner_user_id,
+        class: NotificationClass::OperationFailed,
+        title: &title,
+        message,
+        operation: Some(operation),
+    };
+    raise(transaction, notice, now).await
+}
+
+/// What a user is told.
+#[derive(Debug)]
+pub struct Notice<'a> {
+    /// The user.
+    pub recipient: Uuid,
+    /// The class, which the user can switch off in the bot.
+    pub class: NotificationClass,
+    /// One line that stands alone.
+    pub title: &'a str,
+    /// The detail.
+    pub message: Option<SafeMessage>,
+    /// The operation that it is about.
+    pub operation: Option<&'a Operation>,
+}
+
+/// Enqueue one notification in the transaction that stores the fact it tells.
+///
+/// # Errors
+///
+/// [`OperationError::ContractViolation`] if the notification cannot be built,
+/// [`OperationError::Persistence`] if the outbox row cannot be written.
+pub async fn raise(
+    transaction: &mut sqlx::PgTransaction<'_>,
+    notice: Notice<'_>,
+    now: Timestamp,
+) -> Result<(), OperationError> {
     let notification = Uuid::now_v7();
-    let recipient = TenantRef::of_user(UserId(operation.owner_user_id));
+    let recipient = TenantRef::of_user(UserId(notice.recipient));
+    let aggregate_id =
+        EntityRef::parse(&format!("notification:{notification}")).map_err(violation)?;
+    let operation_ref = notice
+        .operation
+        .map(|operation| OperationId(operation.operation_id).as_entity_ref());
     let raised = NotificationRaised {
         notification_id: NotificationId(notification),
         class_registry_version: NOTIFICATION_CLASS_REGISTRY_VERSION,
-        class: NotificationClass::OperationFailed,
+        class: notice.class,
         recipient,
-        title: SafeMessage::parse(&format!("{} {end}", work(&operation.kind)))
-            .map_err(violation)?,
-        message,
-        operation_ref: Some(operation_ref.clone()),
+        title: SafeMessage::parse(notice.title).map_err(violation)?,
+        message: notice.message,
+        operation_ref: operation_ref.clone(),
         analysis_ref: None,
         priority_hint: None,
         quiet_hours: None,
@@ -205,10 +242,13 @@ pub(crate) async fn operation_ended_badly(
         event_type: NotificationRaised::event_type(),
         occurred_at: WireTimestamp::from_jiff(now),
         producer: ProducerName::parse(PLATFORM_PRODUCER).map_err(violation)?,
-        aggregate_id: EntityRef::parse(&format!("notification:{notification}"))
-            .map_err(violation)?,
         // A text that is no reference must not keep the operation from ending.
-        correlation_id: EntityRef::parse(&operation.correlation_id).unwrap_or(operation_ref),
+        correlation_id: notice
+            .operation
+            .and_then(|operation| EntityRef::parse(&operation.correlation_id).ok())
+            .or(operation_ref)
+            .unwrap_or_else(|| aggregate_id.clone()),
+        aggregate_id,
         causation_id: None,
         tenant_id: Some(recipient),
         schema_version: EnvelopeSchemaVersion::CURRENT,
@@ -220,7 +260,7 @@ pub(crate) async fn operation_ended_badly(
         event_id,
         &Subject::new(MessageClass::Event, NotificationRaised::EVENT_TYPE).map_err(violation)?,
         &serde_json::to_value(envelope).map_err(violation)?,
-        Some(operation.operation_id),
+        notice.operation.map(|operation| operation.operation_id),
     )
     .await
     .map_err(|error| match error {
@@ -228,6 +268,10 @@ pub(crate) async fn operation_ended_badly(
         other => violation(other),
     })?;
     Ok(())
+}
+
+fn violation<E: std::fmt::Display>(error: E) -> OperationError {
+    OperationError::ContractViolation(error.to_string())
 }
 
 #[cfg(test)]

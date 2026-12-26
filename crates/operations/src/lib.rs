@@ -21,7 +21,7 @@ pub use crate::cancel::{Cancellation, request_cancellation};
 pub use crate::list::{ListScope, Page, list_operations};
 pub use crate::notes::fail_notes_forward;
 pub use crate::notes_conflicts::NotesConflictProjection;
-pub use crate::notify::{follow_by_bot, mark_from_feed};
+pub use crate::notify::{Notice, follow_by_bot, mark_from_feed, raise};
 pub use crate::projection::ProgressProjection;
 pub use crate::stage::StatusReport;
 use ratatoskr_error_contracts::{ErrorEnvelope, WarningEnvelope};

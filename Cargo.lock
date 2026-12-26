@@ -3028,6 +3028,9 @@ version = "0.1.0"
 dependencies = [
  "jiff 1.1.1",
  "metrics",
+ "ratatoskr-event-envelope",
+ "ratatoskr-identifiers",
+ "ratatoskr-notification-contracts",
  "ratatoskr-operation-contracts",
  "ratatoskr-platform-core",
  "ratatoskr-platform-eventing",

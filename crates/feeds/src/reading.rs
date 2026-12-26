@@ -388,7 +388,8 @@ async fn store_success(
         .clamp(SHORTEST_INTERVAL, LONGEST_INTERVAL);
     sqlx::query(
         "update platform_ingest.feeds
-            set last_error = null, failure_count = 0, failing_since = null, last_read_at = $2,
+            set last_error = null, failure_count = 0, failing_since = null, told_reason = null,
+                last_read_at = $2,
                 next_read_at = $3
           where feed_id = $1",
     )
@@ -619,7 +620,7 @@ fn web_address(raw: &str) -> Option<String> {
 }
 
 /// A title as one line of at most `longest` characters, or `None` when nothing is left.
-fn one_line(text: Option<&str>, longest: usize) -> Option<String> {
+pub(crate) fn one_line(text: Option<&str>, longest: usize) -> Option<String> {
     let line = text?
         .split(|c: char| c.is_whitespace() || c.is_control())
         .filter(|word| !word.is_empty())
