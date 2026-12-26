@@ -113,7 +113,8 @@ automatic captures are in `crates/feeds`, and Edge does not start them. `ApiStat
     shows that the model budget is used up.
 - An entry above a bound waits for a later day. After 7 days it is `skipped`.
 - With a bound of 0 only a click captures an entry.
-- `GET /v1/feeds` shows the captures of today and the bound of all feeds.
+- `GET /v1/feeds` shows the captures of today and the bound of all feeds. Each subscription shows its own as
+  `captures_today` and `daily_captures`.
 - The entries of a feed that the user paused stay `waiting` and are not captured. Those of a feed that Platform paused
   are.
 - A failed automatic capture is not repeated. The user can request it again.
