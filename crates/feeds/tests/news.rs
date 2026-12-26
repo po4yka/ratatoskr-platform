@@ -245,3 +245,64 @@ async fn a_long_list_is_cut_and_a_private_address_stays_private() {
 
     harness.cleanup().await.expect("cleanup");
 }
+
+/// Feeds whose title is as long as a title can be. Those named `stop` are gone at the second read.
+struct Hostile {
+    title: String,
+    again: bool,
+}
+
+impl FeedReader for Hostile {
+    fn read(&self, request: ReadRequest<'_>) -> impl Future<Output = ReadOutcome> + Send {
+        std::future::ready(if self.again && request.address.contains("stop") {
+            ReadOutcome::Failed {
+                error: ReadError::Gone,
+                retry_after: None,
+            }
+        } else {
+            titled(&self.title, &["a"])
+        })
+    }
+}
+
+/// The bot refuses a text above 1024 bytes or with a control character, and then the news is lost.
+#[tokio::test]
+async fn the_longest_message_with_hostile_titles_is_one_line_with_the_whole_link() {
+    for letter in ["я", "😀"] {
+        let harness = TestDatabase::create().await.expect("a test database");
+        let pool = harness.pool();
+        let owner = user(pool).await;
+        for number in 0..8 {
+            subscribe(pool, owner, &format!("https://new{number}.test/feed"), 1).await;
+        }
+        for number in 0..4 {
+            subscribe(pool, owner, &format!("https://stop{number}.test/feed"), 0).await;
+        }
+        let start = format!("{letter}\n{letter}\t{letter}\u{202e}{letter}\u{85}{letter}\u{2028}");
+        let title = format!("{start}{}", letter.repeat(300 - start.chars().count()));
+        for (again, at) in [(false, now()), (true, now() + hours(3))] {
+            let title = title.clone();
+            read(pool, &Hostile { title, again }, at, 12).await;
+        }
+        assert_eq!(tell(pool, morning(1)).await, 1);
+        let raised = raised(pool).await;
+        let text = &raised[0].2;
+        assert!(text.contains(" from 8 feeds: "), "{text}");
+        assert!(text.contains(" no longer reads 4 feeds: "), "{text}");
+        assert_eq!(text.matches("(gone for good)").count(), 4, "{text}");
+        assert!(
+            text.contains(&format!("{letter} {letter} {letter}{letter} {letter} ")),
+            "{text}"
+        );
+        assert!(
+            text.ends_with("Read them in Ratatoskr: https://ratatoskr.example/feeds"),
+            "{text}"
+        );
+        assert!(
+            !text.contains(|c: char| c.is_control() || matches!(c, '\u{2028}'..='\u{202e}')),
+            "{text:?}"
+        );
+        assert!(ratatoskr_identifiers::SafeMessage::parse(text).is_ok());
+        harness.cleanup().await.expect("cleanup");
+    }
+}

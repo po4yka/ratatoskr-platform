@@ -620,7 +620,7 @@ fn web_address(raw: &str) -> Option<String> {
 }
 
 /// A title as one line of at most `longest` characters, or `None` when nothing is left.
-fn one_line(text: Option<&str>, longest: usize) -> Option<String> {
+pub(crate) fn one_line(text: Option<&str>, longest: usize) -> Option<String> {
     let line = text?
         .split(|c: char| c.is_whitespace() || c.is_control())
         .filter(|word| !word.is_empty())

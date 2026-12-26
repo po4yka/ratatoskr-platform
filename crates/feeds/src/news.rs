@@ -7,12 +7,13 @@ use ratatoskr_notification_contracts::NotificationClass;
 use sqlx::{PgPool, Row as _};
 use uuid::Uuid;
 
+use crate::reading::one_line;
 use crate::{FeedError, from_offset, lock_owner, to_offset};
 
 /// How many feeds with new entries, and how many that stopped, the message names.
 const NAMED_FEEDS: usize = 8;
 const NAMED_STOPS: usize = 4;
-/// How much of a title the message shows.
+/// How much of a title the message shows when there is room.
 const NAME_CHARS: usize = 36;
 const DAY: SignedDuration = SignedDuration::from_hours(24);
 
@@ -127,7 +128,7 @@ async fn tell_user(
             recipient: owner,
             class: NotificationClass::WatchTriggered,
             title,
-            message: SafeMessage::parse(&message).ok(),
+            message,
             operation: None,
         };
         platform_operations::raise(&mut transaction, notice, now).await?;
@@ -143,11 +144,9 @@ fn name(row: &sqlx::postgres::PgRow) -> Result<String, FeedError> {
         .unwrap_or_default()
         .chars()
         .filter(|letter| !is_invisible(*letter))
-        .take(NAME_CHARS)
         .collect();
-    let title = title.trim();
-    if !title.is_empty() {
-        return Ok(title.to_owned());
+    if let Some(title) = one_line(Some(&title), NAME_CHARS) {
+        return Ok(title);
     }
     let address: String = row.try_get("address")?;
     let host = url::Url::parse(&address).ok().and_then(|url| {
@@ -159,15 +158,34 @@ fn name(row: &sqlx::postgres::PgRow) -> Result<String, FeedError> {
 
 /// Characters that show nothing themselves and can change how the text beside them is shown.
 const fn is_invisible(letter: char) -> bool {
-    letter.is_control()
-        || matches!(letter, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+    matches!(letter, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
 }
 
+/// The title and the text. The contract bounds the text in bytes, and a letter can have four of them, so
+/// the names get shorter until the text fits. The link stays whole.
 fn text(
     arrived: &[(String, i64)],
     stopped: &[(String, &str)],
     web_origin: Option<&str>,
-) -> (&'static str, String) {
+) -> (&'static str, Option<SafeMessage>) {
+    let title = match (arrived.is_empty(), stopped.len()) {
+        (false, _) => "New entries in your feeds",
+        (true, 1) => "A feed needs your attention",
+        (true, _) => "Some feeds need your attention",
+    };
+    let message = (1..=NAME_CHARS)
+        .rev()
+        .find_map(|name| SafeMessage::parse(&sentences(arrived, stopped, web_origin, name)).ok());
+    (title, message)
+}
+
+/// The text with at most `name_chars` characters of each name.
+fn sentences(
+    arrived: &[(String, i64)],
+    stopped: &[(String, &str)],
+    web_origin: Option<&str>,
+    name_chars: usize,
+) -> String {
     let mut parts = Vec::new();
     if !arrived.is_empty() {
         let entries: i64 = arrived.iter().map(|(_, entries)| entries).sum();
@@ -175,26 +193,26 @@ fn text(
             "{entries} new {} came from {}: {}.",
             if entries == 1 { "entry" } else { "entries" },
             feeds(arrived.len()),
-            listed(arrived, NAMED_FEEDS),
+            listed(arrived, NAMED_FEEDS, name_chars),
         ));
     }
     if !stopped.is_empty() {
         parts.push(format!(
             "Ratatoskr no longer reads {}: {}.",
             feeds(stopped.len()),
-            listed(stopped, NAMED_STOPS),
+            listed(stopped, NAMED_STOPS, name_chars),
         ));
     }
-    let (title, call) = match (arrived.is_empty(), stopped.len()) {
-        (false, _) => ("New entries in your feeds", "Read them"),
-        (true, 1) => ("A feed needs your attention", "See your feeds"),
-        (true, _) => ("Some feeds need your attention", "See your feeds"),
+    let call = if arrived.is_empty() {
+        "See your feeds"
+    } else {
+        "Read them"
     };
     parts.push(web_origin.map_or_else(
         || format!("{call} in Ratatoskr under Feeds."),
         |web| format!("{call} in Ratatoskr: {web}/feeds"),
     ));
-    (title, parts.join(" "))
+    parts.join(" ")
 }
 
 fn feeds(count: usize) -> String {
@@ -202,11 +220,18 @@ fn feeds(count: usize) -> String {
 }
 
 /// `One (3), Two (1) and 4 more`.
-fn listed<T: core::fmt::Display>(items: &[(String, T)], longest: usize) -> String {
+fn listed<T: core::fmt::Display>(
+    items: &[(String, T)],
+    longest: usize,
+    name_chars: usize,
+) -> String {
     let named: Vec<String> = items
         .iter()
         .take(longest)
-        .map(|(name, fact)| format!("{name} ({fact})"))
+        .map(|(name, fact)| {
+            let name: String = name.chars().take(name_chars).collect();
+            format!("{} ({fact})", name.trim_end())
+        })
         .collect();
     let more = items.len().saturating_sub(longest);
     let more = if more == 0 {
