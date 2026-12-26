@@ -154,8 +154,9 @@ Why Edge does this and `ratatoskr-extractor` reads the feeds is in [ADR-0020](..
 - A feed that stopped is told once. It is told again when a read ended well in between, or when the reason is another
   one.
 - The message names at most 8 feeds with their number of entries, the most first, and at most 4 that stopped with the
-  reason. A name is the title, cut to 36 characters, or the host when there is no title. It never holds the rest of an
-  address. The text is English, as in the notices of `ratatoskr-channel-digests`.
+  reason. A name is the title, on one line and cut to 36 characters, or the host when there is no title. It never
+  holds the rest of an address. The text is English, as in the notices of `ratatoskr-channel-digests`. The contract
+  bounds the text to 1024 bytes, so in a long text all names are cut further, and the link stays whole.
 - The link is `<RATATOSKR__IDENTITY__WEB_ORIGIN>/feeds`. Without that setting the message names the place in Ratatoskr.
 - It is a `platform.notification.raised.v1` of the class `watch_triggered` without an operation. Telegram shows its
   title and its detail. `/settings notification watch_triggered off` in the bot switches it off, and the quiet hours
