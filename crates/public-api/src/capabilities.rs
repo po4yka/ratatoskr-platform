@@ -132,6 +132,13 @@ pub async fn read(State(state): State<Arc<ApiState>>, principal: Principal) -> R
                 OPERATIONS_INSPECT_CAPABILITY,
                 SCHEDULES_INSPECT_CAPABILITY,
             ]);
+            // Knowledge has the numbers, so the name follows its last observation.
+            if matches!(
+                deployment.knowledge,
+                platform_core::DependencyAvailability::Available
+            ) {
+                capabilities.push(crate::admin_model_usage::CAPABILITY);
+            }
         }
     }
     capabilities.sort_unstable();

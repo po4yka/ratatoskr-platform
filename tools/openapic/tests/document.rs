@@ -285,11 +285,12 @@ fn every_route_names_its_credential() {
     reason = "one exact OpenAPI inventory keeps security, responses, schemas, and query contracts together"
 )]
 fn operational_and_status_security_is_exact() {
-    const RESPONSES: [(&str, &str); 5] = [
+    const RESPONSES: [(&str, &str); 6] = [
         ("/v1/admin/operations", "OperationInspectionPage"),
         ("/v1/admin/operations/{operation_id}", "OperationSnapshot"),
         ("/v1/admin/schedules", "ScheduleInspectionPage"),
         ("/v1/admin/audit-events", "AuditEventPage"),
+        ("/v1/admin/model-usage", "ModelUsage"),
         ("/v1/status", "PublicStatusDocument"),
     ];
     const LISTS: [&str; 3] = [
@@ -330,7 +331,7 @@ fn operational_and_status_security_is_exact() {
             .keys()
             .filter(|path| path.starts_with("/v1/admin/"))
             .count(),
-        4,
+        5,
         "the operational admin inventory must be exact"
     );
 
