@@ -32,6 +32,8 @@ pub enum Capability {
     ContentSubmitFile,
     /// `feeds.manage` — subscribing to RSS and Atom feeds, starting at `POST /v1/feeds`.
     FeedsManage,
+    /// `library.ask` — asking the caller-owned library a question.
+    LibraryAsk,
     /// `library.read_state` — replacing one caller-owned analysis read state.
     LibraryReadState,
     /// `library.search` — searching or browsing the caller-owned library.
@@ -59,13 +61,14 @@ impl Capability {
     /// Every capability, in wire order — sorted, so two consecutive responses from an unchanged
     /// deployment are byte-identical. The array length is the documented count, so adding a variant
     /// without extending this does not compile.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::AiArchivesChatgpt,
         Self::AiArchivesClaude,
         Self::ChannelDigestsManage,
         Self::ContentSubmit,
         Self::ContentSubmitFile,
         Self::FeedsManage,
+        Self::LibraryAsk,
         Self::LibraryReadState,
         Self::LibrarySearch,
         Self::NotesVaults,
@@ -86,6 +89,7 @@ impl Capability {
             Self::ContentSubmit => "content.submit",
             Self::ContentSubmitFile => "content.submit_file",
             Self::FeedsManage => "feeds.manage",
+            Self::LibraryAsk => "library.ask",
             Self::LibraryReadState => "library.read_state",
             Self::LibrarySearch => "library.search",
             Self::NotesVaults => "notes.vaults",
@@ -115,6 +119,8 @@ impl Capability {
             Self::ContentSubmitFile => Requirement::DatabaseBusAndFileRoot,
             // The bus takes the captures, and the extractor reads the feeds (ADR-0020).
             Self::FeedsManage => Requirement::DatabaseBusAndFeedReader,
+            // Knowledge says whether it takes questions: they need a model, and they can be off.
+            Self::LibraryAsk => Requirement::DatabaseAndLibraryQuestions,
             Self::LibraryReadState | Self::LibrarySearch => Requirement::DatabaseAndKnowledge,
             // Not a sample of notes: the notes service serves no capability document. The route
             // is what Edge needs to serve the connect and every other notes path.
@@ -162,6 +168,8 @@ pub enum Requirement {
     DatabaseAndAssertionKey,
     /// A reachable database and a healthy last background observation of Knowledge.
     DatabaseAndKnowledge,
+    /// A reachable database and a Knowledge that takes questions by its last observation.
+    DatabaseAndLibraryQuestions,
     /// A reachable database and a configured notes route.
     DatabaseAndNotesRoute,
     /// A reachable database and a configured relying party id.
@@ -209,6 +217,13 @@ impl Requirement {
             Self::DatabaseAndKnowledge => {
                 deployment.database_reachable
                     && matches!(deployment.knowledge, DependencyAvailability::Available)
+            }
+            Self::DatabaseAndLibraryQuestions => {
+                deployment.database_reachable
+                    && matches!(
+                        deployment.library_questions,
+                        DependencyAvailability::Available
+                    )
             }
             Self::DatabaseAndNotesRoute => {
                 deployment.database_reachable && deployment.notes_route_configured
@@ -273,6 +288,8 @@ pub struct Deployment {
     pub feed_reader: DependencyAvailability,
     /// The last background Knowledge capability observation.
     pub knowledge: DependencyAvailability,
+    /// Whether the last observation of Knowledge said that it takes questions.
+    pub library_questions: DependencyAvailability,
     /// Whether the gateway routes the notes service.
     pub notes_route_configured: bool,
     /// Whether a relying party id is configured.

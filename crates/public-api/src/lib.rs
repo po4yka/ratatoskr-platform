@@ -49,6 +49,8 @@ mod intake;
 pub mod library;
 pub mod library_organize;
 mod library_organize_docs;
+pub mod library_questions;
+mod library_questions_docs;
 pub mod library_reader;
 pub mod notes;
 pub mod notes_writes;
@@ -121,6 +123,8 @@ pub struct ApiState {
     pub sign_in_limit: Arc<platform_http::ActorLimiter>,
     /// How many browser sign-in codes one user can get in a minute.
     pub sign_in_code_limit: Arc<platform_http::ActorLimiter>,
+    /// How many questions to the library one user can ask in a minute. Each one costs money.
+    pub question_limit: Arc<platform_http::ActorLimiter>,
     /// The configured loopback domain-service route table.
     pub gateway: gateway::Gateway,
     /// Private durable root for operation-owned archive staging.
@@ -182,6 +186,7 @@ impl ApiState {
             pairing_limit: Arc::new(platform_http::ActorLimiter::new(20)),
             sign_in_limit: Arc::new(platform_http::ActorLimiter::new(20)),
             sign_in_code_limit: Arc::new(platform_http::ActorLimiter::new(5)),
+            question_limit: Arc::new(platform_http::ActorLimiter::new(10)),
             database,
             audience: audience.into(),
             idempotency_ttl: jiff::SignedDuration::from_hours(24),
@@ -231,6 +236,7 @@ impl ApiState {
                     .is_some_and(|client| client.available()),
             ),
             knowledge: observed(self.gateway.knowledge_available()),
+            library_questions: observed(self.gateway.questions_available()),
             notes_route_configured: self.gateway.routes().contains_key("notes"),
             passkeys_configured: self.passkeys.is_some(),
             sites_route_configured: self.gateway.routes().contains_key(sites::SERVICE),
@@ -306,6 +312,7 @@ struct Endpoint {
 )]
 fn table() -> Vec<Endpoint> {
     let mut table = feeds::endpoints();
+    table.extend(library_questions::endpoints());
     table.extend(vec![
         Endpoint {
             doc: captures::DOC,
@@ -760,6 +767,7 @@ pub fn surface() -> ApiSurface {
 /// registered fails the document build rather than emitting a dangling reference.
 fn register_schemas(generator: &mut schemars::SchemaGenerator) {
     feeds::register(generator);
+    library_questions::register(generator);
     site_docs::register(generator);
     service_docs::register(generator);
     generator.subschema_for::<captures::SubmitCapture>();

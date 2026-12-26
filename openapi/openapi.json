@@ -267,6 +267,28 @@
         ],
         "type": "object"
       },
+      "AskLibrary": {
+        "additionalProperties": false,
+        "description": "A question to the library.",
+        "properties": {
+          "families": {
+            "default": [],
+            "description": "Look only into these families. Absent or empty means all of them.",
+            "items": {
+              "$ref": "#/components/schemas/QuestionFamily"
+            },
+            "type": "array"
+          },
+          "question": {
+            "description": "The question in any language, 1 to 1000 characters after its outer white space is cut.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "type": "object"
+      },
       "AuditAction": {
         "description": "Stable audited action token.",
         "examples": [
@@ -4428,6 +4450,32 @@
         ],
         "type": "object"
       },
+      "LibraryAnswer": {
+        "description": "An answer: statements, and the passages of the library that they cite.",
+        "properties": {
+          "passages": {
+            "description": "Each cited passage once. The list of questions leaves them out.",
+            "items": {
+              "$ref": "#/components/schemas/LibraryPassage"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "statements": {
+            "description": "The statements, the most important first.",
+            "items": {
+              "$ref": "#/components/schemas/LibraryStatement"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "statements"
+        ],
+        "type": "object"
+      },
       "LibraryBlock": {
         "additionalProperties": true,
         "description": "One block, or one part of a block that is too long for one entry.\n\nEvery text is plain text or, for the kind `markdown`, Markdown of the source. A client must\nescape all of it.",
@@ -4811,6 +4859,178 @@
         ],
         "type": "object"
       },
+      "LibraryPassage": {
+        "description": "A piece of a source that the model read.",
+        "properties": {
+          "added_on": {
+            "description": "The day in UTC when this text came into the library, `YYYY-MM-DD`. It is not the day when it was\nwritten, and an imported archive has the day of its import.",
+            "type": "string"
+          },
+          "analysis_id": {
+            "description": "The analysis of the source. `GET /v1/library/items/{analysis_id}/document` has its whole text.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "block_id": {
+            "description": "The block of that document where the passage starts, absent when no block has the text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "family": {
+            "description": "The family of the source: `article`, `repository`, `social`, `ai_archive_conversation`,\n`ai_archive_project` or `note`. A later family can appear.",
+            "type": "string"
+          },
+          "number": {
+            "description": "The number that the statements use.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "text": {
+            "description": "The passage, untrusted plain text of the source.",
+            "type": "string"
+          },
+          "title": {
+            "description": "The title of the source, untrusted plain text.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "analysis_id",
+          "family",
+          "title",
+          "added_on",
+          "text"
+        ],
+        "type": "object"
+      },
+      "LibraryQuestion": {
+        "description": "A question and what became of it.\n\nEvery text is untrusted plain text: the user, a model or a source wrote it. A client escapes it and\nmakes no link of any part of it, also not of the bare name of a site.",
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LibraryAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The answer, only in the state `answered`."
+          },
+          "asked_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "When it was asked."
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LibraryQuestionFailure"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why there is no answer, only in the state `failed`."
+          },
+          "families": {
+            "description": "The families that it was limited to, empty for all of them.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it got its final state, absent before."
+          },
+          "question": {
+            "description": "The question.",
+            "type": "string"
+          },
+          "question_id": {
+            "description": "The identity to read and delete it with.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "search": {
+            "description": "How the library was searched: `hybrid`, by words and by meaning, or `text`, by words alone.\nBy words, a question finds a source in another language only by the words that both have.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "`queued` or `running`: no answer yet. `answered`: `answer` is there. `nothing_found`: the\nlibrary says nothing about it, which is no failure. `failed`: `failure` says why.\n`withdrawn`: a source that the model got was deleted, and the answer with it. A later state can\nappear, and `finished_at` tells whether a state is final.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question_id",
+          "question",
+          "families",
+          "state",
+          "asked_at"
+        ],
+        "type": "object"
+      },
+      "LibraryQuestionFailure": {
+        "description": "Why a question has no answer.",
+        "properties": {
+          "reason": {
+            "description": "`limit_reached`: the spend limit of the models is used up. `provider_unavailable`: the model\ncould not be asked. `invalid_answer`: no answer passed the checks. `search_timeout`: the search\ntook too long. `expired`: the question waited too long for its turn. Another one can appear: a\nclient shows it as a failure without a reason.",
+            "type": "string"
+          },
+          "retry_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WireTimestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When a used up limit has room again. Absent with `limit_reached`, only a higher limit helps."
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
+      "LibraryQuestionPage": {
+        "description": "One page of the questions of the caller.",
+        "properties": {
+          "items": {
+            "description": "The questions, the newest first, without the passages of their answers.",
+            "items": {
+              "$ref": "#/components/schemas/LibraryQuestion"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "The `cursor` of the next page, absent on the last one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "LibrarySourceAnalysis": {
         "description": "The analysis that the library shows for a source.",
         "properties": {
@@ -4834,6 +5054,29 @@
         "required": [
           "analysis_id",
           "analyzed_at"
+        ],
+        "type": "object"
+      },
+      "LibraryStatement": {
+        "description": "One statement of a model. Nothing proves that its passages say it, so a client shows them with it.",
+        "properties": {
+          "passages": {
+            "description": "The `number` of each passage that it cites, at least one.",
+            "items": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "text": {
+            "description": "The statement, untrusted plain text.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "passages"
         ],
         "type": "object"
       },
@@ -6290,6 +6533,41 @@
           {
             "const": "unavailable",
             "description": "A required component cannot serve work.",
+            "type": "string"
+          }
+        ]
+      },
+      "QuestionFamily": {
+        "description": "The families that a question can be limited to.",
+        "oneOf": [
+          {
+            "const": "article",
+            "description": "Web pages and files.",
+            "type": "string"
+          },
+          {
+            "const": "repository",
+            "description": "Repositories of the Catalog.",
+            "type": "string"
+          },
+          {
+            "const": "social",
+            "description": "Posts of X, Instagram and Threads.",
+            "type": "string"
+          },
+          {
+            "const": "ai_archive_conversation",
+            "description": "Conversations of an imported archive.",
+            "type": "string"
+          },
+          {
+            "const": "ai_archive_project",
+            "description": "Projects of an imported archive.",
+            "type": "string"
+          },
+          {
+            "const": "note",
+            "description": "Notes of a vault.",
             "type": "string"
           }
         ]
@@ -19059,6 +19337,477 @@
           }
         ],
         "summary": "Tag one analysis",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/v1/library/questions": {
+      "get": {
+        "description": "Returns the questions of the caller, the newest first. An entry has the statements of its answer without the passages. The list, the read and the deletion also work while no question is taken.",
+        "operationId": "listLibraryQuestions",
+        "parameters": [
+          {
+            "description": "Page size from 1 through 50; defaults to 20.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the page before, unchanged. Absent for the first page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryQuestionPage"
+                }
+              }
+            },
+            "description": "One page of the questions."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is wrong or unknown."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The session does not authenticate here."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too many requests. `Retry-After` says when to come back.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge returned an invalid response."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge is unavailable."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge exceeded its response budget."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "List the questions to the library",
+        "tags": [
+          "library"
+        ]
+      },
+      "post": {
+        "description": "Takes a question in natural language about what the caller saved. The answer comes later: read the question every 2 seconds until it has `finished_at`, and after 2 minutes only when the user looks again. The same key with the same question is the same question, and the answer is its present state. Offered as the capability `library.ask`.",
+        "operationId": "askLibrary",
+        "parameters": [
+          {
+            "description": "A key that the client makes for each question, 1 to 255 characters. After the question was deleted, the same key asks anew.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskLibrary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryQuestion"
+                }
+              }
+            },
+            "description": "The question in its present state."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No `Idempotency-Key`, no question, more than 1000 characters, U+0000, or an unknown family or member."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The session does not authenticate here."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`platform.request.idempotency_conflict`: this key belongs to another question or other families."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`platform.library.open_question_limit_reached`: 5 questions wait for an answer. `platform.limit.rate_exceeded`: more than 10 questions in a minute, or too many requests. Then `Retry-After` says when to come back.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge returned an invalid response."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge is unavailable, or it takes no questions now."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge exceeded its response budget."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Ask the library a question",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/v1/library/questions/{question_id}": {
+      "delete": {
+        "description": "Deletes a question of the caller with its answer. A question that is not there gets the same answer.",
+        "operationId": "deleteLibraryQuestion",
+        "parameters": [
+          {
+            "description": "The `question_id` of the question.",
+            "in": "path",
+            "name": "question_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The question is not there any more."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The identifier is not a UUID, or a parameter is unknown."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The session does not authenticate here."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too many requests. `Retry-After` says when to come back.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge returned an invalid response."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge is unavailable."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge exceeded its response budget."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Delete a question to the library",
+        "tags": [
+          "library"
+        ]
+      },
+      "get": {
+        "description": "Returns one question of the caller with its state, and with the answer and the cited passages when it has one.",
+        "operationId": "readLibraryQuestion",
+        "parameters": [
+          {
+            "description": "The `question_id` of the question.",
+            "in": "path",
+            "name": "question_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryQuestion"
+                }
+              }
+            },
+            "description": "The question."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The identifier is not a UUID, or a parameter is unknown."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The session does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The question is absent or belongs to another principal."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too many requests. `Retry-After` says when to come back.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge returned an invalid response."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge is unavailable."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge exceeded its response budget."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Read a question to the library and its answer",
         "tags": [
           "library"
         ]

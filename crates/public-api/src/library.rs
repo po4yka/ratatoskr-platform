@@ -440,7 +440,7 @@ impl<'a> KnowledgeClient<'a> {
         self.execute(request, SCOPED).await
     }
 
-    fn url(&self, path: &str) -> Result<url::Url, FailureKind> {
+    pub(crate) fn url(&self, path: &str) -> Result<url::Url, FailureKind> {
         let listener = self
             .state
             .gateway
@@ -450,14 +450,25 @@ impl<'a> KnowledgeClient<'a> {
             .map_err(|_| FailureKind::UpstreamUnavailable)
     }
 
-    async fn execute<T: serde::de::DeserializeOwned>(
+    pub(crate) async fn execute<T: serde::de::DeserializeOwned>(
         &self,
         request: hyper::Request<Body>,
         known: &[(StatusCode, FailureKind)],
     ) -> Result<T, FailureKind> {
+        self.execute_within(request, known, KNOWLEDGE_RESPONSE_BYTES)
+            .await
+    }
+
+    /// [`Self::execute`] for an answer that can be larger than most, up to `max_bytes`.
+    pub(crate) async fn execute_within<T: serde::de::DeserializeOwned>(
+        &self,
+        request: hyper::Request<Body>,
+        known: &[(StatusCode, FailureKind)],
+        max_bytes: usize,
+    ) -> Result<T, FailureKind> {
         self.state
             .gateway
-            .fetch_json("knowledge", request, known, KNOWLEDGE_RESPONSE_BYTES)
+            .fetch_json("knowledge", request, known, max_bytes)
             .await
     }
 }
