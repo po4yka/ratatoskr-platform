@@ -106,7 +106,7 @@ async fn follow(database: &TestDatabase) -> (FeedState, i64) {
     let mut captured = 0;
     for _ in 0..150 {
         tokio::time::sleep(Duration::from_millis(100)).await;
-        feed = platform_feeds::find(pool, owner, feed.feed_id)
+        feed = platform_feeds::find(pool, owner, feed.feed_id, jiff::Timestamp::now())
             .await
             .expect("the subscription")
             .expect("nobody removed it");

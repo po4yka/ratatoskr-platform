@@ -121,6 +121,8 @@ pub struct Feed {
     pub candidates: Vec<FeedCandidate>,
     /// The most automatic captures of this feed on a day in UTC.
     pub daily_captures: i16,
+    /// The automatic captures of this feed on the current day in UTC. A capture by a click does not count.
+    pub captures_today: i32,
     /// How the subscription is doing.
     pub state: FeedState,
     /// Why the feed is paused, null in every other state.
@@ -344,11 +346,16 @@ async fn add(
 async fn read(State(state): State<Arc<ApiState>>, principal: Principal, path: Id) -> Response {
     let feed = async {
         let Path(feed_id) = path.map_err(|_| FailureKind::InvalidRequest)?;
-        platform_feeds::find(state.database.pool(), principal.user_id, feed_id)
-            .await
-            .map_err(|error| failure(&error))?
-            .map(Feed::from)
-            .ok_or(FailureKind::NotFound)
+        platform_feeds::find(
+            state.database.pool(),
+            principal.user_id,
+            feed_id,
+            jiff::Timestamp::now(),
+        )
+        .await
+        .map_err(|error| failure(&error))?
+        .map(Feed::from)
+        .ok_or(FailureKind::NotFound)
     };
     answer(StatusCode::OK, feed.await)
 }
@@ -539,6 +546,7 @@ impl From<platform_feeds::Feed> for Feed {
                 })
                 .collect(),
             daily_captures: feed.daily_captures,
+            captures_today: feed.captures_today,
             state,
             paused_reason,
             // The table admits only words of this enum.
