@@ -440,7 +440,7 @@ impl<'a> KnowledgeClient<'a> {
         self.execute(request, SCOPED).await
     }
 
-    fn url(&self, path: &str) -> Result<url::Url, FailureKind> {
+    pub(crate) fn url(&self, path: &str) -> Result<url::Url, FailureKind> {
         let listener = self
             .state
             .gateway
@@ -450,7 +450,7 @@ impl<'a> KnowledgeClient<'a> {
             .map_err(|_| FailureKind::UpstreamUnavailable)
     }
 
-    async fn execute<T: serde::de::DeserializeOwned>(
+    pub(crate) async fn execute<T: serde::de::DeserializeOwned>(
         &self,
         request: hyper::Request<Body>,
         known: &[(StatusCode, FailureKind)],

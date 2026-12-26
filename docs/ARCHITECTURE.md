@@ -472,7 +472,8 @@ Capabilities reflect enabled, healthy, and authorized features. They do not reve
 `library.search` and `library.read_state` additionally require the last background Knowledge
 observation to be healthy. A successful observation must name service `knowledge` and declare both
 library capabilities; partial or unrelated documents fail closed. Public requests never probe
-Knowledge to decide capability availability.
+Knowledge to decide capability availability. `library.ask` follows the same observation, and appears only
+while Knowledge declares it, because questions need a model and can be off.
 `notes.vaults` requires a reachable database and a configured notes route. The notes service serves
 no capability document, so the name follows the route. `sites.manage` follows the sites route by
 the same rule, and `sessions.passkeys` follows the configured relying party id (ADR-0019).

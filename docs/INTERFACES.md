@@ -36,6 +36,8 @@ commands; session/device events; scheduled commands; audit records.
 - `/v1/library/items/{analysis_id}/read-state` replaces only read state, is idempotent, and maps a
   foreign and missing analysis to the same not-found envelope. Both library routes conform to
   workspace contract `library-search-read-state`.
+- `POST` and `GET /v1/library/questions` and `GET` and `DELETE /v1/library/questions/{question_id}` are the
+  questions of a user to the library ([specs/library-questions.md](specs/library-questions.md)).
 - `/v1/status` reads cached observations only, requires no credential, sets `Cache-Control:
   no-store`, and never exposes operator-health detail or deployment topology.
 - Every `/v1/admin/*` request requires a session and re-checks the live `platform.owner` grant.

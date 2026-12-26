@@ -413,6 +413,7 @@ fn every_capability_names_a_route_this_build_serves() {
             Capability::ChannelDigestsManage => "/v1/channel-digests/subscriptions",
             Capability::ContentSubmit => "/v1/captures",
             Capability::ContentSubmitFile => "/v1/captures/files",
+            Capability::LibraryAsk => "/v1/library/questions",
             Capability::LibraryReadState => "/v1/library/items/{analysis_id}/read-state",
             Capability::LibrarySearch => "/v1/library/search",
             Capability::NotesVaults => "/v1/notes/connections",
@@ -645,6 +646,41 @@ async fn library_capabilities_follow_last_knowledge_observation() {
     let stale_gauges = sampled(&state);
     assert_eq!(stale_gauges.get("library.search"), Some(&0.0));
     assert_eq!(stale_gauges.get("library.read_state"), Some(&0.0));
+}
+
+/// Knowledge names `library.ask` only while it takes questions, and the name goes with the service.
+#[tokio::test]
+async fn questions_are_offered_only_while_knowledge_takes_them() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    seed(harness.pool(), CREDENTIAL).await;
+    let ask_word = "library.ask".to_owned();
+    for (words, offered) in [
+        (vec!["library.search", "library.read_state"], false),
+        (
+            vec!["library.search", "library.read_state", "library.ask"],
+            true,
+        ),
+    ] {
+        let document = serde_json::json!({"service": "knowledge", "capabilities": words});
+        let (address, task) = stub(Router::new().route(
+            "/v1/capabilities",
+            get(move || async move { axum::Json(document) }),
+        ))
+        .await;
+        let mut state = deployment(&harness, true, true);
+        state.gateway =
+            platform_public_api::gateway::Gateway::from_config(&knowledge_gateway(address));
+        state.gateway.refresh_capabilities().await;
+        let (_, body) = send(&app(state.clone()), ask(Some(CREDENTIAL))).await;
+        assert_eq!(names(&body).contains(&ask_word), offered, "{body}");
+        assert!(names(&body).contains(&"library.search".to_owned()));
+
+        task.abort();
+        state.gateway.refresh_capabilities().await;
+        let (_, body) = send(&app(state), ask(Some(CREDENTIAL))).await;
+        assert!(!names(&body).contains(&ask_word), "{body}");
+    }
+    harness.cleanup().await.expect("cleanup");
 }
 
 /// A reachable service with a partial or unrelated document is not the required Knowledge surface.

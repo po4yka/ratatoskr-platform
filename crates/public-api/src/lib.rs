@@ -48,6 +48,8 @@ mod intake;
 pub mod library;
 pub mod library_organize;
 mod library_organize_docs;
+pub mod library_questions;
+mod library_questions_docs;
 pub mod library_reader;
 pub mod notes;
 pub mod notes_writes;
@@ -120,6 +122,8 @@ pub struct ApiState {
     pub sign_in_limit: Arc<platform_http::ActorLimiter>,
     /// How many browser sign-in codes one user can get in a minute.
     pub sign_in_code_limit: Arc<platform_http::ActorLimiter>,
+    /// How many questions to the library one user can ask in a minute. Each one costs money.
+    pub question_limit: Arc<platform_http::ActorLimiter>,
     /// The configured loopback domain-service route table.
     pub gateway: gateway::Gateway,
     /// Private durable root for operation-owned archive staging.
@@ -181,6 +185,7 @@ impl ApiState {
             pairing_limit: Arc::new(platform_http::ActorLimiter::new(20)),
             sign_in_limit: Arc::new(platform_http::ActorLimiter::new(20)),
             sign_in_code_limit: Arc::new(platform_http::ActorLimiter::new(5)),
+            question_limit: Arc::new(platform_http::ActorLimiter::new(10)),
             database,
             audience: audience.into(),
             idempotency_ttl: jiff::SignedDuration::from_hours(24),
@@ -225,6 +230,7 @@ impl ApiState {
                     .is_some_and(|client| client.available()),
             ),
             knowledge: observed(self.gateway.knowledge_available()),
+            library_questions: observed(self.gateway.questions_available()),
             notes_route_configured: self.gateway.routes().contains_key("notes"),
             passkeys_configured: self.passkeys.is_some(),
             sites_route_configured: self.gateway.routes().contains_key(sites::SERVICE),
@@ -412,6 +418,22 @@ fn table() -> Vec<Endpoint> {
         Endpoint {
             doc: library::FAVORITE_DOC,
             handler: put(library::replace_favorite),
+        },
+        Endpoint {
+            doc: library_questions_docs::ASK_DOC,
+            handler: post(library_questions::ask),
+        },
+        Endpoint {
+            doc: library_questions_docs::LIST_DOC,
+            handler: get(library_questions::list),
+        },
+        Endpoint {
+            doc: library_questions_docs::READ_DOC,
+            handler: get(library_questions::read),
+        },
+        Endpoint {
+            doc: library_questions_docs::DELETE_DOC,
+            handler: delete(library_questions::remove),
         },
         Endpoint {
             doc: library_reader::ANALYSIS_DOC,
@@ -814,6 +836,9 @@ fn register_schemas(generator: &mut schemars::SchemaGenerator) {
     generator.subschema_for::<library_reader::LibraryAnalysis>();
     generator.subschema_for::<library_reader::LibraryDocumentPage>();
     generator.subschema_for::<library_reader::LibrarySourceAnalysis>();
+    generator.subschema_for::<library_questions::AskLibrary>();
+    generator.subschema_for::<library_questions::LibraryQuestion>();
+    generator.subschema_for::<library_questions::LibraryQuestionPage>();
     generator.subschema_for::<library_organize::LibraryName>();
     generator.subschema_for::<library_organize::LibraryTag>();
     generator.subschema_for::<library_organize::LibraryTagPage>();
