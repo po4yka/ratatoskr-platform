@@ -204,6 +204,8 @@ pub enum FailureKind {
     LibraryNameTaken,
     /// The analysis has the largest number of tags already.
     LibraryTagLimitReached,
+    /// The user has the largest number of library questions that wait for an answer.
+    OpenQuestionLimitReached,
     /// The user has the largest number of feed subscriptions already.
     FeedLimitReached,
     /// No service that obeys a cancel does the work of this operation.
@@ -254,7 +256,7 @@ pub enum FailureKind {
 impl FailureKind {
     /// Every kind, in status order. The array length is the documented count, so adding a variant
     /// without updating it does not compile.
-    pub const ALL: [Self; 35] = [
+    pub const ALL: [Self; 36] = [
         Self::RouteNotFound,
         Self::MethodNotAllowed,
         Self::PayloadTooLarge,
@@ -272,6 +274,7 @@ impl FailureKind {
         Self::PasskeyLimitReached,
         Self::LibraryNameTaken,
         Self::LibraryTagLimitReached,
+        Self::OpenQuestionLimitReached,
         Self::FeedLimitReached,
         Self::OperationNotCancellable,
         Self::RateLimited,
@@ -331,6 +334,7 @@ impl FailureKind {
             Self::PasskeyLimitReached => &PASSKEY_LIMIT_REACHED,
             Self::LibraryNameTaken => &LIBRARY_NAME_TAKEN,
             Self::LibraryTagLimitReached => &LIBRARY_TAG_LIMIT_REACHED,
+            Self::OpenQuestionLimitReached => &OPEN_QUESTION_LIMIT_REACHED,
             Self::FeedLimitReached => &FEED_LIMIT_REACHED,
             Self::OperationNotCancellable => &OPERATION_NOT_CANCELLABLE,
             Self::RateLimited => &RATE_LIMITED,
@@ -691,6 +695,16 @@ static LIBRARY_TAG_LIMIT_REACHED: LazyLock<PublicFault> = LazyLock::new(|| {
         "platform.library.tag_limit_reached",
         "This item has the largest number of tags. Remove one first.",
         false,
+    )
+});
+
+/// `platform.library.open_question_limit_reached` — 429. Retryable: the open questions end on their own.
+static OPEN_QUESTION_LIMIT_REACHED: LazyLock<PublicFault> = LazyLock::new(|| {
+    entry(
+        StatusCode::TOO_MANY_REQUESTS,
+        "platform.library.open_question_limit_reached",
+        "Your last questions have no answer yet. Wait for one, then ask again.",
+        true,
     )
 });
 

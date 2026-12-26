@@ -82,6 +82,8 @@ pub struct Gateway {
     capabilities: Arc<tokio::sync::RwLock<BTreeMap<String, ServiceCapabilities>>>,
     answers: Arc<answers::Answers>,
     knowledge_available: Arc<AtomicBool>,
+    /// Whether the last observation of Knowledge declared `library.ask`.
+    questions_available: Arc<AtomicBool>,
 }
 
 impl core::fmt::Debug for Gateway {
@@ -112,6 +114,7 @@ impl Gateway {
             capabilities: Arc::new(tokio::sync::RwLock::new(BTreeMap::new())),
             answers: Arc::default(),
             knowledge_available: Arc::new(AtomicBool::new(false)),
+            questions_available: Arc::default(),
         }
     }
 
@@ -327,6 +330,12 @@ impl Gateway {
         self.knowledge_available.load(Ordering::Acquire)
     }
 
+    /// Whether Knowledge took questions at the last background observation.
+    #[must_use]
+    pub fn questions_available(&self) -> bool {
+        self.questions_available.load(Ordering::Acquire)
+    }
+
     /// Refresh every configured service document on a bounded background cadence.
     pub async fn refresh_capabilities(&self) {
         for (service, route) in self.routes.iter() {
@@ -341,10 +350,17 @@ impl Gateway {
             let document = self.probe(service, request).await;
             let now = jiff::Timestamp::now().to_string();
             if service == "knowledge" {
+                let declares = |names: &[&str]| {
+                    document
+                        .as_ref()
+                        .is_some_and(|document| knowledge_declares(document, names))
+                };
                 self.knowledge_available.store(
-                    document.as_ref().is_some_and(knowledge_surface_available),
+                    declares(&["library.search", "library.read_state"]),
                     Ordering::Release,
                 );
+                self.questions_available
+                    .store(declares(&["library.ask"]), Ordering::Release);
             }
             let mut snapshots = self.capabilities.write().await;
             if let Some(document) = document {
@@ -546,7 +562,7 @@ impl Gateway {
     }
 }
 
-fn knowledge_surface_available(document: &serde_json::Value) -> bool {
+fn knowledge_declares(document: &serde_json::Value, names: &[&str]) -> bool {
     if document.get("service").and_then(serde_json::Value::as_str) != Some("knowledge") {
         return false;
     }
@@ -556,13 +572,11 @@ fn knowledge_surface_available(document: &serde_json::Value) -> bool {
     else {
         return false;
     };
-    ["library.search", "library.read_state"]
-        .into_iter()
-        .all(|required| {
-            capabilities
-                .iter()
-                .any(|value| value.as_str() == Some(required))
-        })
+    names.iter().all(|required| {
+        capabilities
+            .iter()
+            .any(|value| value.as_str() == Some(required))
+    })
 }
 
 /// The identity Edge mints onto one forwarded request.

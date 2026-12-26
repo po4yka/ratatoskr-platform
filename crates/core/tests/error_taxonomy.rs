@@ -219,6 +219,14 @@ fn the_status_and_retryability_table_is_pinned() {
             "This item has the largest number of tags. Remove one first.",
         ),
         (
+            // Retryable: the open questions end on their own.
+            FailureKind::OpenQuestionLimitReached,
+            StatusCode::TOO_MANY_REQUESTS,
+            "platform.library.open_question_limit_reached",
+            true,
+            "Your last questions have no answer yet. Wait for one, then ask again.",
+        ),
+        (
             // Not retryable: the caller removes a subscription first.
             FailureKind::FeedLimitReached,
             StatusCode::CONFLICT,
