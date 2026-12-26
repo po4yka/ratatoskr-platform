@@ -44,6 +44,25 @@ impl Gateway {
             })
     }
 
+    /// The status and the body of one call to a service outside the route table, or `None` when no answer
+    /// came within `limit`. The body is `None` when it is larger than `max_bytes` or was cut off.
+    pub(crate) async fn exchange(
+        &self,
+        request: hyper::Request<Body>,
+        limit: Duration,
+        max_bytes: usize,
+    ) -> Option<(http::StatusCode, Option<axum::body::Bytes>)> {
+        let exchange = async {
+            let response = self.client.request(request).await.ok()?;
+            let status = response.status();
+            let body = axum::body::to_bytes(Body::new(response.into_body()), max_bytes)
+                .await
+                .ok();
+            Some((status, body))
+        };
+        tokio::time::timeout(limit, exchange).await.ok()?
+    }
+
     /// Ask `service` for its capability document, and record whether it answered.
     ///
     /// A complete response below 500 is an answer, whatever it says. Only a success holds a document.

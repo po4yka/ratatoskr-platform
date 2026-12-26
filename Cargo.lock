@@ -3027,6 +3027,7 @@ name = "ratatoskr-platform-feeds"
 version = "0.1.0"
 dependencies = [
  "jiff 1.1.1",
+ "metrics",
  "ratatoskr-operation-contracts",
  "ratatoskr-platform-core",
  "ratatoskr-platform-eventing",

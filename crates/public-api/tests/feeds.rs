@@ -44,7 +44,14 @@ async fn call(
 async fn edge(harness: &TestDatabase) -> (Router, Uuid) {
     let user = seed_session(harness.pool(), CREDENTIAL, AUDIENCE, SessionKind::Browser).await;
     let mut state = state(harness);
-    state.feeds_read = true;
+    // Only the loop of Edge asks it.
+    state.feed_reader = Some(std::sync::Arc::new(
+        platform_public_api::feed_reader::FeedReaderClient::new(
+            platform_public_api::gateway::Gateway::disabled(),
+            "127.0.0.1:8102".parse().expect("a listener"),
+            "unused".into(),
+        ),
+    ));
     (app(state), user)
 }
 

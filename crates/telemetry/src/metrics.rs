@@ -234,6 +234,13 @@ pub const PLATFORM_BUS_STREAM_MAX_BYTES: &str = "platform_bus_stream_max_bytes";
 pub const PLATFORM_BUS_STREAM_OLDEST_MESSAGE_AGE_SECONDS: &str =
     "platform_bus_stream_oldest_message_age_seconds";
 
+/// `platform_feed_reads_total{outcome}` — counter.
+///
+/// One increment for each read of a feed. `outcome` is `read`, `unchanged`, `found`, `reader_unavailable`
+/// or one of the nine words of `last_error`, a closed set of thirteen. No label names a feed: its address
+/// says what a person follows.
+pub const PLATFORM_FEED_READS_TOTAL: &str = "platform_feed_reads_total";
+
 /// The `route` label of a request that matched no route template.
 ///
 /// A constant, never the request URI: this is what closes the 404-scanning cardinality bomb.
@@ -253,7 +260,7 @@ pub const DURATION_BUCKETS: [f64; 11] = [
 
 /// Every metric name this workspace emits. A rename silently breaks every dashboard and every
 /// alert, so it must break test T-4 first.
-pub const ALL: [&str; 31] = [
+pub const ALL: [&str; 32] = [
     HTTP_SERVER_REQUEST_DURATION_SECONDS,
     PLATFORM_READINESS,
     PLATFORM_BUILD_INFO,
@@ -285,4 +292,5 @@ pub const ALL: [&str; 31] = [
     PLATFORM_BUS_STREAM_BYTES,
     PLATFORM_BUS_STREAM_MAX_BYTES,
     PLATFORM_BUS_STREAM_OLDEST_MESSAGE_AGE_SECONDS,
+    PLATFORM_FEED_READS_TOTAL,
 ];

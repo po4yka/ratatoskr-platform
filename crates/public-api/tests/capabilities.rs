@@ -413,6 +413,7 @@ fn every_capability_names_a_route_this_build_serves() {
             Capability::ChannelDigestsManage => "/v1/channel-digests/subscriptions",
             Capability::ContentSubmit => "/v1/captures",
             Capability::ContentSubmitFile => "/v1/captures/files",
+            Capability::FeedsManage => "/v1/feeds",
             Capability::LibraryReadState => "/v1/library/items/{analysis_id}/read-state",
             Capability::LibrarySearch => "/v1/library/search",
             Capability::NotesVaults => "/v1/notes/connections",

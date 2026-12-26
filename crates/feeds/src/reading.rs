@@ -31,6 +31,8 @@ const FAILING_TO_PAUSE: SignedDuration = SignedDuration::from_hours(21 * 24);
 const FAILURES_TO_PAUSE: i32 = 10;
 /// Each time after this many failures Platform looks for the feed at the address of the user again.
 const FAILURES_TO_SEARCH: i32 = 3;
+/// How far before the subscription the date of a new entry may be. Some sites give only a day.
+const DAY_ONLY: SignedDuration = SignedDuration::from_hours(24);
 /// The longest `ETag` or `Last-Modified` that Platform sends back.
 const MAX_VALIDATOR_BYTES: usize = 1024;
 /// The entries of one read that Platform looks at.
@@ -99,6 +101,11 @@ pub async fn read_due(
         },
     };
     let outcome = reader.read(request).await;
+    metrics::counter!(
+        platform_telemetry::metrics::PLATFORM_FEED_READS_TOTAL,
+        "outcome" => outcome.as_str(),
+    )
+    .increment(1);
     let mut transaction = pool.begin().await?;
     lock_owner(&mut transaction, due.owner).await?;
     // The user may have removed or paused the feed during the read.
@@ -517,7 +524,8 @@ impl Arrival {
         }
         // A site that is built again shows its old entries under new identifiers.
         let old = published_at.is_some_and(|published_at| {
-            published_at < self.subscribed_at || now.duration_since(published_at) > OLD_ENTRY
+            self.subscribed_at.duration_since(published_at) > DAY_ONLY
+                || now.duration_since(published_at) > OLD_ENTRY
         });
         if old { "known" } else { "waiting" }
     }
