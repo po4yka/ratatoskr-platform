@@ -4401,6 +4401,197 @@
         ],
         "type": "object"
       },
+      "ModelDay": {
+        "description": "The calls of one day to one model for one purpose.",
+        "properties": {
+          "calls": {
+            "description": "The number of calls.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "cost_micro_usd": {
+            "description": "The estimated cost in micro US dollars.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "date": {
+            "description": "The day in UTC, as `YYYY-MM-DD`.",
+            "type": "string"
+          },
+          "input_tokens": {
+            "description": "The tokens that went in.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "model": {
+            "description": "The model.",
+            "type": "string"
+          },
+          "output_tokens": {
+            "description": "The tokens that came out. Work with vectors has none.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "provider": {
+            "description": "The provider of the model.",
+            "type": "string"
+          },
+          "purpose": {
+            "description": "What the calls were for, for example `inference`, `archive` or `embeddings`. A later release can\nadd one.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "purpose",
+          "provider",
+          "model",
+          "calls",
+          "input_tokens",
+          "output_tokens",
+          "cost_micro_usd"
+        ],
+        "type": "object"
+      },
+      "ModelLimit": {
+        "description": "One limit, and how much of it is used.",
+        "properties": {
+          "day": {
+            "$ref": "#/components/schemas/ModelLimitWindow",
+            "description": "The current day in UTC."
+          },
+          "limit": {
+            "description": "Its name, for example `new_work`, `archive_work` or `embeddings`. A later release can add one.",
+            "type": "string"
+          },
+          "model": {
+            "description": "The model.",
+            "type": "string"
+          },
+          "month": {
+            "$ref": "#/components/schemas/ModelLimitWindow",
+            "description": "The current month in UTC."
+          },
+          "provider": {
+            "description": "The provider of the model.",
+            "type": "string"
+          },
+          "purposes": {
+            "description": "The purposes in `days` that it counts.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "waiting": {
+            "description": "The work that waits. For `embeddings` it is the number of analyses without vectors, whatever the\nreason, and for the others the number of pieces of work that wait for a limit.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit",
+          "purposes",
+          "provider",
+          "model",
+          "waiting",
+          "day",
+          "month"
+        ],
+        "type": "object"
+      },
+      "ModelLimitWindow": {
+        "description": "The use of a limit in one window. The first bound that is reached refuses the next call.",
+        "properties": {
+          "allowed_cost_micro_usd": {
+            "description": "The allowed cost in micro US dollars.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "allowed_tokens": {
+            "description": "The allowed tokens.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ends_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "When the next window begins."
+          },
+          "used_cost_micro_usd": {
+            "description": "The estimated cost in micro US dollars: 1000000 is one dollar.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "used_tokens": {
+            "description": "The used tokens.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ends_at",
+          "used_tokens",
+          "allowed_tokens",
+          "used_cost_micro_usd",
+          "allowed_cost_micro_usd"
+        ],
+        "type": "object"
+      },
+      "ModelUsage": {
+        "description": "What the models of the installation cost, how much of each limit is used, and what waits.",
+        "properties": {
+          "days": {
+            "description": "The calls by day, purpose, provider and model. A day without a call has no entry.",
+            "items": {
+              "$ref": "#/components/schemas/ModelDay"
+            },
+            "type": "array"
+          },
+          "from": {
+            "description": "The first day of `days`, in UTC as `YYYY-MM-DD`.",
+            "type": "string"
+          },
+          "limits": {
+            "description": "The limits that a paid model can use now. Empty when no paid model is configured: a client says\nthat then, and does not show zeros.",
+            "items": {
+              "$ref": "#/components/schemas/ModelLimit"
+            },
+            "type": "array"
+          },
+          "read_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "The instant of all these numbers."
+          },
+          "recorded_since": {
+            "description": "The day of the oldest recorded call, null when no call was ever recorded.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "to": {
+            "description": "The last day of `days`, which is the current one.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "read_at",
+          "from",
+          "to",
+          "limits",
+          "days"
+        ],
+        "type": "object"
+      },
       "NotesConflictId": {
         "description": "Identity of one conflict of a connected vault. Bare canonical lowercase hyphenated UUID; not namespaced.",
         "examples": [
@@ -9271,6 +9462,127 @@
           }
         ],
         "summary": "Inspect the audit trail",
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/v1/admin/model-usage": {
+      "get": {
+        "description": "Returns what the paid models of the whole installation cost, how much of each limit is used in the current day and month in UTC, and how much work waits. Every cost is an estimate from the configured prices, not the bill of the provider. The live owner grant is checked on every request.",
+        "operationId": "inspectModelUsage",
+        "parameters": [
+          {
+            "description": "The number of days in UTC in `days`, the current one included: 1 through 92; defaults to 31.",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "format": "uint16",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelUsage"
+                }
+              }
+            },
+            "description": "The report."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The number of days is out of range, or a parameter is unknown."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No valid session credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The authenticated user does not hold the live owner grant."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller has spent its request allowance.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge returned an invalid response."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge is unavailable or could not read its ledger."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The owner grant could not be read, or Knowledge exceeded its response budget."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Inspect the cost of the models",
         "tags": [
           "administration"
         ]
