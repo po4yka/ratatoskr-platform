@@ -11,6 +11,7 @@ use uuid::Uuid;
 mod automatic;
 mod capture;
 mod entries;
+mod news;
 mod reader;
 mod reading;
 mod subscriptions;
@@ -18,6 +19,7 @@ mod subscriptions;
 pub use automatic::{Swept, capture_waiting, sweep};
 pub use capture::{Captured, capture_by_hand};
 pub use entries::{Entry, EntryState, list_entries};
+pub use news::tell_news;
 pub use reader::{
     DocumentEntry, FeedDocument, FeedReader, ReadError, ReadOutcome, ReadRequest, Validators,
 };
