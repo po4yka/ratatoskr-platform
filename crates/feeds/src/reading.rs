@@ -8,9 +8,12 @@ use sha2::{Digest as _, Sha256};
 use sqlx::{PgConnection, PgPool, Row as _};
 use uuid::Uuid;
 
-use crate::reader::{DocumentEntry, FeedDocument, FeedReader, ReadError, ReadOutcome, ReadRequest};
-use crate::subscriptions::CaptureMode;
-use crate::{FeedError, MAX_TITLE_CHARS, from_offset, lock_owner, to_offset};
+use crate::reader::{
+    DocumentEntry, FeedDocument, FeedReader, ReadError, ReadOutcome, ReadRequest, Validators,
+};
+use crate::{
+    Candidate, FeedError, MAX_CANDIDATES, MAX_TITLE_CHARS, from_offset, lock_owner, to_offset,
+};
 
 /// How long a read may take. A feed whose reader never came back is due again after it.
 pub const LEASE: SignedDuration = SignedDuration::from_mins(10);
@@ -26,8 +29,10 @@ const READER_PAUSE: SignedDuration = SignedDuration::from_mins(5);
 /// A feed that failed for this long, at least [`FAILURES_TO_PAUSE`] times, is paused.
 const FAILING_TO_PAUSE: SignedDuration = SignedDuration::from_hours(21 * 24);
 const FAILURES_TO_PAUSE: i32 = 10;
-/// After this many failures Platform looks for the feed at the address of the user again.
+/// Each time after this many failures Platform looks for the feed at the address of the user again.
 const FAILURES_TO_SEARCH: i32 = 3;
+/// The longest `ETag` or `Last-Modified` that Platform sends back.
+const MAX_VALIDATOR_BYTES: usize = 1024;
 /// The entries of one read that Platform looks at.
 const MAX_READ_ENTRIES: usize = 200;
 /// An entry that a site dates further back than this is an old one, whenever it appears.
@@ -55,9 +60,16 @@ struct Due {
     owner: Uuid,
     address: String,
     feed_url: Option<String>,
-    etag: Option<String>,
-    last_modified: Option<String>,
+    validators: Validators,
     failures: i32,
+}
+
+impl Due {
+    /// The feed itself, or `None` when this read goes to the address of the user.
+    fn known_feed(&self) -> Option<&str> {
+        let searches = self.failures % (FAILURES_TO_SEARCH + 1) == FAILURES_TO_SEARCH;
+        self.feed_url.as_deref().filter(|_| !searches)
+    }
 }
 
 /// Read the feed that is due the longest, if there is one.
@@ -76,16 +88,14 @@ pub async fn read_due(
     let Some(due) = claim(pool, now).await? else {
         return Ok(ReadStep::Idle);
     };
-    let request = match &due.feed_url {
-        Some(feed_url) if due.failures < FAILURES_TO_SEARCH => ReadRequest {
-            address: feed_url,
-            etag: due.etag.as_deref(),
-            last_modified: due.last_modified.as_deref(),
+    let request = match due.known_feed() {
+        Some(address) => ReadRequest {
+            address,
+            validators: &due.validators,
         },
-        _ => ReadRequest {
+        None => ReadRequest {
             address: &due.address,
-            etag: None,
-            last_modified: None,
+            validators: &Validators::default(),
         },
     };
     let outcome = reader.read(request).await;
@@ -93,7 +103,7 @@ pub async fn read_due(
     lock_owner(&mut transaction, due.owner).await?;
     // The user may have removed or paused the feed during the read.
     let current = sqlx::query(
-        "select capture, capture_newest, last_read_at is null as first, created_at, failure_count,
+        "select capture_newest, last_read_at is null as first, created_at, failure_count,
                 failing_since
            from platform_ingest.feeds where feed_id = $1 and paused_reason is null",
     )
@@ -102,6 +112,17 @@ pub async fn read_due(
     .await?;
     let Some(current) = current else {
         return Ok(ReadStep::Done);
+    };
+    let first: bool = current.try_get("first")?;
+    let since: Option<time::OffsetDateTime> = current.try_get("failing_since")?;
+    let failure = Failure {
+        error: None,
+        first,
+        count: current
+            .try_get::<i32, _>("failure_count")?
+            .saturating_add(1),
+        since: since.map_or(now, from_offset),
+        retry_after: None,
     };
     let step = match outcome {
         ReadOutcome::ReaderUnavailable => {
@@ -113,30 +134,34 @@ pub async fn read_due(
             ReadStep::ReaderUnavailable
         }
         ReadOutcome::Failed { error, retry_after } => {
-            let since: Option<time::OffsetDateTime> = current.try_get("failing_since")?;
             let failure = Failure {
-                error,
-                count: current
-                    .try_get::<i32, _>("failure_count")?
-                    .saturating_add(1),
-                since: since.map_or(now, from_offset),
+                error: Some(error),
                 retry_after,
+                ..failure
             };
             store_failure(&mut transaction, due.feed_id, &failure, now).await?;
             ReadStep::Done
         }
-        ReadOutcome::Unchanged { wait } => {
+        ReadOutcome::Found(candidates) => {
+            store_page(&mut transaction, &due, candidates, &failure, now).await?;
+            ReadStep::Done
+        }
+        ReadOutcome::Unchanged { validators, wait } => {
+            store_validators(&mut transaction, due.feed_id, &validators).await?;
             store_success(&mut transaction, due.feed_id, wait, now).await?;
             ReadStep::Done
         }
         ReadOutcome::Read(document) => {
             if store_document(&mut transaction, &due, &document).await? {
                 let arrival = Arrival {
-                    first: current.try_get("first")?,
+                    first,
                     capture_newest: current.try_get("capture_newest")?,
-                    mode: CaptureMode::parse(current.try_get("capture")?)?,
                     subscribed_at: from_offset(current.try_get("created_at")?),
                 };
+                store_validators(&mut transaction, due.feed_id, &document.validators).await?;
+                if document.truncated {
+                    renew_entries(&mut transaction, due.feed_id, now).await?;
+                }
                 store_entries(
                     &mut transaction,
                     due.feed_id,
@@ -177,14 +202,128 @@ async fn claim(pool: &PgPool, now: Timestamp) -> Result<Option<Due>, FeedError> 
         owner: row.try_get("owner_user_id")?,
         address: row.try_get("address")?,
         feed_url: row.try_get("feed_url")?,
-        etag: row.try_get("etag")?,
-        last_modified: row.try_get("last_modified")?,
+        validators: Validators {
+            etag: row.try_get("etag")?,
+            last_modified: row.try_get("last_modified")?,
+        },
         failures: row.try_get("failure_count")?,
     }))
 }
 
+/// What to do with the feeds that a page names.
+enum Choice {
+    /// None of them can be read, or a feed turned into a page.
+    Nothing,
+    /// The one that fails now is among them.
+    Same,
+    /// There is only one.
+    One(String),
+    /// The user has to say which.
+    User(Vec<Candidate>),
+}
+
+fn choice(due: &Due, found: Vec<Candidate>) -> Choice {
+    if due.known_feed().is_some() {
+        return Choice::Nothing;
+    }
+    let mut candidates: Vec<Candidate> = Vec::new();
+    for candidate in found {
+        let Some(url) = web_address(&candidate.url) else {
+            continue;
+        };
+        if candidates.len() < MAX_CANDIDATES && candidates.iter().all(|known| known.url != url) {
+            candidates.push(Candidate {
+                url,
+                title: one_line(candidate.title.as_deref(), MAX_TITLE_CHARS),
+                format: candidate.format,
+            });
+        }
+    }
+    if let Some(feed_url) = &due.feed_url
+        && candidates.iter().any(|one| one.url == *feed_url)
+    {
+        return Choice::Same;
+    }
+    match candidates.as_slice() {
+        [] => Choice::Nothing,
+        [one] => Choice::One(one.url.clone()),
+        _ => Choice::User(candidates),
+    }
+}
+
+/// Store what a page without a feed of its own leads to. `failure` is the one that this read may be.
+async fn store_page(
+    connection: &mut PgConnection,
+    due: &Due,
+    found: Vec<Candidate>,
+    failure: &Failure,
+    now: Timestamp,
+) -> Result<(), FeedError> {
+    match choice(due, found) {
+        // The feed fails, and its site still names it. The class of its own failure stays.
+        Choice::Same => store_failure(connection, due.feed_id, failure, now).await,
+        Choice::Nothing => {
+            let failure = Failure {
+                error: Some(ReadError::NoFeed),
+                ..*failure
+            };
+            store_failure(connection, due.feed_id, &failure, now).await
+        }
+        Choice::One(feed_url) => store_found(connection, due, &feed_url, now).await,
+        Choice::User(candidates) => store_candidates(connection, due.feed_id, &candidates).await,
+    }
+}
+
+/// Take the only feed of a page. It is read at once, or paused when the user has it already.
+///
+/// A feed that failed before counts this as one failure more, so that a site whose only feed does not
+/// work still reaches the pause.
+async fn store_found(
+    connection: &mut PgConnection,
+    due: &Due,
+    feed_url: &str,
+    now: Timestamp,
+) -> Result<(), FeedError> {
+    if has_feed(&mut *connection, due, feed_url).await? {
+        return store_duplicate(connection, due.feed_id).await;
+    }
+    sqlx::query(
+        "update platform_ingest.feeds
+            set feed_url = $2, etag = null, last_modified = null, next_read_at = $3,
+                failure_count = case when failure_count > 0 then failure_count + 1 else 0 end
+          where feed_id = $1",
+    )
+    .bind(due.feed_id)
+    .bind(feed_url)
+    .bind(to_offset(now))
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+async fn store_candidates(
+    connection: &mut PgConnection,
+    feed_id: Uuid,
+    candidates: &[Candidate],
+) -> Result<(), FeedError> {
+    sqlx::query(
+        "update platform_ingest.feeds
+            set paused_reason = 'choosing', candidates = $2, feed_url = null, etag = null,
+                last_modified = null, last_error = null, failure_count = 0, failing_since = null
+          where feed_id = $1",
+    )
+    .bind(feed_id)
+    .bind(sqlx::types::Json(candidates))
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
 struct Failure {
-    error: ReadError,
+    /// `None` keeps the class that is stored.
+    error: Option<ReadError>,
+    /// Whether no read ended well yet.
+    first: bool,
     /// With this one.
     count: i32,
     since: Timestamp,
@@ -197,8 +336,10 @@ async fn store_failure(
     failure: &Failure,
     now: Timestamp,
 ) -> Result<(), FeedError> {
-    let paused = if failure.error == ReadError::Gone {
+    let paused = if failure.error == Some(ReadError::Gone) {
         Some("gone")
+    } else if failure.first && failure.error.is_some_and(ReadError::is_final) {
+        Some("no_feed")
     } else if failure.count >= FAILURES_TO_PAUSE
         && now.duration_since(failure.since) >= FAILING_TO_PAUSE
     {
@@ -214,12 +355,12 @@ async fn store_failure(
         .min(LONGEST_RETRY_AFTER);
     sqlx::query(
         "update platform_ingest.feeds
-            set last_error = $2, failure_count = $3, failing_since = $4, paused_reason = $5,
+            set last_error = coalesce($2, last_error), failure_count = $3, failing_since = $4, paused_reason = $5,
                 next_read_at = $6
           where feed_id = $1",
     )
     .bind(feed_id)
-    .bind(failure.error.as_str())
+    .bind(failure.error.map(ReadError::as_str))
     .bind(failure.count)
     .bind(to_offset(failure.since))
     .bind(paused)
@@ -268,59 +409,98 @@ async fn store_document(
     due: &Due,
     document: &FeedDocument,
 ) -> Result<bool, FeedError> {
-    let duplicate: bool = sqlx::query_scalar(
+    let moved_to = document.moved_to.as_deref().and_then(web_address);
+    let feed_url = moved_to
+        .as_deref()
+        .or(due.known_feed())
+        .unwrap_or(&due.address);
+    if has_feed(&mut *connection, due, feed_url).await? {
+        store_duplicate(connection, due.feed_id).await?;
+        return Ok(false);
+    }
+    sqlx::query(
+        "update platform_ingest.feeds set feed_url = $2, site_url = $3, title = $4
+          where feed_id = $1",
+    )
+    .bind(due.feed_id)
+    .bind(feed_url)
+    .bind(document.site_url.as_deref().and_then(web_address))
+    .bind(one_line(document.title.as_deref(), MAX_TITLE_CHARS))
+    .execute(connection)
+    .await?;
+    Ok(true)
+}
+
+/// Whether the user has `feed_url` through another subscription.
+async fn has_feed(
+    connection: &mut PgConnection,
+    due: &Due,
+    feed_url: &str,
+) -> Result<bool, FeedError> {
+    Ok(sqlx::query_scalar(
         "select exists (select from platform_ingest.feeds
                          where owner_user_id = $1 and feed_id <> $2
                            and (feed_url = $3 or address = $3))",
     )
     .bind(due.owner)
     .bind(due.feed_id)
-    .bind(&document.feed_url)
-    .fetch_one(&mut *connection)
-    .await?;
-    if duplicate {
-        sqlx::query(
-            "update platform_ingest.feeds
-                set paused_reason = 'duplicate', feed_url = null, etag = null, last_modified = null,
-                    last_error = null, failure_count = 0, failing_since = null
-              where feed_id = $1",
-        )
-        .bind(due.feed_id)
-        .execute(connection)
-        .await?;
-        return Ok(false);
-    }
-    let fits = |value: &Option<String>, longest: usize| {
-        value
-            .clone()
-            .filter(|value| !value.is_empty() && value.len() <= longest)
-    };
+    .bind(feed_url)
+    .fetch_one(connection)
+    .await?)
+}
+
+async fn store_duplicate(connection: &mut PgConnection, feed_id: Uuid) -> Result<(), FeedError> {
     sqlx::query(
         "update platform_ingest.feeds
-            set feed_url = $2, site_url = $3, title = $4, etag = $5, last_modified = $6
+            set paused_reason = 'duplicate', feed_url = null, etag = null, last_modified = null,
+                last_error = null, failure_count = 0, failing_since = null
           where feed_id = $1",
     )
-    .bind(due.feed_id)
-    .bind(Some(&document.feed_url).filter(|url| address::is_capturable(url)))
-    .bind(
-        document
-            .site_url
-            .as_ref()
-            .filter(|url| address::is_capturable(url)),
-    )
-    .bind(one_line(document.title.as_deref(), MAX_TITLE_CHARS))
-    .bind(fits(&document.etag, 1024))
-    .bind(fits(&document.last_modified, 128))
+    .bind(feed_id)
     .execute(connection)
     .await?;
-    Ok(true)
+    Ok(())
+}
+
+async fn store_validators(
+    connection: &mut PgConnection,
+    feed_id: Uuid,
+    validators: &Validators,
+) -> Result<(), FeedError> {
+    let fits = |value: &Option<String>| {
+        value
+            .clone()
+            .filter(|value| !value.is_empty() && value.len() <= MAX_VALIDATOR_BYTES)
+    };
+    sqlx::query(
+        "update platform_ingest.feeds set etag = $2, last_modified = $3 where feed_id = $1",
+    )
+    .bind(feed_id)
+    .bind(fits(&validators.etag))
+    .bind(fits(&validators.last_modified))
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+/// Treat every known entry as seen: an answer that was cut does not say which ones left the feed.
+async fn renew_entries(
+    connection: &mut PgConnection,
+    feed_id: Uuid,
+    now: Timestamp,
+) -> Result<(), FeedError> {
+    sqlx::query("update platform_ingest.feed_entries set last_seen_at = $2 where feed_id = $1")
+        .bind(feed_id)
+        .bind(to_offset(now))
+        .execute(connection)
+        .await?;
+    Ok(())
 }
 
 /// What decides the state of an entry that Platform did not see before.
 struct Arrival {
     first: bool,
     capture_newest: i16,
-    mode: CaptureMode,
     subscribed_at: Timestamp,
 }
 
@@ -339,11 +519,7 @@ impl Arrival {
         let old = published_at.is_some_and(|published_at| {
             published_at < self.subscribed_at || now.duration_since(published_at) > OLD_ENTRY
         });
-        match self.mode {
-            _ if old => "known",
-            CaptureMode::Automatic => "waiting",
-            CaptureMode::Manual => "new",
-        }
+        if old { "known" } else { "waiting" }
     }
 }
 
@@ -406,13 +582,14 @@ async fn store_entries(
     }
     sqlx::query(
         "delete from platform_ingest.feed_entries
-          where feed_id = $1 and last_seen_at < $2
-            and (last_seen_at < $3
+          where feed_id = $1 and entry_key <> all($2) and url <> all($3)
+            and (last_seen_at < $4
                  or entry_id not in (select entry_id from platform_ingest.feed_entries
-                                      where feed_id = $1 order by entry_id desc limit $4))",
+                                      where feed_id = $1 order by entry_id desc limit $5))",
     )
     .bind(feed_id)
-    .bind(to_offset(now))
+    .bind(&keys)
+    .bind(&urls)
     .bind(to_offset(now.saturating_sub(FORGET_AFTER)?))
     .bind(MAX_KEPT_ENTRIES)
     .execute(connection)

@@ -92,7 +92,8 @@ pub async fn request_cancellation(
 ) -> Result<Cancellation, OperationError> {
     let row = sqlx::query(
         "select operation_id, owner_user_id, kind, status, stage, progress_percent,
-                correlation_id, reporter, retryable, held_by_platform, cancellation_requested_at,
+                correlation_id, reporter, retryable, held_by_platform, from_feed,
+                cancellation_requested_at,
                 accepted_at, status_changed_at, terminated_at
            from operations.operations
           where operation_id = $1 and owner_user_id = $2
@@ -185,6 +186,7 @@ pub(crate) fn operation_from_row(row: &sqlx::postgres::PgRow) -> Result<Operatio
         held_by_platform: row
             .try_get("held_by_platform")
             .map_err(PersistenceError::Query)?,
+        from_feed: row.try_get("from_feed").map_err(PersistenceError::Query)?,
         cancellation_requested_at: requested_at.map(crate::from_offset),
         accepted_at: crate::from_offset(
             row.try_get("accepted_at")

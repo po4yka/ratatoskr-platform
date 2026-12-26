@@ -76,6 +76,10 @@ pub struct PlatformConfig {
     #[serde(default)]
     pub captures: CapturesConfig,
 
+    /// The feeds that users follow. Always present; every member has a default.
+    #[serde(default)]
+    pub feeds: FeedsConfig,
+
     /// Domain-service identities allowed to register recurring schedules.
     #[serde(default)]
     pub scheduling: SchedulingConfig,
@@ -400,6 +404,33 @@ pub struct CapturesConfig {
     /// directory, so the operator creates it (rule V28).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file_root: Option<PathBuf>,
+}
+
+/// The default of [`FeedsConfig::daily_captures`].
+pub const DEFAULT_FEEDS_DAILY_CAPTURES: u16 = 20;
+
+/// The feeds that users follow (`docs/specs/feeds.md`).
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FeedsConfig {
+    /// The most captures that all feeds of one user begin without a click on a day in UTC, 0 to 500
+    /// (rule V29). `RATATOSKR__FEEDS__DAILY_CAPTURES`. With 0 only a click captures an entry.
+    ///
+    /// Each capture costs an analysis, so the number follows the model budget of the host.
+    #[serde(default = "default_feeds_daily_captures")]
+    pub daily_captures: u16,
+}
+
+const fn default_feeds_daily_captures() -> u16 {
+    DEFAULT_FEEDS_DAILY_CAPTURES
+}
+
+impl Default for FeedsConfig {
+    fn default() -> Self {
+        Self {
+            daily_captures: DEFAULT_FEEDS_DAILY_CAPTURES,
+        }
+    }
 }
 
 /// The interim admission policy for schedule-registration commands.

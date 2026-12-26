@@ -13,10 +13,12 @@ mod support;
 
 use jiff::SignedDuration;
 use platform_feeds::{
-    Change, EntryState, FeedState, PausedReason, ReadError, ReadOutcome, ReadStep, read_due,
+    Candidate, EntryState, FeedState, PausedReason, ReadError, ReadOutcome, ReadStep, read_due,
 };
 use platform_persistence::test_support::TestDatabase;
-use support::{FEED, Fake, document, entry, feed, hours, minutes, now, states, subscribe, user};
+use support::{
+    FEED, Fake, document, entry, feed, hours, minutes, now, states, subscribe, user, validators,
+};
 
 #[tokio::test]
 async fn the_entries_of_the_first_read_are_known() {
@@ -102,19 +104,12 @@ async fn only_what_the_site_published_later_is_new() {
     .map(|(name, state)| (format!("https://example.test/{name}"), state));
     assert_eq!(states(pool, owner, id).await, expected);
 
-    let change = Change {
-        capture: Some(platform_feeds::CaptureMode::Manual),
-        ..Change::default()
-    };
-    platform_feeds::change(pool, owner, id, &change, later)
-        .await
-        .unwrap();
     read_due(pool, &reader, later + hours(2)).await.unwrap();
     let listed = states(pool, owner, id).await;
     assert_eq!(listed.len(), 5);
     assert_eq!(
         listed[0],
-        ("https://example.test/e".to_owned(), EntryState::New)
+        ("https://example.test/e".to_owned(), EntryState::Waiting)
     );
 
     harness.cleanup().await.expect("cleanup");
@@ -158,8 +153,11 @@ async fn the_validators_come_back_and_an_unchanged_feed_stays_active() {
             ..document([])
         }),
         ReadOutcome::Unchanged {
+            validators: validators("v2"),
             wait: Some(hours(1000)),
         },
+        // The host was off for a week. That is one read, not one for each hour.
+        ReadOutcome::Read(document([])),
     ]);
     read_due(pool, &reader, now()).await.unwrap();
     // A feed may ask for more reads or fewer, within 30 minutes to 24 hours.
@@ -177,7 +175,13 @@ async fn the_validators_come_back_and_an_unchanged_feed_stays_active() {
     assert_eq!(stored.state, FeedState::Active);
     assert_eq!(stored.last_read_at, Some(later));
 
+    let after_a_week = later + hours(7 * 24);
+    read_due(pool, &reader, after_a_week).await.unwrap();
+    let step = read_due(pool, &reader, after_a_week).await.unwrap();
+    assert_eq!(step, ReadStep::Idle);
+
     let asked = reader.asked();
+    assert_eq!(asked[2].1.as_deref(), Some("\"v2\""));
     assert_eq!(asked[0], (FEED.to_owned(), None, None));
     assert_eq!(
         asked[1],
@@ -236,6 +240,7 @@ async fn a_feed_that_fails_is_asked_less_often_and_at_last_not_at_all() {
     let asked = reader.asked();
     assert_eq!(asked[3].0, "https://example.test/atom.xml");
     assert_eq!(asked[4], (FEED.to_owned(), None, None));
+    assert_eq!(asked[5].0, "https://example.test/atom.xml");
 
     harness.cleanup().await.expect("cleanup");
 }
@@ -368,6 +373,196 @@ async fn entries_that_left_the_feed_long_ago_are_forgotten() {
         listed,
         [("https://example.test/stays".to_owned(), EntryState::Known)]
     );
+
+    harness.cleanup().await.expect("cleanup");
+}
+
+fn candidate(url: &str) -> Candidate {
+    Candidate {
+        url: url.to_owned(),
+        title: Some("Posts\n".to_owned()),
+        format: Some("atom".to_owned()),
+    }
+}
+
+#[tokio::test]
+async fn the_only_feed_of_a_site_is_taken_and_read_at_once() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let pool = harness.pool();
+    let owner = user(pool).await;
+    let id = subscribe(pool, owner, "https://example.test/", 0).await;
+    let reader = Fake::new([
+        ReadOutcome::Found(vec![
+            candidate("https://example.test/posts"),
+            candidate("javascript:alert(1)"),
+        ]),
+        ReadOutcome::Read(platform_feeds::FeedDocument {
+            moved_to: None,
+            ..document([entry("a", None)])
+        }),
+    ]);
+    read_due(pool, &reader, now()).await.unwrap();
+    read_due(pool, &reader, now()).await.unwrap();
+    let stored = feed(pool, owner, id).await;
+    assert_eq!(stored.state, FeedState::Active);
+    // A redirect that is not for good changes nothing.
+    assert_eq!(
+        stored.feed_url.as_deref(),
+        Some("https://example.test/posts")
+    );
+    assert_eq!(reader.asked()[1].0, "https://example.test/posts");
+
+    // The same site again leads to the same feed.
+    let second = subscribe(pool, owner, "https://example.test/about", 0).await;
+    let reader = Fake::new([ReadOutcome::Found(vec![candidate(
+        "https://example.test/posts",
+    )])]);
+    read_due(pool, &reader, now()).await.unwrap();
+    let stored = feed(pool, owner, second).await;
+    assert_eq!(stored.state, FeedState::Paused(PausedReason::Duplicate));
+
+    harness.cleanup().await.expect("cleanup");
+}
+
+#[tokio::test]
+async fn a_site_with_several_feeds_waits_for_the_user() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let pool = harness.pool();
+    let owner = user(pool).await;
+    let id = subscribe(pool, owner, "https://example.test/", 0).await;
+    let reader = Fake::new([ReadOutcome::Found(vec![
+        candidate("https://example.test/posts"),
+        candidate("https://example.test/comments"),
+        candidate("https://example.test/posts"),
+    ])]);
+    read_due(pool, &reader, now()).await.unwrap();
+    let stored = feed(pool, owner, id).await;
+    assert_eq!(stored.state, FeedState::Choosing);
+    let offered: Vec<_> = stored
+        .candidates
+        .iter()
+        .map(|one| (one.url.as_str(), one.title.as_deref()))
+        .collect();
+    assert_eq!(
+        offered,
+        [
+            ("https://example.test/posts", Some("Posts")),
+            ("https://example.test/comments", Some("Posts")),
+        ]
+    );
+    let step = read_due(pool, &reader, now() + hours(100)).await.unwrap();
+    assert_eq!(step, ReadStep::Idle);
+
+    harness.cleanup().await.expect("cleanup");
+}
+
+#[tokio::test]
+async fn an_address_without_a_feed_ends_at_once_but_a_feed_that_worked_does_not() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let pool = harness.pool();
+    let owner = user(pool).await;
+    let failed = |error| ReadOutcome::Failed {
+        error,
+        retry_after: None,
+    };
+    let id = subscribe(pool, owner, "https://page.test/", 0).await;
+    let reader = Fake::new([failed(ReadError::NoFeed)]);
+    read_due(pool, &reader, now()).await.unwrap();
+    let stored = feed(pool, owner, id).await;
+    assert_eq!(stored.state, FeedState::Paused(PausedReason::NoFeed));
+    assert_eq!(stored.last_error.as_deref(), Some("no_feed"));
+
+    // The page of a maintenance is no feed either, and it goes away.
+    let id = subscribe(pool, owner, FEED, 0).await;
+    let reader = Fake::new([
+        ReadOutcome::Read(document([])),
+        failed(ReadError::NoFeed),
+        ReadOutcome::Found(vec![candidate("https://example.test/other")]),
+    ]);
+    read_due(pool, &reader, now()).await.unwrap();
+    for wait in [2, 10] {
+        read_due(pool, &reader, now() + hours(wait)).await.unwrap();
+        let stored = feed(pool, owner, id).await;
+        assert_eq!(stored.state, FeedState::Failing);
+        assert_eq!(stored.last_error.as_deref(), Some("no_feed"));
+        assert_eq!(
+            stored.feed_url.as_deref(),
+            Some("https://example.test/atom.xml")
+        );
+    }
+
+    harness.cleanup().await.expect("cleanup");
+}
+
+#[tokio::test]
+async fn a_feed_that_left_its_address_is_found_again() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let pool = harness.pool();
+    let owner = user(pool).await;
+    let id = subscribe(pool, owner, "https://example.test/", 0).await;
+    let old = "https://example.test/old";
+    let failed = || ReadOutcome::Failed {
+        error: ReadError::NotFound,
+        retry_after: None,
+    };
+    let reader = Fake::new([
+        ReadOutcome::Found(vec![candidate(old)]),
+        failed(),
+        failed(),
+        failed(),
+        // The site still names it, so it only fails once more.
+        ReadOutcome::Found(vec![candidate(old)]),
+        failed(),
+        failed(),
+        failed(),
+        ReadOutcome::Found(vec![candidate("https://example.test/new")]),
+        ReadOutcome::Read(platform_feeds::FeedDocument {
+            moved_to: None,
+            ..document([])
+        }),
+    ]);
+    let mut at = now();
+    for step in 0..10 {
+        read_due(pool, &reader, at).await.unwrap();
+        if step == 4 {
+            let stored = feed(pool, owner, id).await;
+            assert_eq!(stored.last_error.as_deref(), Some("not_found"));
+        }
+        at += hours(30);
+    }
+    let asked: Vec<String> = reader.asked().into_iter().map(|(url, ..)| url).collect();
+    let site = "https://example.test/";
+    let new = "https://example.test/new";
+    assert_eq!(asked, [site, old, old, old, site, old, old, old, site, new]);
+    let stored = feed(pool, owner, id).await;
+    assert_eq!(stored.state, FeedState::Active);
+    assert_eq!(stored.feed_url.as_deref(), Some(new));
+
+    harness.cleanup().await.expect("cleanup");
+}
+
+#[tokio::test]
+async fn an_entry_that_a_cut_answer_leaves_out_did_not_leave_the_feed() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let pool = harness.pool();
+    let owner = user(pool).await;
+    let id = subscribe(pool, owner, FEED, 0).await;
+    let day = 24;
+    let reader = Fake::new([
+        ReadOutcome::Read(document([entry("b", None), entry("a", None)])),
+        ReadOutcome::Read(platform_feeds::FeedDocument {
+            truncated: true,
+            ..document([entry("b", None)])
+        }),
+        ReadOutcome::Read(document([entry("b", None)])),
+    ]);
+    read_due(pool, &reader, now()).await.unwrap();
+    for days in [60, 120] {
+        read_due(pool, &reader, now() + hours(days * day))
+            .await
+            .unwrap();
+        assert_eq!(states(pool, owner, id).await.len(), 2, "after {days} days");
+    }
 
     harness.cleanup().await.expect("cleanup");
 }

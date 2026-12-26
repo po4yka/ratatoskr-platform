@@ -21,7 +21,7 @@ use uuid::Uuid;
 async fn waiting(pool: &PgPool, owner: Uuid, name: &str, count: usize) -> Uuid {
     let id = subscribe(pool, owner, &format!("https://{name}.test/feed"), 0).await;
     let named = |entries: Vec<_>| platform_feeds::FeedDocument {
-        feed_url: format!("https://{name}.test/feed"),
+        moved_to: None,
         ..document(entries)
     };
     let entries = (0..count)
@@ -167,6 +167,18 @@ async fn a_day_has_a_bound_for_each_feed_and_one_for_all_feeds() {
 
     // What waited is captured on the next day.
     assert_eq!(drain(pool, 20, now() + hours(12)).await, 13);
+
+    harness.cleanup().await.expect("cleanup");
+}
+
+#[tokio::test]
+async fn a_bound_of_zero_leaves_every_entry_to_a_click() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let pool = harness.pool();
+    let owner = user(pool).await;
+    let feed = waiting(pool, owner, "a", 1).await;
+    assert_eq!(capture_waiting(pool, 0, now()).await.unwrap(), 0);
+    assert_eq!(states(pool, owner, feed).await[0].1, EntryState::Waiting);
 
     harness.cleanup().await.expect("cleanup");
 }

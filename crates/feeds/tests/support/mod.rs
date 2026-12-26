@@ -12,8 +12,8 @@ use std::sync::Mutex;
 
 use jiff::{SignedDuration, Timestamp};
 use platform_feeds::{
-    Added, CaptureMode, DocumentEntry, EntryState, Feed, FeedDocument, FeedReader, NewFeed,
-    ReadOutcome, ReadRequest,
+    Added, DocumentEntry, EntryState, Feed, FeedDocument, FeedReader, NewFeed, ReadOutcome,
+    ReadRequest, Validators,
 };
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -45,8 +45,8 @@ impl FeedReader for Fake {
     fn read(&self, request: ReadRequest<'_>) -> impl Future<Output = ReadOutcome> + Send {
         self.asked.lock().unwrap().push((
             request.address.to_owned(),
-            request.etag.map(str::to_owned),
-            request.last_modified.map(str::to_owned),
+            request.validators.etag.clone(),
+            request.validators.last_modified.clone(),
         ));
         let answer = self.answers.lock().unwrap().pop_front();
         std::future::ready(answer.expect("an answer is prepared for each read"))
@@ -77,13 +77,20 @@ pub(crate) fn entry(name: &str, published_at: Option<Timestamp>) -> DocumentEntr
 
 pub(crate) fn document(entries: impl IntoIterator<Item = DocumentEntry>) -> FeedDocument {
     FeedDocument {
-        feed_url: "https://example.test/atom.xml".to_owned(),
+        moved_to: Some("https://example.test/atom.xml".to_owned()),
         site_url: Some("https://example.test/".to_owned()),
         title: Some("A feed".to_owned()),
-        etag: Some("\"v1\"".to_owned()),
-        last_modified: Some("Sat, 26 Dec 2026 10:00:00 GMT".to_owned()),
+        validators: validators("v1"),
         wait: None,
         entries: entries.into_iter().collect(),
+        truncated: false,
+    }
+}
+
+pub(crate) fn validators(etag: &str) -> Validators {
+    Validators {
+        etag: Some(format!("\"{etag}\"")),
+        last_modified: Some("Sat, 26 Dec 2026 10:00:00 GMT".to_owned()),
     }
 }
 
@@ -103,11 +110,10 @@ pub(crate) async fn set_status(pool: &PgPool, user: Uuid, status: &str) {
         .expect("a status");
 }
 
-/// An automatic subscription that is due now.
+/// A subscription that is due now.
 pub(crate) async fn subscribe(pool: &PgPool, owner: Uuid, address: &str, newest: i16) -> Uuid {
     let new = NewFeed {
         address: address.to_owned(),
-        capture: CaptureMode::Automatic,
         capture_newest: newest,
     };
     match platform_feeds::add(pool, owner, &new, now())

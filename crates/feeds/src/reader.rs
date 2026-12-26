@@ -2,6 +2,8 @@
 
 use jiff::{SignedDuration, Timestamp};
 
+use crate::Candidate;
+
 /// The service that fetches and parses a feed. Platform has no way to the internet of its own.
 pub trait FeedReader: Send + Sync {
     /// Read one feed. A failure is an answer too, so this has no error. The call ends within
@@ -14,10 +16,8 @@ pub trait FeedReader: Send + Sync {
 pub struct ReadRequest<'a> {
     /// The address of a feed, or of a site that names its feed.
     pub address: &'a str,
-    /// The `ETag` of the last answer.
-    pub etag: Option<&'a str>,
-    /// The `Last-Modified` of the last answer.
-    pub last_modified: Option<&'a str>,
+    /// What the last answer for the same address gave.
+    pub validators: &'a Validators,
 }
 
 impl core::fmt::Debug for ReadRequest<'_> {
@@ -29,16 +29,29 @@ impl core::fmt::Debug for ReadRequest<'_> {
     }
 }
 
+/// What lets a site say that nothing changed. Platform sends both back as it got them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Validators {
+    /// The `ETag` of the last answer.
+    pub etag: Option<String>,
+    /// The `Last-Modified` of the last answer.
+    pub last_modified: Option<String>,
+}
+
 /// How a read ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReadOutcome {
     /// The site says that nothing changed since the validators.
     Unchanged {
+        /// What to send with the next read.
+        validators: Validators,
         /// How long the site asks a reader to wait.
         wait: Option<SignedDuration>,
     },
     /// The feed.
     Read(FeedDocument),
+    /// An ordinary page that names feeds, at most [`MAX_CANDIDATES`](crate::MAX_CANDIDATES).
+    Found(Vec<Candidate>),
     /// The site did not give a feed.
     Failed {
         /// Why.
@@ -46,27 +59,27 @@ pub enum ReadOutcome {
         /// How long the site asks Platform to stay away.
         retry_after: Option<SignedDuration>,
     },
-    /// The reader itself did not answer, so nothing is known about the feed.
+    /// The reader itself did not answer or has no room now, so nothing is known about the feed.
     ReaderUnavailable,
 }
 
 /// A parsed feed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FeedDocument {
-    /// The feed itself, after the search on a site and after redirects.
-    pub feed_url: String,
+    /// Where the feed is from now on, when the site says that it moved for good.
+    pub moved_to: Option<String>,
     /// The site of the feed.
     pub site_url: Option<String>,
     /// The title of the feed.
     pub title: Option<String>,
-    /// The `ETag` of the answer.
-    pub etag: Option<String>,
-    /// The `Last-Modified` of the answer.
-    pub last_modified: Option<String>,
+    /// What to send with the next read.
+    pub validators: Validators,
     /// How long the feed asks a reader to wait.
     pub wait: Option<SignedDuration>,
     /// The entries, in the order of the feed.
     pub entries: Vec<DocumentEntry>,
+    /// Whether the feed has more entries than these, so that a missing one may still be in it.
+    pub truncated: bool,
 }
 
 /// One entry of a parsed feed.
@@ -101,9 +114,19 @@ pub enum ReadError {
     Unreadable,
     /// The feed is larger than the reader takes.
     TooLarge,
+    /// The reader does not go to this address, for example because it is an internal one.
+    AddressDenied,
 }
 
 impl ReadError {
+    /// Whether another try at the same address can help.
+    pub(crate) const fn is_final(self) -> bool {
+        matches!(
+            self,
+            Self::Gone | Self::NoFeed | Self::TooLarge | Self::AddressDenied
+        )
+    }
+
     /// The stored word.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
@@ -116,6 +139,7 @@ impl ReadError {
             Self::NoFeed => "no_feed",
             Self::Unreadable => "unreadable",
             Self::TooLarge => "too_large",
+            Self::AddressDenied => "address_denied",
         }
     }
 }

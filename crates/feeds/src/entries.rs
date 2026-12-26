@@ -11,8 +11,6 @@ use crate::{FeedError, from_offset};
 pub enum EntryState {
     /// It was there before the subscription.
     Known,
-    /// It waits for the user.
-    New,
     /// It waits for its turn within the bounds of the day.
     Waiting,
     /// It waited too long. The user can still capture it.
@@ -27,7 +25,6 @@ impl EntryState {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Known => "known",
-            Self::New => "new",
             Self::Waiting => "waiting",
             Self::Skipped => "skipped",
             Self::Captured => "captured",
@@ -35,16 +32,10 @@ impl EntryState {
     }
 
     fn parse(word: &str) -> Result<Self, FeedError> {
-        [
-            Self::Known,
-            Self::New,
-            Self::Waiting,
-            Self::Skipped,
-            Self::Captured,
-        ]
-        .into_iter()
-        .find(|state| state.as_str() == word)
-        .ok_or_else(|| crate::unknown(word))
+        [Self::Known, Self::Waiting, Self::Skipped, Self::Captured]
+            .into_iter()
+            .find(|state| state.as_str() == word)
+            .ok_or_else(|| crate::unknown(word))
     }
 }
 

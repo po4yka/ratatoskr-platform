@@ -35,7 +35,7 @@ const STATE: Parameter = Parameter {
     location: In::Query,
     required: false,
     format: None,
-    description: "Only entries in this state: `known`, `new`, `waiting`, `skipped` or `captured`.",
+    description: "Only entries in this state: `known`, `waiting`, `skipped` or `captured`.",
 };
 const CURSOR: Parameter = Parameter {
     name: "cursor",
@@ -91,7 +91,7 @@ pub(crate) const ADD_DOC: RouteDoc = RouteDoc {
     path: "/v1/feeds",
     operation_id: "addFeed",
     summary: "Subscribe to a feed",
-    description: "Subscribes the caller to a feed, or to the feed that a site names. The answer does not wait for the first read: the subscription is `pending` until that ends. The entries that are there already become `known` and are not captured, except the newest few that the request asks for. The same address again changes nothing and returns the subscription that exists, so the request can be repeated.",
+    description: "Subscribes the caller to a feed, or to the feed that a site names. The answer does not wait for the first read: the subscription is `pending` until that ends. It is `choosing` when the address names several feeds, and `paused` with the reason `no_feed` when it leads to none. Platform captures new entries without a further step, within the bounds of the day. The entries that are there already become `known` and are not captured, except the newest few that the request asks for. The same address again changes nothing and returns the subscription that exists, so the request can be repeated.",
     tag: "feeds",
     security: Security::Session,
     parameters: &[],
@@ -109,7 +109,7 @@ pub(crate) const ADD_DOC: RouteDoc = RouteDoc {
         },
         ResponseDoc {
             status: 400,
-            description: "The address is no web address or has a user name or a password, a member is out of its bounds, or a member is unknown.",
+            description: "The address is no web address, or has a user name, a password or a port other than 80 and 443, a member is out of its bounds, or a member is unknown.",
             payload: Some(Payload::Json("ErrorEnvelope")),
         },
         ResponseDoc {
@@ -191,7 +191,7 @@ pub(crate) const CHANGE_DOC: RouteDoc = RouteDoc {
     path: "/v1/feeds/{feed_id}",
     operation_id: "changeFeed",
     summary: "Change a feed subscription",
-    description: "Changes the title, the mode, the bound of the day or the pause. The end of a pause that Platform set reads the feed at once and forgets its failures.",
+    description: "Changes the title, the bound of the day or the pause, or chooses one of the `candidates` of the feed. A choice that the caller has as another subscription pauses this one with the reason `duplicate`. The end of a pause that Platform set reads the feed at once and forgets its failures.",
     tag: "feeds",
     security: Security::Session,
     parameters: &[FEED_ID],
@@ -204,7 +204,7 @@ pub(crate) const CHANGE_DOC: RouteDoc = RouteDoc {
         },
         ResponseDoc {
             status: 400,
-            description: "A member is out of its bounds or unknown.",
+            description: "A member is out of its bounds or unknown, or `feed_url` is not one of the `candidates`.",
             payload: Some(Payload::Json("ErrorEnvelope")),
         },
         ResponseDoc {
