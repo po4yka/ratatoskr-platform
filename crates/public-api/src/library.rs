@@ -412,6 +412,25 @@ impl<'a> KnowledgeClient<'a> {
         self.get(&url).await
     }
 
+    /// Read what the models of the installation cost. The caller has checked the owner grant.
+    pub(crate) async fn model_usage<T: serde::de::DeserializeOwned>(
+        &self,
+        days: u16,
+    ) -> Result<T, FailureKind> {
+        let mut url = self.url("/internal/model-usage")?;
+        url.query_pairs_mut().append_pair("days", &days.to_string());
+        let request = hyper::Request::builder()
+            .method(Method::GET)
+            .uri(url.as_str())
+            .body(Body::empty())
+            .map_err(|_| FailureKind::UpstreamUnavailable)?;
+        let known = [(
+            StatusCode::SERVICE_UNAVAILABLE,
+            FailureKind::UpstreamUnavailable,
+        )];
+        self.execute(request, &known).await
+    }
+
     async fn get<T: serde::de::DeserializeOwned>(&self, url: &url::Url) -> Result<T, FailureKind> {
         let request = hyper::Request::builder()
             .method(Method::GET)

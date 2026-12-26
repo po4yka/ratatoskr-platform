@@ -28,6 +28,7 @@ use tower_http::limit::RequestBodyLimitLayer;
 
 mod admin;
 pub mod admin_audit;
+pub mod admin_model_usage;
 pub mod admin_operations;
 pub mod admin_schedules;
 pub mod archives;
@@ -497,6 +498,10 @@ fn table() -> Vec<Endpoint> {
             handler: get(admin_audit::list),
         },
         Endpoint {
+            doc: admin_model_usage::DOC,
+            handler: get(admin_model_usage::read),
+        },
+        Endpoint {
             doc: stream::DOC,
             handler: get(stream::events),
         },
@@ -820,4 +825,5 @@ fn register_schemas(generator: &mut schemars::SchemaGenerator) {
     generator.subschema_for::<ratatoskr_operational_contracts::ScheduleInspectionPage>();
     generator.subschema_for::<ratatoskr_operational_contracts::AuditEventPage>();
     generator.subschema_for::<ratatoskr_operational_contracts::PublicStatusDocument>();
+    generator.subschema_for::<admin_model_usage::ModelUsage>();
 }

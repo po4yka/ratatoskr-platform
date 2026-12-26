@@ -40,6 +40,8 @@ commands; session/device events; scheduled commands; audit records.
   no-store`, and never exposes operator-health detail or deployment topology.
 - Every `/v1/admin/*` request requires a session and re-checks the live `platform.owner` grant.
   Client-side route hiding is presentation, not enforcement.
+- `GET /v1/admin/model-usage` is what the models of the installation cost, for the owner
+  ([specs/owner-operational-api.md](specs/owner-operational-api.md)).
 - Operational pages are bounded by a maximum of 100 rows and select only the fields in the shared
   response contract; their queries never load payloads, configuration, credentials, bodies, or
   diagnostics.

@@ -26,6 +26,7 @@ use uuid::Uuid;
 
 const CREDENTIAL: &str = "admin-matrix-owner-credential";
 const AUDIENCE: &str = "edge";
+const MODEL_USAGE: &str = "/v1/admin/model-usage";
 
 /// The handlers read the wall clock themselves — the API state carries no clock — so a session
 /// or grant seeded here has to be minted on that same clock to be live when the handler checks it.
@@ -147,6 +148,7 @@ async fn every_admin_route_rechecks_owner_and_fails_closed() {
         format!("/v1/admin/operations/{operation_id}"),
         "/v1/admin/schedules".to_owned(),
         "/v1/admin/audit-events".to_owned(),
+        MODEL_USAGE.to_owned(),
     ];
     let app = app(&harness);
 
@@ -179,7 +181,13 @@ async fn every_admin_route_rechecks_owner_and_fails_closed() {
         .expect("the live owner grant");
     for path in &routes {
         let (status, body) = send(&app, request(path, Some(CREDENTIAL))).await;
-        assert_eq!(status, StatusCode::OK, "owner GET {path}: {body}");
+        // This Edge has no Knowledge, so the owner gets past the check and no further.
+        let allowed = if path == MODEL_USAGE {
+            StatusCode::SERVICE_UNAVAILABLE
+        } else {
+            StatusCode::OK
+        };
+        assert_eq!(status, allowed, "owner GET {path}: {body}");
     }
 
     assert!(
