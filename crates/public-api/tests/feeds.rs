@@ -614,3 +614,31 @@ async fn an_address_without_a_feed_ends_in_a_state_of_its_own() {
     assert_eq!(body["last_error"], "address_denied");
     harness.cleanup().await.expect("cleanup");
 }
+
+/// A client shows how much of the bound of one feed is used. The day is a day in UTC.
+#[tokio::test]
+async fn a_feed_shows_its_captures_of_today_and_not_of_yesterday() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let (app, _) = edge(&harness).await;
+    let feed = add(&app, FEED).await;
+    let uri = format!("/v1/feeds/{feed}");
+    let now = jiff::Timestamp::now().as_second();
+    for (count, seconds_ago, shown) in [(0, 0, 0), (4, 0, 4), (4, 24 * 60 * 60, 0)] {
+        sqlx::query(
+            "update platform_ingest.feeds set captures_count = $1,
+                    captures_day = (to_timestamp($2) at time zone 'UTC')::date",
+        )
+        .bind(count)
+        .bind(f64::from(
+            i32::try_from(now - seconds_ago).expect("a time before 2038"),
+        ))
+        .execute(harness.pool())
+        .await
+        .expect("the captures of a day");
+        let (_, one) = call(&app, CREDENTIAL, "GET", &uri, None).await;
+        assert_eq!(one["captures_today"], shown);
+        let (_, page) = call(&app, CREDENTIAL, "GET", "/v1/feeds", None).await;
+        assert_eq!(page["items"][0]["captures_today"], shown);
+    }
+    harness.cleanup().await.expect("cleanup");
+}

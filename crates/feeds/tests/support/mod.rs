@@ -126,7 +126,7 @@ pub(crate) async fn subscribe(pool: &PgPool, owner: Uuid, address: &str, newest:
 }
 
 pub(crate) async fn feed(pool: &PgPool, owner: Uuid, feed_id: Uuid) -> Feed {
-    platform_feeds::find(pool, owner, feed_id)
+    platform_feeds::find(pool, owner, feed_id, now())
         .await
         .expect("reading")
         .expect("the feed")

@@ -348,7 +348,7 @@ async fn only_the_feeds_of_an_active_user_are_read() {
             ReadStep::Idle
         );
         platform_feeds::sweep(pool, now()).await.unwrap();
-        let left = platform_feeds::find(pool, owner, id).await.unwrap();
+        let left = platform_feeds::find(pool, owner, id, now()).await.unwrap();
         assert_eq!(left.is_some(), status == "suspended");
     }
 
