@@ -25,7 +25,7 @@ const CANCEL_ACTION: &str = "platform.operation.cancel_requested";
 /// `GET /v1/operations/{operation_id}`.
 ///
 /// Returns the contract `OperationSnapshot`, which is the same shape every other consumer of an
-/// operation sees, and one member that only Platform knows ([`OperationView`]). Platform does not
+/// operation sees, and the members that only Platform knows ([`OperationView`]). Platform does not
 /// define a second projection of the contract members: a parallel shape would drift.
 ///
 /// An operation belonging to another principal produces the same 404 as one that does not exist.
@@ -62,7 +62,21 @@ pub async fn read(
     }
 }
 
-/// One operation: the contract snapshot, and whether its owner can stop it.
+/// Where an operation came from.
+#[derive(Debug, Clone, Copy, serde::Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum OperationOrigin {
+    /// An entry of a feed that the user follows, captured by Platform or by a click on the entry.
+    Feed,
+}
+
+impl OperationOrigin {
+    fn of(operation: &platform_operations::Operation) -> Option<Self> {
+        operation.from_feed.then_some(Self::Feed)
+    }
+}
+
+/// One operation: the contract snapshot, whether its owner can stop it, and where it came from.
 #[derive(Debug, serde::Serialize, schemars::JsonSchema)]
 pub struct OperationView {
     /// The contract snapshot. Its members are members of this object.
@@ -71,6 +85,8 @@ pub struct OperationView {
     /// Whether `POST /v1/operations/{operation_id}/cancel` can stop the operation: it still runs,
     /// and the service that does the work obeys a request to stop.
     pub cancellable: bool,
+    /// Where the operation came from, null for every origin that has no word here.
+    pub origin: Option<OperationOrigin>,
 }
 
 impl OperationView {
@@ -86,6 +102,7 @@ impl OperationView {
             // The two reads can see two statuses, and a finished snapshot has nothing to stop.
             cancellable: operation.is_cancellable()
                 && !platform_operations::transition::is_terminal(snapshot.status),
+            origin: OperationOrigin::of(&operation),
             snapshot,
         })
     }
@@ -134,6 +151,8 @@ pub struct OperationSummary {
     pub retryable: bool,
     /// Whether the client can ask for this work to stop.
     pub cancellable: bool,
+    /// Where the operation came from, null for every origin that has no word here.
+    pub origin: Option<OperationOrigin>,
     /// The correlation identifier that ties this operation to its acceptance request.
     pub correlation_id: String,
     /// When it was accepted.
@@ -239,6 +258,7 @@ impl OperationSummary {
             progress_percent: operation.progress_percent,
             retryable: operation.retryable,
             cancellable: operation.is_cancellable(),
+            origin: OperationOrigin::of(operation),
             correlation_id: operation.correlation_id.clone(),
             accepted_at: ratatoskr_identifiers::WireTimestamp::from_jiff(operation.accepted_at),
             status_changed_at: ratatoskr_identifiers::WireTimestamp::from_jiff(

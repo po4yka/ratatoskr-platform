@@ -30,11 +30,12 @@ use figment::providers::{Env, Serialized};
 
 pub use crate::config::model::{
     AdminConfig, ArchiveStagingConfig, BusConfig, CapturesConfig, ChannelDigestsConfig,
-    DEFAULT_ACTOR_REQUESTS_PER_MINUTE, DEFAULT_MAX_ARCHIVE_BYTES, DEFAULT_SITES_GATEWAY_PEER,
-    DEFAULT_STALE_AFTER_SECONDS, DatabaseConfig, GATEWAY_TRANSFER_PATHS, GatewayConfig,
-    GatewayRouteBudget, GatewayRouteBudgets, GatewayRouteClass, GatewayRouteConfig, IdentityConfig,
-    LogFormat, OperationsConfig, OtlpConfig, PlatformConfig, PublicConfig, RetentionConfig,
-    SchedulingConfig, ShutdownConfig, SitesConfig, SocialService, TelemetryConfig,
+    DEFAULT_ACTOR_REQUESTS_PER_MINUTE, DEFAULT_FEEDS_DAILY_CAPTURES, DEFAULT_MAX_ARCHIVE_BYTES,
+    DEFAULT_SITES_GATEWAY_PEER, DEFAULT_STALE_AFTER_SECONDS, DatabaseConfig, FeedsConfig,
+    GATEWAY_TRANSFER_PATHS, GatewayConfig, GatewayRouteBudget, GatewayRouteBudgets,
+    GatewayRouteClass, GatewayRouteConfig, IdentityConfig, LogFormat, OperationsConfig, OtlpConfig,
+    PlatformConfig, PublicConfig, RetentionConfig, SchedulingConfig, ShutdownConfig, SitesConfig,
+    SocialService, TelemetryConfig,
 };
 pub use crate::config::validate::{SHUTDOWN_CEILING_SECONDS, Violation};
 use crate::role::RuntimeRole;
@@ -135,6 +136,7 @@ impl PlatformConfig {
             // task (ADR-0014); the other roles carry the section so one shape stays one shape.
             operations: OperationsConfig::default(),
             captures: CapturesConfig::default(),
+            feeds: FeedsConfig::default(),
             scheduling: SchedulingConfig::default(),
             // The default source address of the sites gateway; the gateway's own default is the
             // same address.

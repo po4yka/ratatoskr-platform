@@ -40,6 +40,8 @@ pub mod captures;
 pub mod channel_digests;
 pub mod credentials;
 pub mod devices;
+pub mod feeds;
+mod feeds_docs;
 pub mod gateway;
 mod intake;
 pub mod library;
@@ -133,6 +135,11 @@ pub struct ApiState {
     pub archive_deliveries: Arc<archives::deliveries::Deliveries>,
     /// The typed client for the channel-digests read API, absent when the deployment has none.
     pub channel_digests: Option<Arc<channel_digests::ChannelDigestsClient>>,
+    /// Whether something reads the feeds that a user adds. Without it a new subscription would wait
+    /// for ever, so `POST /v1/feeds` refuses it.
+    pub feeds_read: bool,
+    /// The most automatic captures of all feeds of a user on a UTC day (`feeds.daily_captures`).
+    pub feeds_daily_captures: i32,
     /// The client and site buckets of the `public` route class (ADR-0017).
     pub site_limits: Arc<sites::PublicLimits>,
     /// The source address of the sites gateway. Only a connection from it sets the client key of
@@ -194,6 +201,8 @@ impl ApiState {
                 archives::deliveries::request_wait(std::time::Duration::from_secs(300)),
             )),
             channel_digests: None,
+            feeds_read: false,
+            feeds_daily_captures: platform_core::config::DEFAULT_FEEDS_DAILY_CAPTURES.into(),
             site_limits: Arc::new(sites::PublicLimits::default()),
             sites_gateway_peer: platform_core::config::DEFAULT_SITES_GATEWAY_PEER,
             site_events: Arc::default(),
@@ -282,7 +291,8 @@ struct Endpoint {
     reason = "one route table keeps served handlers and documentation as the anti-drift source"
 )]
 fn table() -> Vec<Endpoint> {
-    vec![
+    let mut table = feeds::endpoints();
+    table.extend(vec![
         Endpoint {
             doc: captures::DOC,
             handler: post(captures::submit),
@@ -582,7 +592,8 @@ fn table() -> Vec<Endpoint> {
             doc: devices::DELETE_DOC,
             handler: delete(devices::delete_device),
         },
-    ]
+    ]);
+    table
 }
 
 /// The public routes.
@@ -730,6 +741,7 @@ pub fn surface() -> ApiSurface {
 /// Registering a type is what puts it in `components.schemas`; a route referring to one that is not
 /// registered fails the document build rather than emitting a dangling reference.
 fn register_schemas(generator: &mut schemars::SchemaGenerator) {
+    feeds::register(generator);
     site_docs::register(generator);
     service_docs::register(generator);
     generator.subschema_for::<captures::SubmitCapture>();

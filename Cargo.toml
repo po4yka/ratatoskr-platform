@@ -10,6 +10,7 @@ members = [
     "crates/nats-profile",
     "crates/idempotency",
     "crates/ingest",
+    "crates/feeds",
     "crates/scheduling",
     "crates/api-doc",
     "crates/public-api",
@@ -37,6 +38,7 @@ ratatoskr-platform-operations  = { version = "0.1.0", path = "crates/operations"
 ratatoskr-platform-eventing    = { version = "0.1.0", path = "crates/eventing" }
 ratatoskr-platform-idempotency = { version = "0.1.0", path = "crates/idempotency" }
 ratatoskr-platform-ingest      = { version = "0.1.0", path = "crates/ingest" }
+ratatoskr-platform-feeds       = { version = "0.1.0", path = "crates/feeds" }
 ratatoskr-platform-scheduling  = { version = "0.1.0", path = "crates/scheduling" }
 ratatoskr-platform-api-doc     = { version = "0.1.0", path = "crates/api-doc" }
 ratatoskr-platform-public-api  = { version = "0.1.0", path = "crates/public-api" }

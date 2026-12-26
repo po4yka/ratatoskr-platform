@@ -125,6 +125,8 @@ that the kind does not list, and then records no operation.
 - A capture that a session of the Telegram bot sent raises none, because the bot shows its end in the message of
   that capture. `operations.operations.followed_by_bot` records this when the operation is accepted. The bot's
   session is the kind `telegram_mini_app`. A Mini App with the same kind of session would need its own mark.
+- The capture of an entry of a feed raises none, because the list of the entries shows its end
+  ([feeds.md](feeds.md)). `operations.operations.from_feed` records this when the operation is accepted.
 - Work that no schedule started raises one for each failure, also when a schedule starts work of the same kind.
 - Work that a schedule started raises one for the first failure, and none until an operation of the same schedule
   succeeds or reports `partially_succeeded`. `cancelled` changes nothing. An operation that the reaper ends is a

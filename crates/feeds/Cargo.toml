@@ -1,0 +1,30 @@
+[package]
+name        = "ratatoskr-platform-feeds"
+description = "The feed subscriptions of a user: what to read, what was seen, and the capture of an entry."
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+
+[lib]
+name = "platform_feeds"
+path = "src/lib.rs"
+
+[dependencies]
+ratatoskr-platform-core.workspace        = true
+ratatoskr-platform-persistence.workspace = true
+ratatoskr-platform-identity.workspace    = true
+ratatoskr-platform-operations.workspace  = true
+ratatoskr-platform-eventing.workspace    = true
+ratatoskr-operation-contracts.workspace  = true
+sqlx.workspace      = true
+url.workspace       = true
+uuid.workspace      = true
+jiff.workspace      = true
+serde.workspace     = true
+time.workspace      = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

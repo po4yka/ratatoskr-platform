@@ -21,7 +21,7 @@ pub use crate::cancel::{Cancellation, request_cancellation};
 pub use crate::list::{ListScope, Page, list_operations};
 pub use crate::notes::fail_notes_forward;
 pub use crate::notes_conflicts::NotesConflictProjection;
-pub use crate::notify::follow_by_bot;
+pub use crate::notify::{follow_by_bot, mark_from_feed};
 pub use crate::projection::ProgressProjection;
 pub use crate::stage::StatusReport;
 use ratatoskr_error_contracts::{ErrorEnvelope, WarningEnvelope};
@@ -117,6 +117,8 @@ pub struct Operation {
     pub retryable: bool,
     /// Whether only Platform works on it, so that Platform itself ends it when its owner cancels.
     pub held_by_platform: bool,
+    /// Whether it is the capture of an entry of a feed.
+    pub from_feed: bool,
     /// When the owner asked for the work to stop, if it was asked. A request, not a state: the
     /// operation reaches `cancelled` only when its owning service confirms it stopped.
     pub cancellation_requested_at: Option<jiff::Timestamp>,
@@ -145,7 +147,9 @@ pub(crate) fn status_str(status: OperationStatus) -> &'static str {
     }
 }
 
-pub(crate) fn status_from_str(value: &str) -> Option<OperationStatus> {
+/// The status that a stored word names, or `None` for a word outside the vocabulary.
+#[must_use]
+pub fn status_from_str(value: &str) -> Option<OperationStatus> {
     match value {
         "accepted" => Some(OperationStatus::Accepted),
         "queued" => Some(OperationStatus::Queued),
@@ -240,6 +244,7 @@ where
         reporter: reporter.map(str::to_owned),
         retryable: false,
         held_by_platform: false,
+        from_feed: false,
         cancellation_requested_at: None,
         accepted_at: now,
         status_changed_at: now,
@@ -261,7 +266,8 @@ where
 {
     let row = sqlx::query(
         "select operation_id, owner_user_id, kind, status, stage, progress_percent,
-                correlation_id, reporter, retryable, held_by_platform, cancellation_requested_at,
+                correlation_id, reporter, retryable, held_by_platform, from_feed,
+                cancellation_requested_at,
                 accepted_at, status_changed_at, terminated_at
            from operations.operations where operation_id = $1",
     )
