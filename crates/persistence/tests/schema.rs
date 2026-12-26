@@ -78,12 +78,13 @@ async fn the_schema_applies_once_and_tolerates_being_applied_again() {
         .await
         .expect("the second apply must be a no-op, because every restart is one");
 
-    // One table from each of the three schemas: a file that stopped halfway would leave the first
+    // One table from each of the three schemas, and the last table of the file: a file that stopped halfway would leave the first
     // schema present, which is exactly what the presence check looks at.
     for table in [
         "identity.users",
         "operations.operations",
         "platform_ingest.webhook_sources",
+        "platform_ingest.feed_usage",
     ] {
         let present: Option<String> = sqlx::query_scalar("select to_regclass($1)::text")
             .bind(table)

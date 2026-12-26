@@ -722,6 +722,7 @@ create table operations.operations (
     retryable          boolean     not null default false,
     cancellation_requested_at timestamptz,
     followed_by_bot    boolean     not null default false,
+    from_feed          boolean     not null default false,
     held_by_platform   boolean     not null default false,
     accepted_at        timestamptz not null,
     status_changed_at  timestamptz not null,
@@ -782,6 +783,9 @@ comment on column operations.operations.retryable is
 comment on column operations.operations.followed_by_bot is
     'True for a capture that a session of the Telegram bot sent. The bot shows how it ends in its own '
     'message, so Platform raises no notification for it. Written once, when the operation is accepted.';
+comment on column operations.operations.from_feed is
+    'True for the capture of an entry of a feed. The list of the entries shows how it ends, so Platform '
+    'raises no notification for it. Written once, when the operation is accepted.';
 comment on column operations.operations.cancellation_requested_at is
     'A request, not a state. The operation reaches `cancelled` only when the owning service confirms '
     'it stopped; ARCHITECTURE S14 forbids rolling back external actions that already completed. '
@@ -1583,7 +1587,7 @@ comment on table platform_ingest.webhook_sources is
     'A third party that PUSHES signals to Platform. Named for what it is rather than `sources`, '
     'because a source Platform PULLS from — the RSS/Atom polling of S9 — authenticates in the '
     'opposite direction and shares none of these columns: it has a URL, a poll interval and a '
-    'validator, and no credential of ours to present. It gets its own table when it exists.';
+    'validator, and no credential of ours to present. That is `platform_ingest.feeds`.';
 comment on column platform_ingest.webhook_sources.owner_user_id is
     'References identity.users(user_id) semantically, with no foreign key: DATA_MODEL.md forbids '
     'cross-schema foreign keys. The operation a signal creates belongs to this user, which is what '
@@ -1604,3 +1608,130 @@ create unique index webhook_sources_token_hash_key
 
 create index webhook_sources_owner_user_id_idx
     on platform_ingest.webhook_sources (owner_user_id);
+
+-- ---------------------------------------------------------------------------------------------
+-- feeds
+-- ---------------------------------------------------------------------------------------------
+
+create table platform_ingest.feeds (
+    feed_id         uuid        primary key,
+    owner_user_id   uuid        not null,
+    address         text        not null,
+    feed_url        text,
+    site_url        text,
+    title           text,
+    own_title       text,
+    capture         text        not null,
+    daily_captures  smallint    not null,
+    capture_newest  smallint    not null,
+    paused_reason   text,
+    etag            text,
+    last_modified   text,
+    next_read_at    timestamptz not null,
+    last_read_at    timestamptz,
+    last_error      text,
+    failure_count   integer     not null default 0,
+    failing_since   timestamptz,
+    captures_day    date,
+    captures_count  integer     not null default 0,
+    created_at      timestamptz not null,
+
+    constraint feeds_address_is_bounded check (length(address) between 1 and 2048),
+    constraint feeds_feed_url_is_bounded check (length(feed_url) between 1 and 2048),
+    constraint feeds_site_url_is_bounded check (length(site_url) between 1 and 2048),
+    constraint feeds_title_is_bounded check (length(title) between 1 and 300),
+    constraint feeds_own_title_is_bounded check (length(own_title) between 1 and 300),
+    constraint feeds_capture_is_known check (capture in ('automatic', 'manual')),
+    constraint feeds_daily_captures_is_bounded check (daily_captures between 1 and 50),
+    constraint feeds_capture_newest_is_bounded check (capture_newest between 0 and 5),
+    constraint feeds_paused_reason_is_known
+        check (paused_reason in ('user', 'gone', 'failing', 'duplicate')),
+    -- The validators of the last answer, sent back unchanged with the next read.
+    constraint feeds_etag_is_bounded check (length(etag) between 1 and 1024),
+    constraint feeds_last_modified_is_bounded check (length(last_modified) between 1 and 128),
+    constraint feeds_last_error_is_known
+        check (last_error in ('unreachable', 'refused', 'not_found', 'gone', 'rate_limited',
+                              'no_feed', 'unreadable', 'too_large')),
+    constraint feeds_counters_are_not_negative check (failure_count >= 0 and captures_count >= 0),
+    constraint feeds_failure_facts_agree
+        check ((failure_count = 0) = (failing_since is null))
+);
+
+comment on table platform_ingest.feeds is
+    'A subscription of one user to an RSS or Atom feed (docs/specs/feeds.md). Platform keeps when to '
+    'read it and what it saw. `ratatoskr-extractor` fetches and parses it.';
+comment on column platform_ingest.feeds.owner_user_id is
+    'References identity.users(user_id) semantically, with no foreign key: DATA_MODEL.md forbids '
+    'cross-schema foreign keys.';
+comment on column platform_ingest.feeds.address is
+    'What the user added: the address of a feed or of a site. It can hold a private token in its '
+    'query, so it is never logged.';
+comment on column platform_ingest.feeds.feed_url is
+    'The feed that the reader found at the address. Null before the first read, and in a subscription '
+    'whose feed the user has already through another address.';
+comment on column platform_ingest.feeds.next_read_at is
+    'When the feed is due. It is stored, so a restart reads only what is due.';
+comment on column platform_ingest.feeds.last_read_at is
+    'The last read that ended well, also when nothing had changed.';
+comment on column platform_ingest.feeds.captures_count is
+    'The automatic captures of this feed on `captures_day`, a day in UTC.';
+
+create unique index feeds_owner_address_key on platform_ingest.feeds (owner_user_id, address);
+create unique index feeds_owner_feed_url_key on platform_ingest.feeds (owner_user_id, feed_url);
+create index feeds_next_read_at_idx on platform_ingest.feeds (next_read_at)
+    where paused_reason is null;
+
+create table platform_ingest.feed_entries (
+    entry_id       uuid        primary key,
+    feed_id        uuid        not null references platform_ingest.feeds (feed_id) on delete cascade,
+    entry_key      bytea       not null,
+    url            text        not null,
+    title          text,
+    published_at   timestamptz,
+    state          text        not null,
+    operation_id   uuid,
+    captured_at    timestamptz,
+    first_seen_at  timestamptz not null,
+    last_seen_at   timestamptz not null,
+
+    constraint feed_entries_entry_key_is_a_digest check (length(entry_key) = 32),
+    constraint feed_entries_url_is_bounded check (length(url) between 1 and 2048),
+    constraint feed_entries_title_is_bounded check (length(title) between 1 and 500),
+    constraint feed_entries_state_is_known
+        check (state in ('known', 'new', 'waiting', 'skipped', 'captured')),
+    constraint feed_entries_capture_facts_agree
+        check ((state = 'captured') = (operation_id is not null)
+               and (state = 'captured') = (captured_at is not null))
+);
+
+comment on table platform_ingest.feed_entries is
+    'The entries that Platform saw in a feed, so that each is captured once. It holds no content of '
+    'an entry.';
+comment on column platform_ingest.feed_entries.entry_id is
+    'UUIDv7. The entries of one read are stored oldest first, so its order is the order of the list.';
+comment on column platform_ingest.feed_entries.entry_key is
+    'SHA-256 of the identifier that the feed gives the entry.';
+comment on column platform_ingest.feed_entries.state is
+    '`known`: there before the subscription. `new`: waits for the user. `waiting`: waits for its turn. '
+    '`skipped`: waited too long. `captured`: `operation_id` says how it ended.';
+comment on column platform_ingest.feed_entries.operation_id is
+    'References operations.operations(operation_id) semantically, with no cross-schema foreign key.';
+
+create unique index feed_entries_entry_key_key on platform_ingest.feed_entries (feed_id, entry_key);
+-- A page is one entry of a feed, and the leading column finds it in the other feeds of the user.
+create unique index feed_entries_url_key on platform_ingest.feed_entries (url, feed_id);
+create index feed_entries_list_idx on platform_ingest.feed_entries (feed_id, entry_id desc);
+create index feed_entries_open_idx on platform_ingest.feed_entries (feed_id, entry_id desc)
+    where state in ('new', 'waiting');
+
+create table platform_ingest.feed_usage (
+    owner_user_id  uuid     primary key,
+    day            date     not null,
+    captures       integer  not null,
+
+    constraint feed_usage_captures_is_not_negative check (captures >= 0)
+);
+
+comment on table platform_ingest.feed_usage is
+    'The automatic captures of all feeds of a user on `day`, a day in UTC. It is no sum over the '
+    'feeds, because the end of a subscription must not give captures back.';

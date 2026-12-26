@@ -1,0 +1,435 @@
+//! The subscriptions themselves: add, list, change and remove.
+
+use platform_core::address;
+use sqlx::{PgPool, Row as _, postgres::PgRow};
+use uuid::Uuid;
+
+use crate::{DEFAULT_FEED_CAPTURES, FeedError, MAX_FEEDS, from_offset, lock_owner, to_offset};
+
+/// Whether new entries are captured without a further step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CaptureMode {
+    /// Platform captures a new entry within the bounds of the day.
+    Automatic,
+    /// A new entry waits for the user.
+    Manual,
+}
+
+impl CaptureMode {
+    /// The stored word.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Automatic => "automatic",
+            Self::Manual => "manual",
+        }
+    }
+
+    fn parse(word: &str) -> Result<Self, FeedError> {
+        match word {
+            "automatic" => Ok(Self::Automatic),
+            "manual" => Ok(Self::Manual),
+            other => Err(crate::unknown(other)),
+        }
+    }
+}
+
+/// Why a feed is not read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PausedReason {
+    /// The user paused it.
+    User,
+    /// The site says that the feed is gone for good.
+    Gone,
+    /// Every read failed for weeks.
+    Failing,
+    /// The user has the same feed through another address.
+    Duplicate,
+}
+
+impl PausedReason {
+    fn parse(word: &str) -> Result<Self, FeedError> {
+        match word {
+            "user" => Ok(Self::User),
+            "gone" => Ok(Self::Gone),
+            "failing" => Ok(Self::Failing),
+            "duplicate" => Ok(Self::Duplicate),
+            other => Err(crate::unknown(other)),
+        }
+    }
+}
+
+/// How a subscription is doing. It follows from the stored facts and is not stored itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FeedState {
+    /// The first read has not ended yet.
+    Pending,
+    /// The last read ended well.
+    Active,
+    /// The last read failed, and Platform tries again.
+    Failing,
+    /// Platform does not read the feed.
+    Paused(PausedReason),
+}
+
+/// One subscription.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Feed {
+    /// Its identity.
+    pub feed_id: Uuid,
+    /// The address that the user added.
+    pub address: String,
+    /// The feed that was found there.
+    pub feed_url: Option<String>,
+    /// The site of the feed.
+    pub site_url: Option<String>,
+    /// The title that the user chose, or else the one of the feed.
+    pub title: Option<String>,
+    /// What happens to a new entry.
+    pub capture: CaptureMode,
+    /// The most automatic captures on a UTC day.
+    pub daily_captures: i16,
+    /// How it is doing.
+    pub state: FeedState,
+    /// The class of the last failure, until a read ends well.
+    pub last_error: Option<String>,
+    /// When the user added it.
+    pub added_at: jiff::Timestamp,
+    /// The last read that ended well.
+    pub last_read_at: Option<jiff::Timestamp>,
+    /// The next read, absent while the feed is paused.
+    pub next_read_at: Option<jiff::Timestamp>,
+    /// The entries that wait for the user or for their turn.
+    pub waiting_entries: i64,
+}
+
+/// What a user adds. The address went through [`normalize_address`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewFeed {
+    /// The address of a feed or a site.
+    pub address: String,
+    /// What happens to a new entry.
+    pub capture: CaptureMode,
+    /// How many of the entries that are there already the first read may capture.
+    pub capture_newest: i16,
+}
+
+/// The answer to [`add`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Added {
+    /// A new subscription.
+    New(Feed),
+    /// The user has this address already, and nothing changed.
+    Existing(Feed),
+}
+
+/// What a user changes. An absent member stays as it is.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Change {
+    /// A title of the user, or an empty text for the title of the feed.
+    pub title: Option<String>,
+    /// What happens to a new entry.
+    pub capture: Option<CaptureMode>,
+    /// The most automatic captures on a UTC day.
+    pub daily_captures: Option<i16>,
+    /// Pause or resume.
+    pub paused: Option<bool>,
+}
+
+/// One page of [`list`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FeedPage {
+    /// The subscriptions, the newest first.
+    pub feeds: Vec<Feed>,
+    /// Whether at least one more exists.
+    pub has_more: bool,
+    /// The automatic captures of all feeds on the current UTC day.
+    pub captures_today: i32,
+}
+
+/// The address as Platform stores it, or `None` when it is no web address.
+///
+/// People type `example.org`, so an address without a scheme gets `https`. A fragment says nothing to a
+/// server. An address with a user name or a password is refused, because every list would show it.
+#[must_use]
+pub fn normalize_address(raw: &str) -> Option<String> {
+    let raw = raw.trim();
+    let mut url = match url::Url::parse(raw) {
+        Ok(url) if url.has_host() => url,
+        // `example.org:8080/feed` parses as a scheme without a host.
+        _ if !raw.is_empty() && !raw.contains("://") => {
+            url::Url::parse(&format!("https://{raw}")).ok()?
+        }
+        _ => return None,
+    };
+    if !url.username().is_empty() || url.password().is_some() {
+        return None;
+    }
+    url.set_fragment(None);
+    let address = String::from(url);
+    address::is_capturable(&address).then_some(address)
+}
+
+/// Subscribe `owner` to a feed. The first read is due at once.
+///
+/// # Errors
+///
+/// [`FeedError::TooMany`] when the user has [`MAX_FEEDS`] already, [`FeedError::Persistence`] if the
+/// database does not answer.
+pub async fn add(
+    pool: &PgPool,
+    owner: Uuid,
+    new: &NewFeed,
+    now: jiff::Timestamp,
+) -> Result<Added, FeedError> {
+    let mut transaction = pool.begin().await?;
+    lock_owner(&mut transaction, owner).await?;
+    let existing: Option<Uuid> = sqlx::query_scalar(
+        "select feed_id from platform_ingest.feeds
+          where owner_user_id = $1 and (address = $2 or feed_url = $2)
+          order by address = $2 desc limit 1",
+    )
+    .bind(owner)
+    .bind(&new.address)
+    .fetch_optional(&mut *transaction)
+    .await?;
+    if let Some(feed_id) = existing {
+        let feed = find(&mut *transaction, owner, feed_id).await?;
+        return feed
+            .map(Added::Existing)
+            .ok_or_else(|| sqlx::Error::RowNotFound.into());
+    }
+    let count: i64 =
+        sqlx::query_scalar("select count(*) from platform_ingest.feeds where owner_user_id = $1")
+            .bind(owner)
+            .fetch_one(&mut *transaction)
+            .await?;
+    if count >= MAX_FEEDS {
+        return Err(FeedError::TooMany);
+    }
+    let feed_id = Uuid::now_v7();
+    sqlx::query(
+        "insert into platform_ingest.feeds
+             (feed_id, owner_user_id, address, capture, daily_captures, capture_newest,
+              next_read_at, created_at)
+         values ($1, $2, $3, $4, $5, $6, $7, $7)",
+    )
+    .bind(feed_id)
+    .bind(owner)
+    .bind(&new.address)
+    .bind(new.capture.as_str())
+    .bind(DEFAULT_FEED_CAPTURES)
+    .bind(new.capture_newest)
+    .bind(to_offset(now))
+    .execute(&mut *transaction)
+    .await?;
+    let feed = find(&mut *transaction, owner, feed_id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
+    transaction.commit().await?;
+    Ok(Added::New(feed))
+}
+
+/// Read one subscription of `owner`.
+///
+/// # Errors
+///
+/// [`FeedError::Persistence`] if the database does not answer.
+pub async fn find(
+    executor: impl sqlx::PgExecutor<'_>,
+    owner: Uuid,
+    feed_id: Uuid,
+) -> Result<Option<Feed>, FeedError> {
+    sqlx::query(
+        "select f.*, (select count(*) from platform_ingest.feed_entries e
+                       where e.feed_id = f.feed_id and e.state in ('new', 'waiting')) as waiting
+           from platform_ingest.feeds f
+          where f.owner_user_id = $1 and f.feed_id = $2",
+    )
+    .bind(owner)
+    .bind(feed_id)
+    .fetch_optional(executor)
+    .await?
+    .as_ref()
+    .map(from_row)
+    .transpose()
+}
+
+/// Read a page of the subscriptions of `owner`.
+///
+/// # Errors
+///
+/// [`FeedError::Persistence`] if the database does not answer.
+pub async fn list(
+    pool: &PgPool,
+    owner: Uuid,
+    limit: u32,
+    offset: i64,
+    now: jiff::Timestamp,
+) -> Result<FeedPage, FeedError> {
+    let rows = sqlx::query(
+        "select f.*, (select count(*) from platform_ingest.feed_entries e
+                       where e.feed_id = f.feed_id and e.state in ('new', 'waiting')) as waiting
+           from platform_ingest.feeds f
+          where f.owner_user_id = $1
+          order by f.created_at desc, f.feed_id desc limit $2 offset $3",
+    )
+    .bind(owner)
+    .bind(i64::from(limit) + 1)
+    .bind(offset)
+    .fetch_all(pool)
+    .await?;
+    let captures_today: Option<i32> = sqlx::query_scalar(
+        "select captures from platform_ingest.feed_usage where owner_user_id = $1 and day = $2",
+    )
+    .bind(owner)
+    .bind(to_offset(now).date())
+    .fetch_optional(pool)
+    .await?;
+    let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+    Ok(FeedPage {
+        has_more: rows.len() > limit,
+        feeds: rows
+            .iter()
+            .take(limit)
+            .map(from_row)
+            .collect::<Result<_, _>>()?,
+        captures_today: captures_today.unwrap_or(0),
+    })
+}
+
+/// Change a subscription of `owner`. `None` when the user has no such subscription.
+///
+/// The end of a pause of the user keeps the time of the next read, so a pause and a resume ask the site
+/// no sooner. After a pause that Platform set, the feed is due at once and its failures are forgotten.
+///
+/// # Errors
+///
+/// [`FeedError::Persistence`] if the database does not answer.
+pub async fn change(
+    pool: &PgPool,
+    owner: Uuid,
+    feed_id: Uuid,
+    change: &Change,
+    now: jiff::Timestamp,
+) -> Result<Option<Feed>, FeedError> {
+    let mut transaction = pool.begin().await?;
+    lock_owner(&mut transaction, owner).await?;
+    let changed = sqlx::query(
+        "update platform_ingest.feeds
+            set own_title = case when $3::text is null then own_title else nullif($3, '') end,
+                capture = coalesce($4, capture),
+                daily_captures = coalesce($5, daily_captures),
+                paused_reason = case when $6 then 'user' when $6 = false then null
+                                     else paused_reason end,
+                next_read_at = case when $6 = false and paused_reason <> 'user' then $7
+                                    else next_read_at end,
+                failure_count = case when $6 = false and paused_reason <> 'user' then 0
+                                     else failure_count end,
+                failing_since = case when $6 = false and paused_reason <> 'user' then null
+                                     else failing_since end,
+                last_error = case when $6 = false and paused_reason <> 'user' then null
+                                  else last_error end
+          where owner_user_id = $1 and feed_id = $2",
+    )
+    .bind(owner)
+    .bind(feed_id)
+    .bind(change.title.as_deref())
+    .bind(change.capture.map(CaptureMode::as_str))
+    .bind(change.daily_captures)
+    .bind(change.paused)
+    .bind(to_offset(now))
+    .execute(&mut *transaction)
+    .await?;
+    if changed.rows_affected() == 0 {
+        return Ok(None);
+    }
+    if change.capture == Some(CaptureMode::Manual) {
+        sqlx::query(
+            "update platform_ingest.feed_entries set state = 'new'
+              where feed_id = $1 and state = 'waiting'",
+        )
+        .bind(feed_id)
+        .execute(&mut *transaction)
+        .await?;
+    }
+    let feed = find(&mut *transaction, owner, feed_id).await?;
+    transaction.commit().await?;
+    Ok(feed)
+}
+
+/// End a subscription of `owner` and forget its entries. Its captures stay. `false` when the user has no
+/// such subscription.
+///
+/// # Errors
+///
+/// [`FeedError::Persistence`] if the database does not answer.
+pub async fn remove(pool: &PgPool, owner: Uuid, feed_id: Uuid) -> Result<bool, FeedError> {
+    let removed =
+        sqlx::query("delete from platform_ingest.feeds where owner_user_id = $1 and feed_id = $2")
+            .bind(owner)
+            .bind(feed_id)
+            .execute(pool)
+            .await?;
+    Ok(removed.rows_affected() > 0)
+}
+
+fn from_row(row: &PgRow) -> Result<Feed, FeedError> {
+    let paused: Option<String> = row.try_get("paused_reason")?;
+    let failures: i32 = row.try_get("failure_count")?;
+    let last_read_at: Option<time::OffsetDateTime> = row.try_get("last_read_at")?;
+    let state = match paused {
+        Some(reason) => FeedState::Paused(PausedReason::parse(&reason)?),
+        None if failures > 0 => FeedState::Failing,
+        None if last_read_at.is_none() => FeedState::Pending,
+        None => FeedState::Active,
+    };
+    let own_title: Option<String> = row.try_get("own_title")?;
+    Ok(Feed {
+        feed_id: row.try_get("feed_id")?,
+        address: row.try_get("address")?,
+        feed_url: row.try_get("feed_url")?,
+        site_url: row.try_get("site_url")?,
+        title: match own_title {
+            Some(title) => Some(title),
+            None => row.try_get("title")?,
+        },
+        capture: CaptureMode::parse(row.try_get("capture")?)?,
+        daily_captures: row.try_get("daily_captures")?,
+        state,
+        last_error: row.try_get("last_error")?,
+        added_at: from_offset(row.try_get("created_at")?),
+        last_read_at: last_read_at.map(from_offset),
+        next_read_at: match state {
+            FeedState::Paused(_) => None,
+            _ => Some(from_offset(row.try_get("next_read_at")?)),
+        },
+        waiting_entries: row.try_get("waiting")?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::normalize_address;
+
+    #[test]
+    fn an_address_is_stored_in_one_spelling() {
+        for (raw, stored) in [
+            ("example.org", Some("https://example.org/")),
+            (
+                "example.org:8080/feed",
+                Some("https://example.org:8080/feed"),
+            ),
+            (
+                "HTTP://Example.org/a?b=c#d",
+                Some("http://example.org/a?b=c"),
+            ),
+            ("feed://example.org/rss", None),
+            ("mailto:someone@example.org", None),
+            ("https://someone@example.org/", None),
+            ("   ", None),
+        ] {
+            assert_eq!(normalize_address(raw).as_deref(), stored, "{raw}");
+        }
+    }
+}

@@ -3022,6 +3022,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "ratatoskr-platform-feeds"
+version = "0.1.0"
+dependencies = [
+ "jiff 1.1.1",
+ "ratatoskr-operation-contracts",
+ "ratatoskr-platform-core",
+ "ratatoskr-platform-eventing",
+ "ratatoskr-platform-identity",
+ "ratatoskr-platform-operations",
+ "ratatoskr-platform-persistence",
+ "sqlx",
+ "thiserror 2.0.22",
+ "time",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "ratatoskr-platform-http"
 version = "0.1.0"
 dependencies = [
@@ -3201,6 +3219,7 @@ dependencies = [
  "ratatoskr-platform-api-doc",
  "ratatoskr-platform-core",
  "ratatoskr-platform-eventing",
+ "ratatoskr-platform-feeds",
  "ratatoskr-platform-http",
  "ratatoskr-platform-idempotency",
  "ratatoskr-platform-identity",

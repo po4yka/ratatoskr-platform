@@ -21,7 +21,7 @@ pub use crate::cancel::{Cancellation, request_cancellation};
 pub use crate::list::{ListScope, Page, list_operations};
 pub use crate::notes::fail_notes_forward;
 pub use crate::notes_conflicts::NotesConflictProjection;
-pub use crate::notify::follow_by_bot;
+pub use crate::notify::{follow_by_bot, mark_from_feed};
 pub use crate::projection::ProgressProjection;
 pub use crate::stage::StatusReport;
 use ratatoskr_error_contracts::{ErrorEnvelope, WarningEnvelope};
@@ -145,7 +145,9 @@ pub(crate) fn status_str(status: OperationStatus) -> &'static str {
     }
 }
 
-pub(crate) fn status_from_str(value: &str) -> Option<OperationStatus> {
+/// The status that a stored word names, or `None` for a word outside the vocabulary.
+#[must_use]
+pub fn status_from_str(value: &str) -> Option<OperationStatus> {
     match value {
         "accepted" => Some(OperationStatus::Accepted),
         "queued" => Some(OperationStatus::Queued),

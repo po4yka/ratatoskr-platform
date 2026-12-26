@@ -57,6 +57,7 @@ ratatoskr-platform/
 │   ├── eventing/
 │   ├── http/
 │   ├── idempotency/
+│   ├── feeds/
 │   ├── identity/
 │   ├── ingest/
 │   ├── nats-profile/

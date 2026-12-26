@@ -204,6 +204,8 @@ pub enum FailureKind {
     LibraryNameTaken,
     /// The analysis has the largest number of tags already.
     LibraryTagLimitReached,
+    /// The user has the largest number of feed subscriptions already.
+    FeedLimitReached,
     /// No service that obeys a cancel does the work of this operation.
     OperationNotCancellable,
     /// This actor has spent its allowance. `ARCHITECTURE.md` S14: "Edge applies request, body,
@@ -252,7 +254,7 @@ pub enum FailureKind {
 impl FailureKind {
     /// Every kind, in status order. The array length is the documented count, so adding a variant
     /// without updating it does not compile.
-    pub const ALL: [Self; 34] = [
+    pub const ALL: [Self; 35] = [
         Self::RouteNotFound,
         Self::MethodNotAllowed,
         Self::PayloadTooLarge,
@@ -270,6 +272,7 @@ impl FailureKind {
         Self::PasskeyLimitReached,
         Self::LibraryNameTaken,
         Self::LibraryTagLimitReached,
+        Self::FeedLimitReached,
         Self::OperationNotCancellable,
         Self::RateLimited,
         Self::Overloaded,
@@ -328,6 +331,7 @@ impl FailureKind {
             Self::PasskeyLimitReached => &PASSKEY_LIMIT_REACHED,
             Self::LibraryNameTaken => &LIBRARY_NAME_TAKEN,
             Self::LibraryTagLimitReached => &LIBRARY_TAG_LIMIT_REACHED,
+            Self::FeedLimitReached => &FEED_LIMIT_REACHED,
             Self::OperationNotCancellable => &OPERATION_NOT_CANCELLABLE,
             Self::RateLimited => &RATE_LIMITED,
             Self::Overloaded => &OVERLOADED,
@@ -686,6 +690,16 @@ static LIBRARY_TAG_LIMIT_REACHED: LazyLock<PublicFault> = LazyLock::new(|| {
         StatusCode::CONFLICT,
         "platform.library.tag_limit_reached",
         "This item has the largest number of tags. Remove one first.",
+        false,
+    )
+});
+
+/// `platform.feed.limit_reached` — 409. Not retryable: the caller removes a subscription first.
+static FEED_LIMIT_REACHED: LazyLock<PublicFault> = LazyLock::new(|| {
+    entry(
+        StatusCode::CONFLICT,
+        "platform.feed.limit_reached",
+        "You have the largest number of feeds. Remove one first.",
         false,
     )
 });

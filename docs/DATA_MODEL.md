@@ -6,6 +6,8 @@
 
 `operations.*`: operations, attempts, progress entries, results, safe errors, idempotency records, projections, outbox, inbox, schedules, and schedule occurrences.
 
+`platform_ingest.*`: webhook sources, and the feed subscriptions of a user with the entries that Platform saw and the automatic captures of the day ([specs/feeds.md](specs/feeds.md)).
+
 Scheduler state contains definitions and dispatch checkpoints only, and it lives in `operations.*` rather than in a schema of its own: a schedule exists to produce an operation and an outbox row, so a fourth schema would make every scheduler transaction a cross-schema write, which the constraint below forbids ([ADR-0013](adr/0013-single-host-deployment-profile.md)). Generic ingress stores routing metadata and blob references, not domain content authority.
 
 ## Constraints

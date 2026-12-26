@@ -25,6 +25,9 @@ commands; session/device events; scheduled commands; audit records.
 - `POST /v1/sessions/passkey/challenges` and `POST /v1/sessions/passkey` sign in with a passkey, and
   `POST /v1/passkeys/registrations`, `POST` and `GET /v1/passkeys` and `DELETE /v1/passkeys/{passkey_id}`
   manage them ([specs/passkeys.md](specs/passkeys.md)).
+- `GET` and `POST /v1/feeds`, `GET`, `PATCH` and `DELETE /v1/feeds/{feed_id}`,
+  `GET /v1/feeds/{feed_id}/entries` and `POST /v1/feeds/{feed_id}/entries/{entry_id}/capture` are the feed
+  subscriptions of a user ([specs/feeds.md](specs/feeds.md)).
 - Assertions validate issuer, signature, audience, expiry, nonce, and subject binding.
 - Pagination, cancellation, optimistic concurrency, upload limits, and partial success are explicit.
 - Internal provider/database errors are mapped to safe public codes.

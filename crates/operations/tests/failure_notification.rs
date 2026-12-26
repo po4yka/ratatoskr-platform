@@ -156,6 +156,21 @@ async fn an_end_that_is_no_failure_raises_nothing() {
 }
 
 #[tokio::test]
+async fn a_failed_entry_of_a_feed_raises_nothing() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let pool = harness.pool();
+    let operation = accept(pool, "content.capture.submit", Some(EXTRACTOR)).await;
+    platform_operations::mark_from_feed(pool, operation)
+        .await
+        .expect("the mark");
+    report(pool, EXTRACTOR, operation, failed()).await;
+
+    assert_eq!(raised(pool).await, []);
+
+    harness.cleanup().await.expect("cleanup");
+}
+
+#[tokio::test]
 async fn a_stale_operation_raises_one_notification() {
     let harness = TestDatabase::create().await.expect("a test database");
     let pool = harness.pool();

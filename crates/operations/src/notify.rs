@@ -66,6 +66,26 @@ pub async fn follow_by_bot(
     Ok(())
 }
 
+/// Record that the operation captures an entry of a feed. The list of the entries shows how it ends, and
+/// nobody asked for the entry, so its failure raises no notification.
+///
+/// Call it in the transaction that accepts the operation.
+///
+/// # Errors
+///
+/// [`OperationError::Persistence`] if the row cannot be written.
+pub async fn mark_from_feed(
+    executor: impl sqlx::PgExecutor<'_>,
+    operation_id: Uuid,
+) -> Result<(), OperationError> {
+    sqlx::query("update operations.operations set from_feed = true where operation_id = $1")
+        .bind(operation_id)
+        .execute(executor)
+        .await
+        .map_err(PersistenceError::Query)?;
+    Ok(())
+}
+
 /// Record that work of a schedule ended well, so that its next failure raises a notification again.
 /// It changes nothing for an operation that no schedule started.
 ///
@@ -119,8 +139,8 @@ async fn schedule_is_known_to_fail(
 }
 
 /// Enqueue the notification that `operation` failed, or that it ended with an incomplete result.
-/// It enqueues nothing for an operation that the bot follows, for a failure that its service explains
-/// itself, and for a schedule whose failure the owner knows already.
+/// It enqueues nothing for an operation that the bot follows, for the capture of an entry of a feed, for
+/// a failure that its service explains itself, and for a schedule whose failure the owner knows already.
 ///
 /// `operation` is the operation after its last transition, `code` is the code of its error or
 /// warning, and `message` is the text that the user sees.
@@ -139,15 +159,15 @@ pub(crate) async fn operation_ended_badly(
     fn violation<E: std::fmt::Display>(error: E) -> OperationError {
         OperationError::ContractViolation(error.to_string())
     }
-    let followed: bool = sqlx::query_scalar(
-        "select followed_by_bot from operations.operations where operation_id = $1",
+    let shown_elsewhere: bool = sqlx::query_scalar(
+        "select followed_by_bot or from_feed from operations.operations where operation_id = $1",
     )
     .bind(operation.operation_id)
     .fetch_one(&mut **transaction)
     .await
     .map_err(PersistenceError::Query)?;
     let explained = code.is_some_and(|code| EXPLAINED_BY_THE_SERVICE.contains(&code.as_str()));
-    if followed
+    if shown_elsewhere
         || explained
         || schedule_is_known_to_fail(transaction, operation.operation_id, now).await?
     {

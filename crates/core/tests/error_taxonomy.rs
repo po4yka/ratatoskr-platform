@@ -219,6 +219,14 @@ fn the_status_and_retryability_table_is_pinned() {
             "This item has the largest number of tags. Remove one first.",
         ),
         (
+            // Not retryable: the caller removes a subscription first.
+            FailureKind::FeedLimitReached,
+            StatusCode::CONFLICT,
+            "platform.feed.limit_reached",
+            false,
+            "You have the largest number of feeds. Remove one first.",
+        ),
+        (
             // Not retryable: no service would obey the request.
             FailureKind::OperationNotCancellable,
             StatusCode::CONFLICT,
