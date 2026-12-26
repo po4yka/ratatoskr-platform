@@ -1651,7 +1651,7 @@ create table platform_ingest.feeds (
         check (paused_reason is distinct from 'choosing' or candidates is not null),
     -- The validators of the last answer, sent back unchanged with the next read.
     constraint feeds_etag_is_bounded check (length(etag) between 1 and 1024),
-    constraint feeds_last_modified_is_bounded check (length(last_modified) between 1 and 128),
+    constraint feeds_last_modified_is_bounded check (length(last_modified) between 1 and 1024),
     constraint feeds_last_error_is_known
         check (last_error in ('unreachable', 'refused', 'not_found', 'gone', 'rate_limited',
                               'no_feed', 'unreadable', 'too_large', 'address_denied')),

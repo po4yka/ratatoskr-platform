@@ -40,7 +40,7 @@ It accepts work, validates authority, creates an operation, publishes a command,
 
 ### `ratatoskr-ingest`
 
-The generic ingest process normalizes a generic source into a platform command. The implemented adapter is the authenticated webhook, `POST /v1/ingest/webhooks/{source_id}`. RSS polling, drop-folder notifications and other generic sources are possible later adapters and do not exist yet.
+The generic ingest process normalizes a generic source into a platform command. The implemented adapter is the authenticated webhook, `POST /v1/ingest/webhooks/{source_id}`. Drop-folder notifications and other generic sources are possible later adapters and do not exist yet. RSS and Atom feeds belong to Edge ([ADR-0020](docs/adr/0020-feed-reading.md)).
 
 Provider-specific integrations with their own credentials or interaction state remain independent services. In particular, Telegram Bot API and Mini App behavior belongs to `ratatoskr-telegram`, not to a generic platform adapter.
 

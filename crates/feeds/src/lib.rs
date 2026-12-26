@@ -8,12 +8,20 @@ use platform_persistence::PersistenceError;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+mod automatic;
 mod capture;
 mod entries;
+mod reader;
+mod reading;
 mod subscriptions;
 
+pub use automatic::{Swept, capture_waiting, sweep};
 pub use capture::{Captured, capture_by_hand};
 pub use entries::{Entry, EntryState, list_entries};
+pub use reader::{
+    DocumentEntry, FeedDocument, FeedReader, ReadError, ReadOutcome, ReadRequest, Validators,
+};
+pub use reading::{LEASE, ReadStep, read_due};
 pub use subscriptions::{
     Added, Candidate, Change, Feed, FeedPage, FeedState, NewFeed, PausedReason, add, change, find,
     list, normalize_address, remove,
@@ -27,6 +35,8 @@ pub const DEFAULT_FEED_CAPTURES: i16 = 10;
 pub const MAX_FEED_CAPTURES: i16 = 50;
 /// The most entries that the first read of a subscription may capture.
 pub const MAX_CAPTURE_NEWEST: i16 = 5;
+/// The most feeds of one site that the user can choose from.
+pub const MAX_CANDIDATES: usize = 10;
 /// The longest title of a feed, in characters.
 pub const MAX_TITLE_CHARS: usize = 300;
 
@@ -49,6 +59,9 @@ pub enum FeedError {
     /// The command of a capture could not be stored.
     #[error(transparent)]
     Eventing(#[from] platform_eventing::EventingError),
+    /// A time is out of the range that Platform can count.
+    #[error(transparent)]
+    Time(#[from] jiff::Error),
     /// The command of a capture could not be built.
     #[error(transparent)]
     Command(#[from] platform_eventing::ContentCaptureError),

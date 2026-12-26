@@ -21,6 +21,8 @@ pub struct Captured {
     pub operation_id: Uuid,
     /// Where it is now.
     pub status: OperationStatus,
+    /// Whether this call made it.
+    pub new: bool,
 }
 
 /// Capture one entry because the user asked for it, whatever its state is. `None` when the user has no
@@ -77,20 +79,20 @@ pub async fn capture_by_hand(
 }
 
 /// One entry to capture.
-struct Request<'a> {
-    owner: Uuid,
+pub(crate) struct Request<'a> {
+    pub(crate) owner: Uuid,
     /// The session of the user, absent for an automatic capture.
-    session: Option<Uuid>,
-    entry_id: Uuid,
-    url: &'a str,
+    pub(crate) session: Option<Uuid>,
+    pub(crate) entry_id: Uuid,
+    pub(crate) url: &'a str,
     /// The operation that the entry has already.
-    previous: Option<Uuid>,
-    correlation: &'a str,
+    pub(crate) previous: Option<Uuid>,
+    pub(crate) correlation: &'a str,
 }
 
 /// Give the entry an operation: the one that captured the same page for this user already, or a new one
 /// with its command. The caller holds [`lock_owner`], so two entries of one page make one capture.
-async fn capture(
+pub(crate) async fn capture(
     connection: &mut PgConnection,
     request: &Request<'_>,
     now: jiff::Timestamp,
@@ -155,6 +157,7 @@ async fn capture(
     Ok(Captured {
         operation_id: operation.operation_id,
         status: operation.status,
+        new: true,
     })
 }
 
@@ -185,6 +188,7 @@ async fn usable(
             operation_id: row.try_get("operation_id")?,
             status: platform_operations::status_from_str(&status)
                 .ok_or_else(|| crate::unknown(&status))?,
+            new: false,
         },
         from_offset(row.try_get("captured_at")?),
     )))
