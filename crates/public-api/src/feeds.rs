@@ -328,7 +328,7 @@ async fn add(
                 .then_some(capture_newest)
                 .ok_or(FailureKind::InvalidRequest)?,
         };
-        if !state.feeds_read {
+        if state.feed_reader.is_none() {
             return Err(FailureKind::UpstreamUnavailable);
         }
         let now = jiff::Timestamp::now();

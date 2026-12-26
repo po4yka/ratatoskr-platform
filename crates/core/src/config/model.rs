@@ -419,6 +419,23 @@ pub struct FeedsConfig {
     /// Each capture costs an analysis, so the number follows the model budget of the host.
     #[serde(default = "default_feeds_daily_captures")]
     pub daily_captures: u16,
+    /// The service that reads the feeds. Absent means that this deployment takes no subscription.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reader: Option<FeedReaderConfig>,
+}
+
+/// Where Edge reaches the feed reader of `ratatoskr-extractor`, and the bearer it presents. Both
+/// members or neither (rule V30).
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FeedReaderConfig {
+    /// `RATATOSKR__FEEDS__READER__LISTENER`. A loopback address on port 8102.
+    pub listener: SocketAddr,
+
+    /// `RATATOSKR__FEEDS__READER__SERVICE_SECRET`. Equals the extractor's
+    /// `RATATOSKR__API__FEED_READER_SERVICE_SECRET`. Neither a log line nor `check-config` can carry it.
+    #[serde(default, skip_serializing)]
+    pub service_secret: SecretString,
 }
 
 const fn default_feeds_daily_captures() -> u16 {
@@ -429,6 +446,7 @@ impl Default for FeedsConfig {
     fn default() -> Self {
         Self {
             daily_captures: DEFAULT_FEEDS_DAILY_CAPTURES,
+            reader: None,
         }
     }
 }

@@ -566,3 +566,31 @@ async fn an_entry_that_a_cut_answer_leaves_out_did_not_leave_the_feed() {
 
     harness.cleanup().await.expect("cleanup");
 }
+
+/// Some sites date an entry with a day only, so its time is the midnight before.
+#[tokio::test]
+async fn an_entry_dated_with_the_day_of_the_subscription_is_new() {
+    let harness = TestDatabase::create().await.expect("a test database");
+    let pool = harness.pool();
+    let owner = user(pool).await;
+    let id = subscribe(pool, owner, FEED, 0).await;
+    let reader = Fake::new([
+        ReadOutcome::Read(document([])),
+        ReadOutcome::Read(document([
+            entry("today", Some(now() - hours(12))),
+            entry("before", Some(now() - hours(48))),
+        ])),
+    ]);
+    read_due(pool, &reader, now()).await.unwrap();
+    read_due(pool, &reader, now() + hours(3)).await.unwrap();
+    assert_eq!(
+        states(pool, owner, id).await,
+        [
+            ("today", EntryState::Waiting),
+            ("before", EntryState::Known),
+        ]
+        .map(|(name, state)| (format!("https://example.test/{name}"), state))
+    );
+
+    harness.cleanup().await.expect("cleanup");
+}

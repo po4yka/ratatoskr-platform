@@ -225,6 +225,10 @@ name follows the route and not a sample of notes.
 `RATATOSKR__CHANNEL_DIGESTS__LISTENER` are configured, and the digest service answered the last background
 probe as ready ([docs/specs/channel-digests.md](docs/specs/channel-digests.md)).
 
+`feeds.manage` appears while the database is reachable, the bus and `RATATOSKR__FEEDS__READER__LISTENER` are
+configured, and the feed reader of the extractor answered the last background probe
+([docs/specs/feeds.md](docs/specs/feeds.md)).
+
 `sites.manage` appears while the database is reachable and the deployment routes the sites service
 (`RATATOSKR__GATEWAY__ROUTES__SITES__*`), by the same rule. The routes behind it still need the owner
 (ADR-0017).

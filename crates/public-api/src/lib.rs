@@ -41,6 +41,7 @@ pub mod captures;
 pub mod channel_digests;
 pub mod credentials;
 pub mod devices;
+pub mod feed_reader;
 pub mod feeds;
 mod feeds_docs;
 pub mod gateway;
@@ -140,9 +141,9 @@ pub struct ApiState {
     pub archive_deliveries: Arc<archives::deliveries::Deliveries>,
     /// The typed client for the channel-digests read API, absent when the deployment has none.
     pub channel_digests: Option<Arc<channel_digests::ChannelDigestsClient>>,
-    /// Whether something reads the feeds that a user adds. Without it a new subscription would wait
-    /// for ever, so `POST /v1/feeds` refuses it.
-    pub feeds_read: bool,
+    /// The client for the feed reader of the extractor. Without it a new subscription would wait for
+    /// ever, so `POST /v1/feeds` refuses it.
+    pub feed_reader: Option<Arc<feed_reader::FeedReaderClient>>,
     /// The most automatic captures of all feeds of a user on a UTC day (`feeds.daily_captures`).
     pub feeds_daily_captures: i32,
     /// The client and site buckets of the `public` route class (ADR-0017).
@@ -207,7 +208,7 @@ impl ApiState {
                 archives::deliveries::request_wait(std::time::Duration::from_secs(300)),
             )),
             channel_digests: None,
-            feeds_read: false,
+            feed_reader: None,
             feeds_daily_captures: platform_core::config::DEFAULT_FEEDS_DAILY_CAPTURES.into(),
             site_limits: Arc::new(sites::PublicLimits::default()),
             sites_gateway_peer: platform_core::config::DEFAULT_SITES_GATEWAY_PEER,
@@ -229,6 +230,11 @@ impl ApiState {
                     .as_ref()
                     .is_some_and(|client| client.available()),
             ),
+            feed_reader: observed(
+                self.feed_reader
+                    .as_ref()
+                    .is_some_and(|client| client.available()),
+            ),
             knowledge: observed(self.gateway.knowledge_available()),
             library_questions: observed(self.gateway.questions_available()),
             notes_route_configured: self.gateway.routes().contains_key("notes"),
@@ -246,6 +252,13 @@ impl ApiState {
     pub async fn refresh_channel_digests(&self) {
         if let Some(client) = &self.channel_digests {
             client.refresh(&self.gateway).await;
+        }
+    }
+
+    /// Probe the feed reader of the extractor, where one is configured. Only the observer calls it.
+    pub async fn refresh_feed_reader(&self) {
+        if let Some(client) = &self.feed_reader {
+            client.refresh().await;
         }
     }
 

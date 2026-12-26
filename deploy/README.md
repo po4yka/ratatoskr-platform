@@ -309,6 +309,10 @@ something is republishing an occurrence that already happened.
 - `POST /v1/captures/blobs`: a Telegram Mini App session submits a PDF the Telegram service stored,
   by reference. Nothing to deploy on Edge; the extractor must be able to read the Telegram blob root
   (`ratatoskr-workspace` deployment notes).
+- `POST /v1/feeds` and the reading of the feeds. Set `RATATOSKR__API__FEED_READER_SERVICE_SECRET` of
+  `ratatoskr-extractor` first, then the same value as `RATATOSKR__FEEDS__READER__SERVICE_SECRET` with
+  `RATATOSKR__FEEDS__READER__LISTENER=127.0.0.1:8102` in `/etc/ratatoskr/edge.conf`. Without them the route
+  answers `503`, and `feeds.manage` is absent from `GET /v1/capabilities`.
 - `PUT /v1/channel-digests/subscriptions/{channel_username}`, `POST /v1/channel-digests/runs` and the
   three `GET /v1/channel-digests/...` reads. The reads need `RATATOSKR__CHANNEL_DIGESTS__LISTENER`
   (loopback, `127.0.0.1:8098`) and `RATATOSKR__CHANNEL_DIGESTS__SERVICE_SECRET` in

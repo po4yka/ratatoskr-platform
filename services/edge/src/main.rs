@@ -22,6 +22,7 @@ use platform_scheduling::RegistrationHandler;
 use sqlx::PgPool;
 
 mod bus;
+mod feeds;
 
 const ROLE: RuntimeRole = RuntimeRole::Edge;
 
@@ -75,7 +76,7 @@ const RETENTION_BATCH: i64 = 10_000;
 struct EdgeRoutes;
 
 impl platform_http::PublicRoutes for EdgeRoutes {
-    /// Connect, apply the schema, build the routes, and start the two background loops.
+    /// Connect, apply the schema, build the routes, and start the background loops.
     ///
     /// Refusing to start without a database is deliberate: every route this binary serves reads or
     /// writes one, and a process that started anyway would report itself ready and then fail every
@@ -186,6 +187,7 @@ impl platform_http::PublicRoutes for EdgeRoutes {
                 config.operations.stale_after_seconds,
             ),
         ];
+        tasks.extend(feeds::spawn(database.pool(), &state));
         // The reaper and the periodic staging readiness exist only where an archive or a file can arrive:
         // any other deployment never writes under the root, so there is nothing to reap.
         if uploads_enabled {
@@ -266,6 +268,13 @@ fn configure_state(
             ),
         )
     });
+    state.feed_reader = config.feeds.reader.as_ref().map(|reader| {
+        Arc::new(platform_public_api::feed_reader::FeedReaderClient::new(
+            state.gateway.clone(),
+            reader.listener,
+            reader.service_secret.clone(),
+        ))
+    });
     Ok(())
 }
 
@@ -289,6 +298,7 @@ fn spawn_observer(
             platform_public_api::capabilities::sample(&state);
             state.gateway.refresh_capabilities().await;
             state.refresh_channel_digests().await;
+            state.refresh_feed_reader().await;
             for provider in archives::PROVIDERS {
                 if state.gateway.has_archive_receiver(provider) {
                     state.health.set_archive_receipt_ready(
