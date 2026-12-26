@@ -25,7 +25,7 @@ impl CaptureMode {
         }
     }
 
-    fn parse(word: &str) -> Result<Self, FeedError> {
+    pub(crate) fn parse(word: &str) -> Result<Self, FeedError> {
         match word {
             "automatic" => Ok(Self::Automatic),
             "manual" => Ok(Self::Manual),

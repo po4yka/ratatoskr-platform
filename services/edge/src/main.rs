@@ -419,9 +419,23 @@ async fn sweep(pool: &PgPool, windows: &RetentionConfig) {
         0
     });
 
-    let removed = idempotency + audit + occurrences;
+    let feeds = platform_feeds::sweep(pool, now)
+        .await
+        .unwrap_or_else(|error| {
+            tracing::warn!(%error, "the feeds could not be swept");
+            platform_feeds::Swept::default()
+        });
+
+    let removed = idempotency + audit + occurrences + feeds.removed + feeds.skipped;
     if removed > 0 {
-        tracing::info!(idempotency, audit, occurrences, "retention sweep",);
+        tracing::info!(
+            idempotency,
+            audit,
+            occurrences,
+            feeds = feeds.removed,
+            skipped_entries = feeds.skipped,
+            "retention sweep",
+        );
     }
 }
 

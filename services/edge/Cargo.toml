@@ -19,6 +19,7 @@ uuid.workspace = true
 jiff.workspace = true
 sqlx.workspace = true
 ratatoskr-platform-operations.workspace = true
+ratatoskr-platform-feeds.workspace = true
 ratatoskr-platform-eventing.workspace = true
 ratatoskr-platform-scheduling.workspace = true
 ratatoskr-platform-identity.workspace = true

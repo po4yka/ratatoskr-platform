@@ -59,6 +59,8 @@ request that writes it.
 - [ADR-0019](0019-passkeys.md): Passkeys, and the crate that checks them — the everyday sign-in of
   the web client, with `webauthn-rs`, its MPL-2.0 licence exception, and why no OpenSSL enters.
   **Accepted.**
+- [ADR-0020](0020-feed-reading.md): Edge reads feeds through the extractor — why the loop is not in
+  Ingest or in the Scheduler, and why Platform gets no way to the internet. **Accepted.**
 
 Still unwritten, and deliberately unnumbered until somebody writes one: idempotency retention, which
 should be written in the same pull request as the retention loop rather than left here.

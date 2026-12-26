@@ -338,11 +338,12 @@ Platform assumes at-least-once delivery:
 
 Potential adapters:
 
-- RSS/Atom polling;
 - generic webhooks;
 - drop-folder or email notifications;
 - simple URL submission normalization;
 - legacy import entrypoints.
+
+RSS and Atom feeds are not here. Edge decides when to read one, and `ratatoskr-extractor` reads it (ADR-0020).
 
 It performs:
 
@@ -632,7 +633,7 @@ disagree. Kept because the ordering below still reads as the intended arc.
 5. GitHub and Extractor command vertical slices.
 6. Registered-device auth for mobile, extension, and export agent.
 7. Telegram Mini App assertion exchange.
-8. Scheduler and generic RSS/webhook ingress.
+8. Scheduler and generic webhook ingress.
 9. Thin Scheduler command publication and the single-host deployment profile (ADR-0013).
 10. The `linux/arm64` artifact and the first end-to-end slice on the deployment target.
 
