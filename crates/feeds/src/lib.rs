@@ -15,8 +15,8 @@ mod subscriptions;
 pub use capture::{Captured, capture_by_hand};
 pub use entries::{Entry, EntryState, list_entries};
 pub use subscriptions::{
-    Added, CaptureMode, Change, Feed, FeedPage, FeedState, NewFeed, PausedReason, add, change,
-    find, list, normalize_address, remove,
+    Added, Candidate, Change, Feed, FeedPage, FeedState, NewFeed, PausedReason, add, change, find,
+    list, normalize_address, remove,
 };
 
 /// The most subscriptions of one user.
@@ -25,8 +25,6 @@ pub const MAX_FEEDS: i64 = 200;
 pub const DEFAULT_FEED_CAPTURES: i16 = 10;
 /// The largest number that the user can choose for one feed.
 pub const MAX_FEED_CAPTURES: i16 = 50;
-/// The automatic captures of all feeds of a user on a UTC day.
-pub const DEFAULT_DAILY_CAPTURES: i32 = 20;
 /// The most entries that the first read of a subscription may capture.
 pub const MAX_CAPTURE_NEWEST: i16 = 5;
 /// The longest title of a feed, in characters.
@@ -39,6 +37,9 @@ pub enum FeedError {
     /// The user has [`MAX_FEEDS`] subscriptions.
     #[error("the user has the largest number of feeds")]
     TooMany,
+    /// The chosen feed is not one of the candidates.
+    #[error("the address names no such feed")]
+    NoCandidate,
     /// The database did not answer, or a stored row is not readable.
     #[error(transparent)]
     Persistence(#[from] PersistenceError),

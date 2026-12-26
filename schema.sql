@@ -784,7 +784,7 @@ comment on column operations.operations.followed_by_bot is
     'True for a capture that a session of the Telegram bot sent. The bot shows how it ends in its own '
     'message, so Platform raises no notification for it. Written once, when the operation is accepted.';
 comment on column operations.operations.from_feed is
-    'True for the capture of an entry of a feed. The list of the entries shows how it ends, so Platform '
+    'True for the capture of an entry of a feed: the public view names the origin `feed`. The list of the entries shows how it ends, so Platform '
     'raises no notification for it. Written once, when the operation is accepted.';
 comment on column operations.operations.cancellation_requested_at is
     'A request, not a state. The operation reaches `cancelled` only when the owning service confirms '
@@ -1621,7 +1621,7 @@ create table platform_ingest.feeds (
     site_url        text,
     title           text,
     own_title       text,
-    capture         text        not null,
+    candidates      jsonb,
     daily_captures  smallint    not null,
     capture_newest  smallint    not null,
     paused_reason   text,
@@ -1641,17 +1641,20 @@ create table platform_ingest.feeds (
     constraint feeds_site_url_is_bounded check (length(site_url) between 1 and 2048),
     constraint feeds_title_is_bounded check (length(title) between 1 and 300),
     constraint feeds_own_title_is_bounded check (length(own_title) between 1 and 300),
-    constraint feeds_capture_is_known check (capture in ('automatic', 'manual')),
     constraint feeds_daily_captures_is_bounded check (daily_captures between 1 and 50),
     constraint feeds_capture_newest_is_bounded check (capture_newest between 0 and 5),
     constraint feeds_paused_reason_is_known
-        check (paused_reason in ('user', 'gone', 'failing', 'duplicate')),
+        check (paused_reason in ('user', 'choosing', 'no_feed', 'gone', 'failing', 'duplicate')),
+    constraint feeds_candidates_are_bounded
+        check (jsonb_typeof(candidates) = 'array' and jsonb_array_length(candidates) between 2 and 10),
+    constraint feeds_choosing_has_candidates
+        check (paused_reason is distinct from 'choosing' or candidates is not null),
     -- The validators of the last answer, sent back unchanged with the next read.
     constraint feeds_etag_is_bounded check (length(etag) between 1 and 1024),
     constraint feeds_last_modified_is_bounded check (length(last_modified) between 1 and 128),
     constraint feeds_last_error_is_known
         check (last_error in ('unreachable', 'refused', 'not_found', 'gone', 'rate_limited',
-                              'no_feed', 'unreadable', 'too_large')),
+                              'no_feed', 'unreadable', 'too_large', 'address_denied')),
     constraint feeds_counters_are_not_negative check (failure_count >= 0 and captures_count >= 0),
     constraint feeds_failure_facts_agree
         check ((failure_count = 0) = (failing_since is null))
@@ -1664,11 +1667,14 @@ comment on column platform_ingest.feeds.owner_user_id is
     'References identity.users(user_id) semantically, with no foreign key: DATA_MODEL.md forbids '
     'cross-schema foreign keys.';
 comment on column platform_ingest.feeds.address is
-    'What the user added: the address of a feed or of a site. It can hold a private token in its '
-    'query, so it is never logged.';
+    'What the user added: the address of a feed or of a site. It can hold a private token, also '
+    'in its path. So this address, the one of the feed and those of the entries are never logged.';
 comment on column platform_ingest.feeds.feed_url is
-    'The feed that the reader found at the address. Null before the first read, and in a subscription '
+    'The feed that the reader found at the address, or that the user chose. Null before the first read, and in a subscription '
     'whose feed the user has already through another address.';
+comment on column platform_ingest.feeds.candidates is
+    'The feeds that the address names, when they are several: objects with `url` and optional `title` '
+    'and `format`. The user chooses one.';
 comment on column platform_ingest.feeds.next_read_at is
     'When the feed is due. It is stored, so a restart reads only what is due.';
 comment on column platform_ingest.feeds.last_read_at is
@@ -1698,7 +1704,7 @@ create table platform_ingest.feed_entries (
     constraint feed_entries_url_is_bounded check (length(url) between 1 and 2048),
     constraint feed_entries_title_is_bounded check (length(title) between 1 and 500),
     constraint feed_entries_state_is_known
-        check (state in ('known', 'new', 'waiting', 'skipped', 'captured')),
+        check (state in ('known', 'waiting', 'skipped', 'captured')),
     constraint feed_entries_capture_facts_agree
         check ((state = 'captured') = (operation_id is not null)
                and (state = 'captured') = (captured_at is not null))
@@ -1712,8 +1718,8 @@ comment on column platform_ingest.feed_entries.entry_id is
 comment on column platform_ingest.feed_entries.entry_key is
     'SHA-256 of the identifier that the feed gives the entry.';
 comment on column platform_ingest.feed_entries.state is
-    '`known`: there before the subscription. `new`: waits for the user. `waiting`: waits for its turn. '
-    '`skipped`: waited too long. `captured`: `operation_id` says how it ended.';
+    '`known`: there before the subscription. `waiting`: waits for its turn. `skipped`: waited '
+    'too long. `captured`: `operation_id` says how it ended.';
 comment on column platform_ingest.feed_entries.operation_id is
     'References operations.operations(operation_id) semantically, with no cross-schema foreign key.';
 
@@ -1722,7 +1728,7 @@ create unique index feed_entries_entry_key_key on platform_ingest.feed_entries (
 create unique index feed_entries_url_key on platform_ingest.feed_entries (url, feed_id);
 create index feed_entries_list_idx on platform_ingest.feed_entries (feed_id, entry_id desc);
 create index feed_entries_open_idx on platform_ingest.feed_entries (feed_id, entry_id desc)
-    where state in ('new', 'waiting');
+    where state = 'waiting';
 
 create table platform_ingest.feed_usage (
     owner_user_id  uuid     primary key,

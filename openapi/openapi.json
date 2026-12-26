@@ -91,19 +91,8 @@
         "description": "A new subscription.",
         "properties": {
           "address": {
-            "description": "The web address of a feed, or of a site that names its feed. Without a scheme it is `https`. At\nmost 2048 characters, and no user name or password.",
+            "description": "The web address of a feed, or of a site that names its feed. Without a scheme it is `https`. At\nmost 2048 characters, and no user name or password. A port\nother than 80 and 443 is refused.",
             "type": "string"
-          },
-          "capture": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/FeedCapture"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "What happens to a new entry. The default is `automatic`."
           },
           "capture_newest": {
             "description": "How many of the newest entries that are there already are captured too: 0 to 5, 0 by default.",
@@ -561,17 +550,6 @@
         "additionalProperties": false,
         "description": "A change of a subscription. An absent member stays as it is.",
         "properties": {
-          "capture": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/FeedCapture"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "What happens to a new entry. With `manual`, the entries in the state `waiting` become `new`. With\n`automatic`, only entries that come later are captured."
-          },
           "daily_captures": {
             "description": "The most automatic captures of this feed on a day in UTC: 1 to 50.",
             "format": "int16",
@@ -582,8 +560,15 @@
               "null"
             ]
           },
+          "feed_url": {
+            "description": "The choice in the state `choosing`: the `url` of one of the `candidates`. Platform reads it at\nonce.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "paused": {
-            "description": "Pause the feed, or read it again.",
+            "description": "Pause the feed, or read it again. In the state `choosing`, `false` looks at the address again.",
             "type": [
               "boolean",
               "null"
@@ -2902,9 +2887,12 @@
             "description": "The address that the user added.",
             "type": "string"
           },
-          "capture": {
-            "$ref": "#/components/schemas/FeedCapture",
-            "description": "What happens to a new entry."
+          "candidates": {
+            "description": "The 2 to 10 feeds to choose from in the state `choosing`, and otherwise empty.",
+            "items": {
+              "$ref": "#/components/schemas/FeedCandidate"
+            },
+            "type": "array"
           },
           "daily_captures": {
             "description": "The most automatic captures of this feed on a day in UTC.",
@@ -2919,7 +2907,7 @@
             "type": "string"
           },
           "feed_url": {
-            "description": "The feed that Platform found there, null before the first read that ended well.",
+            "description": "The feed that Platform found there or that the user chose, null as long as there is none.",
             "type": [
               "string",
               "null"
@@ -2956,7 +2944,7 @@
                 "type": "null"
               }
             ],
-            "description": "The next read, null while the feed is paused."
+            "description": "The next read, null in the states `paused` and `choosing`."
           },
           "paused_reason": {
             "anyOf": [
@@ -2967,7 +2955,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why the feed is paused, null when it is not."
+            "description": "Why the feed is paused, null in every other state."
           },
           "site_url": {
             "description": "The site of the feed, when the feed names it.",
@@ -2988,7 +2976,7 @@
             ]
           },
           "waiting_entries": {
-            "description": "The number of entries in the state `new` or `waiting`.",
+            "description": "The number of entries in the state `waiting`.",
             "format": "int64",
             "type": "integer"
           }
@@ -2996,7 +2984,7 @@
         "required": [
           "feed_id",
           "address",
-          "capture",
+          "candidates",
           "daily_captures",
           "state",
           "added_at",
@@ -3004,20 +2992,32 @@
         ],
         "type": "object"
       },
-      "FeedCapture": {
-        "description": "What happens to a new entry of a feed.",
-        "oneOf": [
-          {
-            "const": "automatic",
-            "description": "Platform captures it without a further step, within the bounds of the day.",
-            "type": "string"
+      "FeedCandidate": {
+        "description": "One of the feeds that a site names.",
+        "properties": {
+          "format": {
+            "description": "The format that the site names: `rss`, `atom`, `rdf` or `json`.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
-          {
-            "const": "manual",
-            "description": "It waits until the user captures it.",
+          "title": {
+            "description": "The title that the site gives it, plain text that a client escapes.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "description": "The address of the feed.",
             "type": "string"
           }
-        ]
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
       },
       "FeedEntry": {
         "description": "One entry of a feed.",
@@ -3144,11 +3144,6 @@
             "type": "string"
           },
           {
-            "const": "new",
-            "description": "It waits for the user.",
-            "type": "string"
-          },
-          {
             "const": "waiting",
             "description": "It waits for its turn within the bounds of the day.",
             "type": "string"
@@ -3221,6 +3216,11 @@
             "type": "string"
           },
           {
+            "const": "no_feed",
+            "description": "The first read found no feed that Platform can read. `last_error` says why.",
+            "type": "string"
+          },
+          {
             "const": "gone",
             "description": "The site says that the feed is gone for good.",
             "type": "string"
@@ -3242,7 +3242,7 @@
         "oneOf": [
           {
             "const": "unreachable",
-            "description": "The site did not answer.",
+            "description": "The site did not answer, or it had a fault of its own.",
             "type": "string"
           },
           {
@@ -3279,6 +3279,11 @@
             "const": "too_large",
             "description": "The feed is larger than Platform reads.",
             "type": "string"
+          },
+          {
+            "const": "address_denied",
+            "description": "The address leads to a place that Platform does not read, for example an internal one.",
+            "type": "string"
           }
         ]
       },
@@ -3288,6 +3293,11 @@
           {
             "const": "pending",
             "description": "The first read has not ended yet.",
+            "type": "string"
+          },
+          {
+            "const": "choosing",
+            "description": "The address names several feeds. The user chooses one of the `candidates`.",
             "type": "string"
           },
           {
@@ -5195,6 +5205,16 @@
         ],
         "type": "object"
       },
+      "OperationOrigin": {
+        "description": "Where an operation came from.",
+        "oneOf": [
+          {
+            "const": "feed",
+            "description": "An entry of a feed that the user follows, captured by Platform or by a click on the entry.",
+            "type": "string"
+          }
+        ]
+      },
       "OperationResultKind": {
         "description": "What an [`OperationResultRef`](crate::OperationResultRef) points at, e.g.\n`content.document`.",
         "examples": [
@@ -5432,6 +5452,17 @@
             "format": "uuid",
             "type": "string"
           },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OperationOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the operation came from, null for every origin that has no word here."
+          },
           "progress_percent": {
             "description": "Bounded progress, when one was reported.",
             "format": "int16",
@@ -5487,7 +5518,7 @@
       },
       "OperationView": {
         "additionalProperties": true,
-        "description": "One operation: the contract snapshot, and whether its owner can stop it.",
+        "description": "One operation: the contract snapshot, whether its owner can stop it, and where it came from.",
         "properties": {
           "accepted_at": {
             "$ref": "#/components/schemas/WireTimestamp",
@@ -5515,6 +5546,17 @@
           "operation_id": {
             "$ref": "#/components/schemas/OperationId",
             "description": "Stable identity of the operation, assigned when it was accepted and never reused.\n`UUIDv7` when newly minted. Bare UUID on the wire."
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OperationOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the operation came from, null for every origin that has no word here."
           },
           "progress_percent": {
             "anyOf": [
@@ -15101,7 +15143,7 @@
         ]
       },
       "post": {
-        "description": "Subscribes the caller to a feed, or to the feed that a site names. The answer does not wait for the first read: the subscription is `pending` until that ends. The entries that are there already become `known` and are not captured, except the newest few that the request asks for. The same address again changes nothing and returns the subscription that exists, so the request can be repeated.",
+        "description": "Subscribes the caller to a feed, or to the feed that a site names. The answer does not wait for the first read: the subscription is `pending` until that ends. It is `choosing` when the address names several feeds, and `paused` with the reason `no_feed` when it leads to none. Platform captures new entries without a further step, within the bounds of the day. The entries that are there already become `known` and are not captured, except the newest few that the request asks for. The same address again changes nothing and returns the subscription that exists, so the request can be repeated.",
         "operationId": "addFeed",
         "requestBody": {
           "content": {
@@ -15142,7 +15184,7 @@
                 }
               }
             },
-            "description": "The address is no web address or has a user name or a password, a member is out of its bounds, or a member is unknown."
+            "description": "The address is no web address, or has a user name, a password or a port other than 80 and 443, a member is out of its bounds, or a member is unknown."
           },
           "401": {
             "content": {
@@ -15411,7 +15453,7 @@
         ]
       },
       "patch": {
-        "description": "Changes the title, the mode, the bound of the day or the pause. The end of a pause that Platform set reads the feed at once and forgets its failures.",
+        "description": "Changes the title, the bound of the day or the pause, or chooses one of the `candidates` of the feed. A choice that the caller has as another subscription pauses this one with the reason `duplicate`. The end of a pause that Platform set reads the feed at once and forgets its failures.",
         "operationId": "changeFeed",
         "parameters": [
           {
@@ -15454,7 +15496,7 @@
                 }
               }
             },
-            "description": "A member is out of its bounds or unknown."
+            "description": "A member is out of its bounds or unknown, or `feed_url` is not one of the `candidates`."
           },
           "401": {
             "content": {
@@ -15536,7 +15578,7 @@
             }
           },
           {
-            "description": "Only entries in this state: `known`, `new`, `waiting`, `skipped` or `captured`.",
+            "description": "Only entries in this state: `known`, `waiting`, `skipped` or `captured`.",
             "in": "query",
             "name": "state",
             "required": false,

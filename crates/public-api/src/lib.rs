@@ -138,6 +138,8 @@ pub struct ApiState {
     /// Whether something reads the feeds that a user adds. Without it a new subscription would wait
     /// for ever, so `POST /v1/feeds` refuses it.
     pub feeds_read: bool,
+    /// The most automatic captures of all feeds of a user on a UTC day (`feeds.daily_captures`).
+    pub feeds_daily_captures: i32,
     /// The client and site buckets of the `public` route class (ADR-0017).
     pub site_limits: Arc<sites::PublicLimits>,
     /// The source address of the sites gateway. Only a connection from it sets the client key of
@@ -200,6 +202,7 @@ impl ApiState {
             )),
             channel_digests: None,
             feeds_read: false,
+            feeds_daily_captures: platform_core::config::DEFAULT_FEEDS_DAILY_CAPTURES.into(),
             site_limits: Arc::new(sites::PublicLimits::default()),
             sites_gateway_peer: platform_core::config::DEFAULT_SITES_GATEWAY_PEER,
             site_events: Arc::default(),

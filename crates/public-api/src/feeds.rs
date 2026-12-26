@@ -23,22 +23,14 @@ use crate::{ApiState, Endpoint, Principal, correlation_of, feeds_docs};
 type Id = Result<Path<Uuid>, PathRejection>;
 type Pair = Result<Path<(Uuid, Uuid)>, PathRejection>;
 
-/// What happens to a new entry of a feed.
-#[derive(Debug, Clone, Copy, serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum FeedCapture {
-    /// Platform captures it without a further step, within the bounds of the day.
-    Automatic,
-    /// It waits until the user captures it.
-    Manual,
-}
-
 /// How a subscription is doing.
 #[derive(Debug, Clone, Copy, serde::Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FeedState {
     /// The first read has not ended yet.
     Pending,
+    /// The address names several feeds. The user chooses one of the `candidates`.
+    Choosing,
     /// The last read ended well.
     Active,
     /// The last read failed. Platform tries again at `next_read_at`.
@@ -53,6 +45,8 @@ pub enum FeedState {
 pub enum FeedPausedReason {
     /// The user paused it.
     User,
+    /// The first read found no feed that Platform can read. `last_error` says why.
+    NoFeed,
     /// The site says that the feed is gone for good.
     Gone,
     /// Every read failed for weeks.
@@ -65,7 +59,7 @@ pub enum FeedPausedReason {
 #[derive(Debug, Clone, Copy, serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FeedReadError {
-    /// The site did not answer.
+    /// The site did not answer, or it had a fault of its own.
     Unreachable,
     /// The site refused the read, for example because it wants a sign-in.
     Refused,
@@ -81,6 +75,8 @@ pub enum FeedReadError {
     Unreadable,
     /// The feed is larger than Platform reads.
     TooLarge,
+    /// The address leads to a place that Platform does not read, for example an internal one.
+    AddressDenied,
 }
 
 /// What happened to an entry.
@@ -89,14 +85,23 @@ pub enum FeedReadError {
 pub enum FeedEntryState {
     /// It was there before the subscription.
     Known,
-    /// It waits for the user.
-    New,
     /// It waits for its turn within the bounds of the day.
     Waiting,
     /// It waited too long for its turn. Only the user can capture it now.
     Skipped,
     /// It was captured. `operation_status` says how that goes.
     Captured,
+}
+
+/// One of the feeds that a site names.
+#[derive(Debug, serde::Serialize, schemars::JsonSchema)]
+pub struct FeedCandidate {
+    /// The address of the feed.
+    pub url: String,
+    /// The title that the site gives it, plain text that a client escapes.
+    pub title: Option<String>,
+    /// The format that the site names: `rss`, `atom`, `rdf` or `json`.
+    pub format: Option<String>,
 }
 
 /// One subscription.
@@ -106,19 +111,19 @@ pub struct Feed {
     pub feed_id: Uuid,
     /// The address that the user added.
     pub address: String,
-    /// The feed that Platform found there, null before the first read that ended well.
+    /// The feed that Platform found there or that the user chose, null as long as there is none.
     pub feed_url: Option<String>,
     /// The site of the feed, when the feed names it.
     pub site_url: Option<String>,
     /// The title that the user chose, or else the one of the feed.
     pub title: Option<String>,
-    /// What happens to a new entry.
-    pub capture: FeedCapture,
+    /// The 2 to 10 feeds to choose from in the state `choosing`, and otherwise empty.
+    pub candidates: Vec<FeedCandidate>,
     /// The most automatic captures of this feed on a day in UTC.
     pub daily_captures: i16,
     /// How the subscription is doing.
     pub state: FeedState,
-    /// Why the feed is paused, null when it is not.
+    /// Why the feed is paused, null in every other state.
     pub paused_reason: Option<FeedPausedReason>,
     /// Why the last read failed, null after a read that ended well.
     pub last_error: Option<FeedReadError>,
@@ -126,9 +131,9 @@ pub struct Feed {
     pub added_at: WireTimestamp,
     /// The last read that ended well, also when the feed had nothing new.
     pub last_read_at: Option<WireTimestamp>,
-    /// The next read, null while the feed is paused.
+    /// The next read, null in the states `paused` and `choosing`.
     pub next_read_at: Option<WireTimestamp>,
-    /// The number of entries in the state `new` or `waiting`.
+    /// The number of entries in the state `waiting`.
     pub waiting_entries: i64,
 }
 
@@ -154,10 +159,9 @@ pub struct FeedPage {
 #[serde(deny_unknown_fields)]
 pub struct AddFeed {
     /// The web address of a feed, or of a site that names its feed. Without a scheme it is `https`. At
-    /// most 2048 characters, and no user name or password.
+    /// most 2048 characters, and no user name or password. A port
+    /// other than 80 and 443 is refused.
     pub address: String,
-    /// What happens to a new entry. The default is `automatic`.
-    pub capture: Option<FeedCapture>,
     /// How many of the newest entries that are there already are captured too: 0 to 5, 0 by default.
     pub capture_newest: Option<i16>,
 }
@@ -169,12 +173,12 @@ pub struct ChangeFeed {
     /// A title of at most 300 characters without a control character. It is trimmed, and an empty one
     /// brings the title of the feed back.
     pub title: Option<String>,
-    /// What happens to a new entry. With `manual`, the entries in the state `waiting` become `new`. With
-    /// `automatic`, only entries that come later are captured.
-    pub capture: Option<FeedCapture>,
+    /// The choice in the state `choosing`: the `url` of one of the `candidates`. Platform reads it at
+    /// once.
+    pub feed_url: Option<String>,
     /// The most automatic captures of this feed on a day in UTC: 1 to 50.
     pub daily_captures: Option<i16>,
-    /// Pause the feed, or read it again.
+    /// Pause the feed, or read it again. In the state `choosing`, `false` looks at the address again.
     pub paused: Option<bool>,
 }
 
@@ -300,7 +304,7 @@ async fn list(
             offset,
             has_more: page.has_more,
             captures_today: page.captures_today,
-            daily_captures: platform_feeds::DEFAULT_DAILY_CAPTURES,
+            daily_captures: state.feeds_daily_captures,
         })
     };
     answer(StatusCode::OK, page.await)
@@ -317,7 +321,6 @@ async fn add(
         let new = NewFeed {
             address: platform_feeds::normalize_address(&body.address)
                 .ok_or(FailureKind::InvalidRequest)?,
-            capture: body.capture.unwrap_or(FeedCapture::Automatic).into(),
             capture_newest: (0..=platform_feeds::MAX_CAPTURE_NEWEST)
                 .contains(&capture_newest)
                 .then_some(capture_newest)
@@ -361,7 +364,7 @@ async fn change(
         let Json(body) = body.map_err(|_| FailureKind::InvalidRequest)?;
         let change = Change {
             title: body.title.as_deref().map(own_title).transpose()?,
-            capture: body.capture.map(Into::into),
+            feed_url: body.feed_url,
             daily_captures: match body.daily_captures {
                 Some(count) if !(1..=platform_feeds::MAX_FEED_CAPTURES).contains(&count) => {
                     return Err(FailureKind::InvalidRequest);
@@ -474,8 +477,10 @@ fn own_title(raw: &str) -> Result<String, FailureKind> {
 }
 
 fn failure(error: &FeedError) -> FailureKind {
-    if matches!(error, FeedError::TooMany) {
-        return FailureKind::FeedLimitReached;
+    match error {
+        FeedError::TooMany => return FailureKind::FeedLimitReached,
+        FeedError::NoCandidate => return FailureKind::InvalidRequest,
+        _ => {}
     }
     tracing::error!(%error, "the feeds of a user could not be read or changed");
     FailureKind::RequestTimeout
@@ -488,20 +493,10 @@ fn answer<T: serde::Serialize>(status: StatusCode, result: Result<T, FailureKind
     }
 }
 
-impl From<FeedCapture> for platform_feeds::CaptureMode {
-    fn from(capture: FeedCapture) -> Self {
-        match capture {
-            FeedCapture::Automatic => Self::Automatic,
-            FeedCapture::Manual => Self::Manual,
-        }
-    }
-}
-
 impl From<FeedEntryState> for EntryState {
     fn from(state: FeedEntryState) -> Self {
         match state {
             FeedEntryState::Known => Self::Known,
-            FeedEntryState::New => Self::New,
             FeedEntryState::Waiting => Self::Waiting,
             FeedEntryState::Skipped => Self::Skipped,
             FeedEntryState::Captured => Self::Captured,
@@ -511,15 +506,17 @@ impl From<FeedEntryState> for EntryState {
 
 impl From<platform_feeds::Feed> for Feed {
     fn from(feed: platform_feeds::Feed) -> Self {
-        use platform_feeds::{CaptureMode, PausedReason};
+        use platform_feeds::PausedReason;
         let (state, paused_reason) = match feed.state {
             platform_feeds::FeedState::Pending => (FeedState::Pending, None),
+            platform_feeds::FeedState::Choosing => (FeedState::Choosing, None),
             platform_feeds::FeedState::Active => (FeedState::Active, None),
             platform_feeds::FeedState::Failing => (FeedState::Failing, None),
             platform_feeds::FeedState::Paused(reason) => (
                 FeedState::Paused,
                 Some(match reason {
                     PausedReason::User => FeedPausedReason::User,
+                    PausedReason::NoFeed => FeedPausedReason::NoFeed,
                     PausedReason::Gone => FeedPausedReason::Gone,
                     PausedReason::Failing => FeedPausedReason::Failing,
                     PausedReason::Duplicate => FeedPausedReason::Duplicate,
@@ -532,10 +529,15 @@ impl From<platform_feeds::Feed> for Feed {
             feed_url: feed.feed_url,
             site_url: feed.site_url,
             title: feed.title,
-            capture: match feed.capture {
-                CaptureMode::Automatic => FeedCapture::Automatic,
-                CaptureMode::Manual => FeedCapture::Manual,
-            },
+            candidates: feed
+                .candidates
+                .into_iter()
+                .map(|one| FeedCandidate {
+                    url: one.url,
+                    title: one.title,
+                    format: one.format,
+                })
+                .collect(),
             daily_captures: feed.daily_captures,
             state,
             paused_reason,
@@ -561,7 +563,6 @@ impl From<platform_feeds::Entry> for FeedEntry {
             first_seen_at: WireTimestamp::from_jiff(entry.first_seen_at),
             state: match entry.state {
                 EntryState::Known => FeedEntryState::Known,
-                EntryState::New => FeedEntryState::New,
                 EntryState::Waiting => FeedEntryState::Waiting,
                 EntryState::Skipped => FeedEntryState::Skipped,
                 EntryState::Captured => FeedEntryState::Captured,

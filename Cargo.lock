@@ -3032,6 +3032,7 @@ dependencies = [
  "ratatoskr-platform-identity",
  "ratatoskr-platform-operations",
  "ratatoskr-platform-persistence",
+ "serde",
  "sqlx",
  "thiserror 2.0.22",
  "time",

@@ -22,6 +22,7 @@ sqlx.workspace      = true
 url.workspace       = true
 uuid.workspace      = true
 jiff.workspace      = true
+serde.workspace     = true
 time.workspace      = true
 thiserror.workspace = true
 
