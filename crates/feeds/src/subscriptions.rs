@@ -204,7 +204,14 @@ pub async fn add(
     if count >= MAX_FEEDS {
         return Err(FeedError::TooMany);
     }
-    let feed_id = insert(&mut transaction, owner, &new.address, new.capture_newest, now).await?;
+    let feed_id = insert(
+        &mut transaction,
+        owner,
+        &new.address,
+        new.capture_newest,
+        now,
+    )
+    .await?;
     let feed = find(&mut *transaction, owner, feed_id, now)
         .await?
         .ok_or(sqlx::Error::RowNotFound)?;
