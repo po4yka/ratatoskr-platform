@@ -25,8 +25,8 @@ use crate::{Operation, OperationError};
 ///
 /// A row needs a service that consumes `platform.operation.cancel_requested.v1`, stops and reports
 /// `cancelled`. The extractor and Knowledge do both halves of a capture, Knowledge makes an analysis
-/// again, and the two archive importers stop their import. A capture of a social provider and an import of a Data Export, like
-/// every other kind, have no service that would answer.
+/// again, and the two archive importers stop their import. A capture of a social provider and an import
+/// of a Data Export, like every other kind, have no service that would answer.
 const STOPPABLE: &[(&str, &str)] = &[
     ("content.capture.submit", "ratatoskr-extractor"),
     ("library.item.reanalyze", "ratatoskr-knowledge"),

@@ -241,7 +241,7 @@ pub(crate) const RETURN_DOC: RouteDoc = RouteDoc {
         INVALID_UPSTREAM,
         refusal(
             503,
-            "Knowledge or the service of the source is unavailable. Send the same request again.",
+            "Knowledge is unavailable. Nothing was stored. Send the same request again.",
         ),
         refusal(
             504,

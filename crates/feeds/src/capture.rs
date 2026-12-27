@@ -29,7 +29,8 @@ pub struct Captured {
 /// such entry.
 ///
 /// A capture that runs or ended with a result is the answer again. One that failed, was cancelled, got no
-/// analysis for good or was deleted from the library gets a new operation. The bounds of the day do not hold here: the user asked for one page.
+/// analysis for good or was deleted from the library gets a new operation. The bounds of the day do not
+/// hold here: the user asked for one page.
 ///
 /// # Errors
 ///

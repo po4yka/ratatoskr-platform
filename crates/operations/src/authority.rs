@@ -11,10 +11,10 @@
 //! acceptance record binds the owner, the provider and the producer instead.
 //!
 //! A kind that is not in the table allows no producer. `library.item.delete` has no row on purpose:
-//! Platform itself carries it out ([`crate::library_deletions`]), so no service reports it. Adding a new operation kind to Platform
-//! therefore fails closed: its reports are rejected until a row names who may send them, and the
-//! test `every_minted_operation_kind_has_an_authority_row` fails first. A listed kind whose
-//! operation recorded no reporter accepts no producer either, and the test
+//! Platform itself carries it out ([`crate::library_deletions`]), so no service reports it. Adding a
+//! new operation kind to Platform therefore fails closed: its reports are rejected until a row names
+//! who may send them, and the test `every_minted_operation_kind_has_an_authority_row` fails first.
+//! A listed kind whose operation recorded no reporter accepts no producer either, and the test
 //! `every_mint_site_passes_a_lane_for_a_listed_kind` fails when a mint site passes none.
 //!
 //! What this does not close, recorded in `docs/ARCHITECTURE.md` section 11.2: the subject is still

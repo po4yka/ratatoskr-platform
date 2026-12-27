@@ -20753,7 +20753,7 @@
                 }
               }
             },
-            "description": "Knowledge or the service of the source is unavailable. Send the same request again."
+            "description": "Knowledge is unavailable. Nothing was stored. Send the same request again."
           },
           "504": {
             "content": {
