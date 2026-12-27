@@ -33,7 +33,8 @@ does the work, Platform ends it.
   Afterwards nothing stops it.
 - A capture of a PDF file has no operation while its bytes arrive ([file capture](file-capture.md)). A client that
   wants to stop then sends no finalize. After the finalize it is a capture as above.
-- A capture of a social provider, a write to a vault, a site build, a digest and a
+- A `library.item.reanalyze`: Knowledge stops [the new analysis](library-deletion.md#a-new-analysis).
+- A deletion from the library, a capture of a social provider, a write to a vault, a site build, a digest and a
   synchronization cannot be stopped.
 - `cancellable` stays `true` after a request, until the service reports the end.
 

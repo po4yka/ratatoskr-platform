@@ -99,8 +99,12 @@ struct Edge {
 
 impl Edge {
     async fn start(routed: &[(&str, &Stub)]) -> Self {
+        Self::start_with(SessionKind::Browser, routed).await
+    }
+
+    async fn start_with(session: SessionKind, routed: &[(&str, &Stub)]) -> Self {
         let harness = TestDatabase::create().await.expect("a test database");
-        let user = seed_session(harness.pool(), CREDENTIAL, AUDIENCE, SessionKind::Browser).await;
+        let user = seed_session(harness.pool(), CREDENTIAL, AUDIENCE, session).await;
         let (knowledge, extractor) = (Stub::default(), Stub::default());
         let mut routes = BTreeMap::from([("knowledge".to_owned(), knowledge.serve().await)]);
         for (name, stub) in routed {
@@ -260,6 +264,7 @@ async fn an_item_is_deleted_at_both_services() {
     let (status, _) = edge.call("DELETE", &uri, Some("two")).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(edge.operations().await.len(), 1);
+    edge.harness.cleanup().await.unwrap();
 }
 
 #[tokio::test]
@@ -293,6 +298,7 @@ async fn a_service_that_is_away_only_delays_the_deletion() {
     edge.work().await;
     let (_, view) = edge.call("GET", &read, None).await;
     assert_eq!(view["status"], "succeeded", "{view}");
+    edge.harness.cleanup().await.unwrap();
 }
 
 #[tokio::test]
@@ -309,6 +315,7 @@ async fn an_article_needs_the_extractor() {
     edge.has_analysis("note");
     let (status, body) = edge.call("DELETE", &uri, Some("one")).await;
     assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    edge.harness.cleanup().await.unwrap();
 }
 
 #[tokio::test]
@@ -394,6 +401,7 @@ async fn an_item_without_an_analysis_is_deleted_by_its_capture() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     let (_, again) = edge.call("DELETE", &uri(capture), Some("a")).await;
     assert_eq!(again, first);
+    edge.harness.cleanup().await.unwrap();
 }
 
 #[tokio::test]
@@ -459,6 +467,7 @@ async fn a_new_analysis_is_one_operation_of_knowledge() {
     let (status, _) = edge.call("POST", &uri, Some("three")).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(edge.operations().await.len(), 1);
+    edge.harness.cleanup().await.unwrap();
 }
 
 #[tokio::test]
@@ -520,6 +529,7 @@ async fn a_source_comes_back_with_the_help_of_its_owner() {
     let (status, _) = edge.call("POST", &uri("repository"), None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(github.calls(RESTATEMENTS).len(), asked);
+    edge.harness.cleanup().await.unwrap();
 }
 
 #[tokio::test]
@@ -545,4 +555,28 @@ async fn a_removed_source_and_an_older_analysis_say_so() {
         body["newer_analysis_id"], "019d3d22-7631-74b0-beb2-98bf7619e5c9",
         "{body}"
     );
+    edge.harness.cleanup().await.unwrap();
+}
+
+/// The bot shows the end of the repeat in its own message, so there is no second one.
+#[tokio::test]
+async fn the_bot_follows_a_new_analysis_that_it_asked_for() {
+    for (kind, follows) in [
+        (SessionKind::TelegramMiniApp, true),
+        (SessionKind::Browser, false),
+    ] {
+        let edge = Edge::start_with(kind, &[]).await;
+        edge.has_analysis("article");
+        let uri = format!("/v1/library/items/{ANALYSIS}/reanalysis");
+        edge.knowledge.answer(REANALYSES, TOO_LATE, json!({}));
+        let (status, _) = edge.call("POST", &uri, Some("again")).await;
+        assert_eq!(status, StatusCode::GATEWAY_TIMEOUT);
+        let followed: bool =
+            sqlx::query_scalar("select followed_by_bot from operations.operations")
+                .fetch_one(edge.harness.pool())
+                .await
+                .unwrap();
+        assert_eq!(followed, follows);
+        edge.harness.cleanup().await.unwrap();
+    }
 }

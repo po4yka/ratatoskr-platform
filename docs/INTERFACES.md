@@ -38,6 +38,9 @@ commands; session/device events; scheduled commands; audit records.
   workspace contract `library-search-read-state`.
 - `POST` and `GET /v1/library/questions` and `GET` and `DELETE /v1/library/questions/{question_id}` are the
   questions of a user to the library ([specs/library-questions.md](specs/library-questions.md)).
+- `DELETE /v1/library/items/{analysis_id}`, `DELETE /v1/library/captures/{operation_id}`, `GET /v1/library/removals`,
+  `POST /v1/library/items/{analysis_id}/reanalysis` and `POST /v1/library/sources/{family}/{source_id}/return` delete an
+  item, analyse it again and bring a source back ([specs/library-deletion.md](specs/library-deletion.md)).
 - `/v1/status` reads cached observations only, requires no credential, sets `Cache-Control:
   no-store`, and never exposes operator-health detail or deployment topology.
 - Every `/v1/admin/*` request requires a session and re-checks the live `platform.owner` grant.

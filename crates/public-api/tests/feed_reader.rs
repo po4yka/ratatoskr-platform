@@ -57,6 +57,7 @@ async fn start(stub: &Stub) -> (SocketAddr, tokio::task::JoinHandle<()>) {
     let address = listener.local_addr().unwrap();
     let app = Router::new()
         .route("/internal/feeds/read", post(serve))
+        .route("/internal/library/removed-addresses/check", post(serve))
         .with_state(stub.clone());
     let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     (address, task)
@@ -298,4 +299,29 @@ async fn the_capability_follows_the_last_probe() {
     state.refresh_feed_reader().await;
     assert!(!offered(&state), "the secret is wrong");
     harness.cleanup().await.expect("cleanup");
+}
+
+#[tokio::test]
+async fn the_extractor_says_whether_the_user_deleted_a_page() {
+    let stub = Stub::default();
+    let (address, _task) = start(&stub).await;
+    let reader = client(address, SECRET);
+    let owner = uuid::Uuid::now_v7();
+    let page = "https://example.test/page";
+    for (status, body, expected) in [
+        (StatusCode::OK, json!({"removed": true}), Some(true)),
+        (StatusCode::OK, json!({"removed": false}), Some(false)),
+        // An older extractor deletes nothing, and an address that it refuses was never captured.
+        (StatusCode::NOT_FOUND, json!({}), Some(false)),
+        (StatusCode::BAD_REQUEST, json!({}), Some(false)),
+        (StatusCode::OK, json!({}), None),
+        (StatusCode::SERVICE_UNAVAILABLE, json!({}), None),
+    ] {
+        stub.answer(status, &body);
+        assert_eq!(reader.is_removed(owner, page).await, expected, "{status}");
+    }
+    let question = json!({"tenant": format!("user:{owner}"), "url": page});
+    assert_eq!(stub.asked.lock().unwrap()[0], question);
+    let stranger = client(address, "another-secret-0123456789-0123456789");
+    assert_eq!(stranger.is_removed(owner, page).await, None);
 }

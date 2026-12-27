@@ -117,8 +117,8 @@ Why Edge does this and `ratatoskr-extractor` reads the feeds is in [ADR-0020](..
 |---|---|
 | `known` | It was there before the subscription |
 | `waiting` | It waits for its turn within the bounds of the day |
-| `skipped` | It waited too long for its turn; only the user can capture it |
-| `captured` | It has an operation: `operation_id`, `operation_status` and, after the analysis, `analysis_id` |
+| `skipped` | It waited too long for its turn, or the user [deleted its page](library-deletion.md#automatic-captures); only the user can capture it |
+| `captured` | It has an operation: `operation_id`, `operation_status` and, after the analysis, `analysis_id`. When the item was deleted, `item_removed` is true and there is no `analysis_id` |
 
 - An entry keeps its title and its address and no content. Two entries of one feed with the same address are one.
 - The entries of the first read are `known`, except the newest `capture_newest`, which are `waiting`.
@@ -142,7 +142,9 @@ Why Edge does this and `ratatoskr-extractor` reads the feeds is in [ADR-0020](..
     V29);
   - fewer than 3 captures of entries of the user run;
   - the capture of the user that ended last on this day did not end with `knowledge.analysis.deferred`. Such an end
-    shows that the model budget is used up.
+    shows that the model budget is used up;
+  - no [deletion from the library](library-deletion.md#automatic-captures) holds the captures of the user;
+  - the extractor said that the user did not delete the page.
 - An entry above a bound waits for a later day. After 7 days it is `skipped`.
 - With a bound of 0 only a click captures an entry.
 - `GET /v1/feeds` shows the captures of today and the bound of all feeds. Each subscription shows its own as
@@ -185,15 +187,18 @@ Why Edge does this and `ratatoskr-extractor` reads the feeds is in [ADR-0020](..
 - It always goes to the extractor, also when the link leads to a post of X, Instagram or Threads. A program chose the
   link, as with a webhook. To save such a post in the library of its provider, the user sends its link.
 - The operation holds the key `feed:<entry_id>`. A repeat returns the same operation. When that one failed, was
-  cancelled or does not exist any more, a repeat makes a new one with the key `feed:<entry_id>:<previous operation>`.
+  cancelled, got no analysis for good, lost its item to a [deletion](library-deletion.md) or does not exist any more, a
+  repeat makes a new one with the key `feed:<entry_id>:<previous operation>`.
 - A page that another feed of the user led to is captured once, and both entries show the same operation. Platform
   does not compare it with the links that the user sent.
+- An automatic capture takes an operation without an analysis as it is, so nobody pays for a second try without a
+  click.
 - A capture by a click counts for no bound of the day.
 - A failure raises no notification, because the list of the entries shows it.
   `operations.operations.from_feed` records this when the operation is accepted. The operation is in
   `GET /v1/operations` like every other, and its `origin` is `feed`. For every other operation `origin` is null.
 
-Tests: `crates/feeds/tests/reading.rs`, `crates/feeds/tests/automatic.rs`, `crates/feeds/tests/news.rs`,
+Tests: `crates/feeds/tests/removed.rs`, `crates/feeds/tests/reading.rs`, `crates/feeds/tests/automatic.rs`, `crates/feeds/tests/news.rs`,
 `crates/feeds/tests/opml.rs`, `crates/public-api/tests/feeds.rs`, `crates/public-api/tests/feed_reader.rs`,
 `services/edge/tests/boot_feeds.rs`, `crates/core/tests/config_feeds.rs`,
 `crates/operations/tests/failure_notification.rs`.
