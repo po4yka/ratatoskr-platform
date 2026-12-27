@@ -23,6 +23,7 @@ use sqlx::PgPool;
 
 mod bus;
 mod feeds;
+mod library;
 
 const ROLE: RuntimeRole = RuntimeRole::Edge;
 
@@ -187,6 +188,7 @@ impl platform_http::PublicRoutes for EdgeRoutes {
                 config.operations.stale_after_seconds,
             ),
         ];
+        tasks.push(library::spawn(&state));
         tasks.extend(feeds::spawn(
             database.pool(),
             &state,
