@@ -239,6 +239,25 @@ fn public_item(item: KnowledgeItem) -> Result<LibraryItem, FailureKind> {
     })
 }
 
+/// The payload types of the search, the reader, the tags and the collections.
+pub(crate) fn register(generator: &mut schemars::SchemaGenerator) {
+    generator.subschema_for::<LibraryPage>();
+    generator.subschema_for::<LibraryItem>();
+    generator.subschema_for::<ReplaceReadState>();
+    generator.subschema_for::<ReadStateResource>();
+    generator.subschema_for::<LibraryFavorite>();
+    generator.subschema_for::<crate::library_reader::LibraryAnalysis>();
+    generator.subschema_for::<crate::library_reader::LibraryDocumentPage>();
+    generator.subschema_for::<crate::library_reader::LibrarySourceAnalysis>();
+    generator.subschema_for::<crate::library_organize::LibraryName>();
+    generator.subschema_for::<crate::library_organize::LibraryTag>();
+    generator.subschema_for::<crate::library_organize::LibraryTagPage>();
+    generator.subschema_for::<crate::library_organize::LibraryCollection>();
+    generator.subschema_for::<crate::library_organize::LibraryCollectionPage>();
+    generator.subschema_for::<crate::library_organize::LibraryCollectionItemPage>();
+    generator.subschema_for::<crate::library_organize::PlaceCollectionItem>();
+}
+
 pub(crate) fn truncate(mut value: String, max_chars: usize) -> String {
     let Some((byte_index, _)) = value.char_indices().nth(max_chars) else {
         return value;
@@ -252,6 +271,12 @@ pub(crate) fn no_store(mut response: Response) -> Response {
         .headers_mut()
         .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response
+}
+
+/// Why Knowledge refused a request.
+#[derive(serde::Deserialize)]
+struct Refusal {
+    error: String,
 }
 
 /// The typed loopback client of Knowledge.
@@ -409,7 +434,23 @@ impl<'a> KnowledgeClient<'a> {
             .append_pair("tenant", &format!("user:{user_id}"))
             .append_pair("family", family)
             .append_pair("source_id", &source_id.to_string());
-        self.get(&url).await
+        let request = hyper::Request::get(url.as_str())
+            .body(Body::empty())
+            .map_err(|_| FailureKind::UpstreamUnavailable)?;
+        let refusal = |status, body: &[u8]| {
+            (status == StatusCode::NOT_FOUND).then(|| {
+                match serde_json::from_slice::<Refusal>(body) {
+                    Ok(refusal) if refusal.error == "source_removed" => {
+                        FailureKind::LibrarySourceRemoved
+                    }
+                    _ => FailureKind::NotFound,
+                }
+            })
+        };
+        self.state
+            .gateway
+            .fetch_json_or("knowledge", request, refusal, KNOWLEDGE_RESPONSE_BYTES)
+            .await
     }
 
     /// Read what the models of the installation cost. The caller has checked the owner grant.

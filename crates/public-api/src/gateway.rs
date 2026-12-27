@@ -216,6 +216,25 @@ impl Gateway {
         known: &[(http::StatusCode, FailureKind)],
         max_response_bytes: usize,
     ) -> Result<T, FailureKind> {
+        let refusal = |status, _: &[u8]| {
+            known
+                .iter()
+                .find(|(known, _)| *known == status)
+                .map(|(_, kind)| *kind)
+        };
+        self.fetch_json_or(dependency, request, refusal, max_response_bytes)
+            .await
+    }
+
+    /// [`Self::fetch_json`] for a service whose refusals differ in the body. `refusal` gets the status and
+    /// the body, empty when it is too large, and names the failure of an answer that it knows.
+    pub(crate) async fn fetch_json_or<T: serde::de::DeserializeOwned>(
+        &self,
+        dependency: &'static str,
+        request: hyper::Request<Body>,
+        refusal: impl Fn(http::StatusCode, &[u8]) -> Option<FailureKind>,
+        max_response_bytes: usize,
+    ) -> Result<T, FailureKind> {
         let budget = self.control_budget();
         let max_body = usize::try_from(budget.max_body_bytes)
             .unwrap_or(usize::MAX)
@@ -224,13 +243,14 @@ impl Gateway {
             Duration::from_secs(budget.response_timeout_seconds),
             async {
                 let response = self.request_control(dependency, request).await?;
-                if let Some((_, kind)) = known
-                    .iter()
-                    .find(|(status, _)| *status == response.status())
-                {
-                    return Err(*kind);
-                }
-                if !response.status().is_success() {
+                let status = response.status();
+                if !status.is_success() {
+                    let body = axum::body::to_bytes(Body::new(response.into_body()), max_body)
+                        .await
+                        .unwrap_or_default();
+                    if let Some(kind) = refusal(status, &body) {
+                        return Err(kind);
+                    }
                     tracing::warn!(
                         dependency,
                         class = "invalid_status",

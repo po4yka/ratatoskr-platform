@@ -123,6 +123,64 @@ pub async fn lock_captures(
     Ok(())
 }
 
+/// What a capture says about its item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CapturedItem {
+    /// The source that the capture led to.
+    Source(Family, Uuid),
+    /// The capture did not end yet.
+    Running,
+    /// The capture led to nothing that the library can hold, or its item was deleted.
+    Nothing,
+}
+
+/// The item of the capture `operation_id` of `owner`, also when it has no analysis. A capture of another
+/// user is [`CapturedItem::Nothing`].
+///
+/// # Errors
+///
+/// [`OperationError::Persistence`] if the statement fails.
+pub async fn captured_item(
+    pool: &PgPool,
+    owner: Uuid,
+    operation_id: Uuid,
+) -> Result<CapturedItem, OperationError> {
+    let found: Option<(bool, Option<String>)> = sqlx::query_as(
+        "select o.terminated_at is not null,
+                (select r.target from operations.operation_results r
+                  where r.operation_id = o.operation_id
+                    and split_part(r.target, ':', 1) in ('document', 'social_source')
+                  order by r.recorded_at desc, r.result_id desc limit 1)
+           from operations.operations o
+          where o.operation_id = $1 and o.owner_user_id = $2
+            and o.kind = 'content.capture.submit' and o.item_removed_at is null",
+    )
+    .bind(operation_id)
+    .bind(owner)
+    .fetch_optional(pool)
+    .await
+    .map_err(PersistenceError::Query)?;
+    Ok(match found {
+        None => CapturedItem::Nothing,
+        Some((false, _)) => CapturedItem::Running,
+        Some((true, target)) => target
+            .as_deref()
+            .and_then(source_of)
+            .map_or(CapturedItem::Nothing, |(family, id)| {
+                CapturedItem::Source(family, id)
+            }),
+    })
+}
+
+/// The source that the target of a result names.
+fn source_of(target: &str) -> Option<(Family, Uuid)> {
+    let (kind, id) = target.split_once(':')?;
+    let family = Family::ALL
+        .into_iter()
+        .find(|family| family.captured_as() == Some(kind))?;
+    Some((family, id.parse().ok()?))
+}
+
 /// Store the deletion that `operation_id` carries out. Call it in the transaction that accepts the
 /// operation, after [`lock_captures`], with a `requested_at` from after the lock.
 ///

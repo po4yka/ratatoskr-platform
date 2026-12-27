@@ -43,6 +43,7 @@ fn work(kind: &str) -> &'static str {
         "notes.file.write" => "The change of a note",
         "sites.release.build" => "A site build",
         "github.sync" => "A GitHub synchronization",
+        "library.item.reanalyze" => "The new analysis of an item",
         _ => "An operation",
     }
 }

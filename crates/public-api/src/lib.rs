@@ -52,6 +52,10 @@ mod library_organize_docs;
 pub mod library_questions;
 mod library_questions_docs;
 pub mod library_reader;
+pub mod library_reanalysis;
+pub mod library_removal;
+mod library_removal_docs;
+pub mod library_return;
 pub mod notes;
 pub mod notes_writes;
 pub mod operations;
@@ -144,6 +148,8 @@ pub struct ApiState {
     /// The client for the feed reader of the extractor. Without it a new subscription would wait for
     /// ever, so `POST /v1/feeds` refuses it.
     pub feed_reader: Option<Arc<feed_reader::FeedReaderClient>>,
+    /// Wakes the loop that carries out the deletions from the library.
+    pub library_work: Arc<tokio::sync::Notify>,
     /// The most automatic captures of all feeds of a user on a UTC day (`feeds.daily_captures`).
     pub feeds_daily_captures: i32,
     /// The client and site buckets of the `public` route class (ADR-0017).
@@ -209,6 +215,7 @@ impl ApiState {
             )),
             channel_digests: None,
             feed_reader: None,
+            library_work: Arc::default(),
             feeds_daily_captures: platform_core::config::DEFAULT_FEEDS_DAILY_CAPTURES.into(),
             site_limits: Arc::new(sites::PublicLimits::default()),
             sites_gateway_peer: platform_core::config::DEFAULT_SITES_GATEWAY_PEER,
@@ -313,6 +320,7 @@ struct Endpoint {
 fn table() -> Vec<Endpoint> {
     let mut table = feeds::endpoints();
     table.extend(library_questions::endpoints());
+    table.extend(library_removal::endpoints());
     table.extend(vec![
         Endpoint {
             doc: captures::DOC,
@@ -767,7 +775,9 @@ pub fn surface() -> ApiSurface {
 /// registered fails the document build rather than emitting a dangling reference.
 fn register_schemas(generator: &mut schemars::SchemaGenerator) {
     feeds::register(generator);
+    library::register(generator);
     library_questions::register(generator);
+    library_removal::register(generator);
     site_docs::register(generator);
     service_docs::register(generator);
     generator.subschema_for::<captures::SubmitCapture>();
@@ -827,21 +837,6 @@ fn register_schemas(generator: &mut schemars::SchemaGenerator) {
     generator.subschema_for::<ratatoskr_channel_digest_contracts::ChannelDigestSubscriptionPage>();
     generator.subschema_for::<ratatoskr_channel_digest_contracts::ChannelDigestResultPage>();
     generator.subschema_for::<ratatoskr_channel_digest_contracts::ChannelDigestResultView>();
-    generator.subschema_for::<library::LibraryPage>();
-    generator.subschema_for::<library::LibraryItem>();
-    generator.subschema_for::<library::ReplaceReadState>();
-    generator.subschema_for::<library::ReadStateResource>();
-    generator.subschema_for::<library::LibraryFavorite>();
-    generator.subschema_for::<library_reader::LibraryAnalysis>();
-    generator.subschema_for::<library_reader::LibraryDocumentPage>();
-    generator.subschema_for::<library_reader::LibrarySourceAnalysis>();
-    generator.subschema_for::<library_organize::LibraryName>();
-    generator.subschema_for::<library_organize::LibraryTag>();
-    generator.subschema_for::<library_organize::LibraryTagPage>();
-    generator.subschema_for::<library_organize::LibraryCollection>();
-    generator.subschema_for::<library_organize::LibraryCollectionPage>();
-    generator.subschema_for::<library_organize::LibraryCollectionItemPage>();
-    generator.subschema_for::<library_organize::PlaceCollectionItem>();
     generator.subschema_for::<ratatoskr_operational_contracts::OperationInspectionPage>();
     generator.subschema_for::<ratatoskr_operational_contracts::ScheduleInspectionPage>();
     generator.subschema_for::<ratatoskr_operational_contracts::AuditEventPage>();

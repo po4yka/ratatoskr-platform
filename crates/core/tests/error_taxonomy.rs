@@ -219,6 +219,22 @@ fn the_status_and_retryability_table_is_pinned() {
             "This item has the largest number of tags. Remove one first.",
         ),
         (
+            // Not retryable: the user brings the source back first.
+            FailureKind::LibrarySourceRemoved,
+            StatusCode::NOT_FOUND,
+            "platform.library.source_removed",
+            false,
+            "You deleted this from the library.",
+        ),
+        (
+            // Retryable: the capture ends on its own.
+            FailureKind::LibraryCaptureRunning,
+            StatusCode::CONFLICT,
+            "platform.library.capture_running",
+            true,
+            "This still runs. Delete it when it has ended.",
+        ),
+        (
             // Retryable: the open questions end on their own.
             FailureKind::OpenQuestionLimitReached,
             StatusCode::TOO_MANY_REQUESTS,

@@ -15,6 +15,7 @@ use platform_eventing::Subject;
 use platform_idempotency::{Digest, Outcome};
 use platform_identity::SessionKind;
 use platform_identity::audit::{self, AuditEvent, AuditOutcome};
+use platform_operations::library_deletions::{self, Family, Item};
 use uuid::Uuid;
 
 use crate::{ApiState, Principal};
@@ -63,6 +64,8 @@ pub(crate) enum Companion<'a> {
     SiteEdit(&'a SiteEditRow<'a>),
     /// The file of a capture.
     File(&'a crate::capture_files::CapturedFile<'a>),
+    /// The source that leaves the library.
+    LibraryDeletion(Family, Uuid),
 }
 
 impl Companion<'_> {
@@ -70,10 +73,14 @@ impl Companion<'_> {
         &self,
         transaction: &mut sqlx::PgTransaction<'_>,
         operation_id: Uuid,
+        owner: Uuid,
     ) -> Result<(), FailureKind> {
         match self {
             Self::SiteEdit(row) => record(transaction, operation_id, row).await,
             Self::File(file) => file.record(transaction, operation_id).await,
+            Self::LibraryDeletion(family, source_id) => {
+                delete_from_library(transaction, operation_id, owner, *family, *source_id).await
+            }
         }
     }
 }
@@ -211,7 +218,7 @@ where
 
     if let Some(companion) = companion {
         companion
-            .record(&mut transaction, operation.operation_id)
+            .record(&mut transaction, operation.operation_id, principal.user_id)
             .await?;
     }
 
@@ -273,17 +280,21 @@ fn key_lifetime(state: &ApiState, kind: &str) -> jiff::SignedDuration {
     }
 }
 
-/// Mark a capture that the Telegram bot sent, because the bot shows how it ends (`follow_by_bot`).
+/// Mark the work that the Telegram bot asked for, because the bot shows how it ends (`follow_by_bot`).
 ///
-/// The bot is the only client with this kind of session, and a capture is the only work that it
-/// follows to the end in the chat.
+/// The bot is the only client with this kind of session, and it follows a capture and a new analysis of
+/// an item to the end in the chat.
 async fn mark_bot_capture(
     transaction: &mut sqlx::PgTransaction<'_>,
     principal: &Principal,
     kind: &str,
     operation_id: Uuid,
 ) -> Result<(), FailureKind> {
-    if principal.kind != SessionKind::TelegramMiniApp || kind != crate::captures::OPERATION_KIND {
+    let followed = [
+        crate::captures::OPERATION_KIND,
+        crate::library_reanalysis::REANALYSIS_KIND,
+    ];
+    if principal.kind != SessionKind::TelegramMiniApp || !followed.contains(&kind) {
         return Ok(());
     }
     platform_operations::follow_by_bot(&mut **transaction, operation_id)
@@ -292,6 +303,33 @@ async fn mark_bot_capture(
             tracing::error!(%error, "the operation could not be marked");
             FailureKind::RequestTimeout
         })
+}
+
+/// Store what leaves the library. The time of the request is taken under the lock of the captures, so
+/// each capture of the user is from before the deletion or from after it.
+async fn delete_from_library(
+    transaction: &mut sqlx::PgTransaction<'_>,
+    operation_id: Uuid,
+    owner: Uuid,
+    family: Family,
+    source_id: Uuid,
+) -> Result<(), FailureKind> {
+    let failed = |error: platform_operations::OperationError| {
+        tracing::error!(%error, "the deletion could not be recorded");
+        FailureKind::RequestTimeout
+    };
+    library_deletions::lock_captures(transaction, owner)
+        .await
+        .map_err(|error| failed(error.into()))?;
+    let item = Item {
+        owner,
+        family,
+        source_id,
+        requested_at: jiff::Timestamp::now(),
+    };
+    library_deletions::record(transaction, operation_id, &item)
+        .await
+        .map_err(failed)
 }
 
 /// Write the row of a site edit in the transaction of its operation.

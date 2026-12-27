@@ -653,6 +653,7 @@ fn minted_kinds() -> Vec<String> {
         include_str!("../../public-api/src/notes.rs"),
         include_str!("../../public-api/src/notes_writes.rs"),
         include_str!("../../public-api/src/site_releases.rs"),
+        include_str!("../../public-api/src/library_reanalysis.rs"),
     ] {
         for line in source.lines() {
             let line = line.trim();
@@ -685,6 +686,7 @@ fn every_minted_operation_kind_has_an_authority_row() {
         "notes.connection.connect",
         "notes.file.write",
         "notes.connection.write_mode",
+        "library.item.reanalyze",
     ] {
         assert!(
             kinds.iter().any(|kind| kind == expected),
@@ -700,6 +702,8 @@ fn every_minted_operation_kind_has_an_authority_row() {
     // The schedule kind a service registers at runtime cannot be scanned from Platform's sources.
     assert!(producers_for("channel_digest.schedule.occurrence").is_some());
     assert!(producers_for("github.sync").is_some());
+    // Platform carries this one out itself, so no service may report it.
+    assert!(producers_for(platform_operations::library_deletions::KIND).is_none());
 }
 
 /// The arguments of every `platform_operations::accept(` call in `source`, split at the top level.
@@ -787,6 +791,10 @@ fn every_mint_site_passes_a_lane_for_a_listed_kind() {
         (
             "site releases",
             include_str!("../../public-api/src/site_releases.rs"),
+        ),
+        (
+            "library reanalysis",
+            include_str!("../../public-api/src/library_reanalysis.rs"),
         ),
     ] {
         let literals = source.matches("Intake {").count();
