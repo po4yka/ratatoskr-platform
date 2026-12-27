@@ -239,8 +239,10 @@ async fn a_deletion_is_repeated_until_nothing_is_left() {
     assert_eq!(services.calls().len(), 5);
 
     // A day without an answer. The wait has a bound, and the reaper does not end the operation.
-    let mut services = Services::default();
-    services.answers = Mutex::new(std::iter::repeat_n(false, 200).collect());
+    let services = Services {
+        answers: Mutex::new(std::iter::repeat_n(false, 200).collect()),
+        ..Services::default()
+    };
     let mut tries = 0;
     for minute in 1..=1440 {
         tries += usize::from(

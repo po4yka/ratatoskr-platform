@@ -102,12 +102,12 @@ impl Edge {
         Self::start_with(SessionKind::Browser, routed).await
     }
 
-    async fn start_with(session: SessionKind, routed: &[(&str, &Stub)]) -> Self {
+    async fn start_with(session: SessionKind, others: &[(&str, &Stub)]) -> Self {
         let harness = TestDatabase::create().await.expect("a test database");
         let user = seed_session(harness.pool(), CREDENTIAL, AUDIENCE, session).await;
         let (knowledge, extractor) = (Stub::default(), Stub::default());
         let mut routes = BTreeMap::from([("knowledge".to_owned(), knowledge.serve().await)]);
-        for (name, stub) in routed {
+        for (name, stub) in others {
             routes.insert((*name).to_owned(), stub.serve().await);
         }
         let routes = routes.into_iter().map(|(name, listener)| {
@@ -277,7 +277,7 @@ async fn a_service_that_is_away_only_delays_the_deletion() {
     let (_, body) = edge.call("DELETE", &uri, Some("one")).await;
     let read = format!("/v1/operations/{}", operation_of(&body));
     edge.work().await;
-    assert!(edge.extractor.calls(REMOVALS).is_empty());
+    assert_eq!(edge.extractor.calls(REMOVALS), [] as [Value; 0]);
     let (_, view) = edge.call("GET", &read, None).await;
     assert_eq!(view["status"], "accepted", "{view}");
 
@@ -310,7 +310,7 @@ async fn an_article_needs_the_extractor() {
     edge.has_analysis("article");
     let (status, body) = edge.call("DELETE", &uri, Some("one")).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
-    assert!(edge.operations().await.is_empty());
+    assert_eq!(edge.operations().await.len(), 0);
 
     edge.has_analysis("note");
     let (status, body) = edge.call("DELETE", &uri, Some("one")).await;
@@ -417,14 +417,14 @@ async fn a_new_analysis_is_one_operation_of_knowledge() {
         .answer(REANALYSES, 503, json!({"error": "library_unavailable"}));
     let (status, body) = edge.call("POST", &uri, Some("one")).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
-    assert!(edge.operations().await.is_empty());
+    assert_eq!(edge.operations().await.len(), 0);
 
     edge.knowledge
         .answer(REANALYSES, 202, json!({"operation_id": Uuid::nil()}));
     let (status, body) = edge.call("POST", &uri, Some("one")).await;
     // An operation that Platform does not have cannot be shown.
     assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
-    assert!(edge.operations().await.is_empty());
+    assert_eq!(edge.operations().await.len(), 0);
 
     // Nobody knows whether Knowledge took a request that it answers too late. The same key asks for the
     // same operation again.

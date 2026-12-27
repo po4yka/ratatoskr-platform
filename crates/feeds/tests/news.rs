@@ -81,8 +81,8 @@ async fn read(pool: &PgPool, reader: &impl FeedReader, at: Timestamp, times: usi
 struct Two<'a>(&'a [&'a str], &'a [&'a str]);
 
 impl FeedReader for Two<'_> {
-    async fn is_removed(&self, _: Uuid, _: &str) -> Option<bool> {
-        Some(false)
+    fn is_removed(&self, _: Uuid, _: &str) -> impl Future<Output = Option<bool>> + Send {
+        std::future::ready(Some(false))
     }
 
     fn read(&self, request: ReadRequest<'_>) -> impl Future<Output = ReadOutcome> + Send {
@@ -257,8 +257,8 @@ struct Hostile {
 }
 
 impl FeedReader for Hostile {
-    async fn is_removed(&self, _: Uuid, _: &str) -> Option<bool> {
-        Some(false)
+    fn is_removed(&self, _: Uuid, _: &str) -> impl Future<Output = Option<bool>> + Send {
+        std::future::ready(Some(false))
     }
 
     fn read(&self, request: ReadRequest<'_>) -> impl Future<Output = ReadOutcome> + Send {

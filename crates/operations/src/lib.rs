@@ -98,6 +98,10 @@ pub enum OperationError {
 
 /// The stored operation, before projection.
 #[derive(Debug, Clone)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag is one independent stored fact"
+)]
 pub struct Operation {
     /// Its identity.
     pub operation_id: Uuid,
