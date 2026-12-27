@@ -477,12 +477,18 @@ async fn a_source_comes_back_with_the_help_of_its_owner() {
     edge.knowledge
         .answer(RETURNS, 200, json!({"state": "returned"}));
     let uri = |family: &str| format!("/v1/library/sources/{family}/{SOURCE}/return");
-    let gone = json!({"error": "source_not_found"});
+    let gone = |service: &str| {
+        json!({
+            "code": format!("{service}.library.source_not_found"),
+            "message": "The source does not exist.",
+            "retryable": false,
+        })
+    };
 
     let cases = [
         (200, json!({"state": "stated"}), "requested"),
         (200, json!({"state": "unavailable"}), "not_available"),
-        (404, gone.clone(), "source_gone"),
+        (404, gone("github"), "source_gone"),
         // A version without the route.
         (404, Value::Null, "when_changed"),
         (405, Value::Null, "when_changed"),
@@ -501,22 +507,16 @@ async fn a_source_comes_back_with_the_help_of_its_owner() {
     assert_eq!(returned["tenant"], format!("user:{}", edge.user));
     assert_eq!(returned["family"], "repository");
     assert_eq!(returned["source_id"], SOURCE);
-    github.answer(RESTATEMENTS, 503, Value::Null);
-    let (status, _) = edge.call("POST", &uri("repository"), None).await;
-    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
 
     // One of the social services has the post. Instagram is not connected here.
-    x.answer(RESTATEMENTS, 404, gone.clone());
+    x.answer(RESTATEMENTS, 404, gone("x"));
     threads.answer(RESTATEMENTS, 200, json!({"state": "stated"}));
     let (_, body) = edge.call("POST", &uri("social"), None).await;
     assert_eq!(body["state"], "requested");
-    threads.answer(RESTATEMENTS, 404, gone);
+    threads.answer(RESTATEMENTS, 404, gone("threads"));
     // The post can be one of Instagram, so nobody may say that it is gone.
     let (_, body) = edge.call("POST", &uri("social"), None).await;
     assert_eq!(body["state"], "when_changed");
-    x.answer(RESTATEMENTS, 503, Value::Null);
-    let (status, _) = edge.call("POST", &uri("social"), None).await;
-    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     // No service that could have the note is connected.
     let (_, body) = edge.call("POST", &uri("note"), None).await;
     assert_eq!(body["state"], "when_changed");
@@ -529,6 +529,65 @@ async fn a_source_comes_back_with_the_help_of_its_owner() {
     let (status, _) = edge.call("POST", &uri("repository"), None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(github.calls(RESTATEMENTS).len(), asked);
+    edge.harness.cleanup().await.unwrap();
+}
+
+/// The block has ended by then, so the page of the source no longer offers the return.
+#[tokio::test]
+async fn a_return_goes_on_when_the_service_does_not_answer() {
+    let github = Stub::default();
+    let edge = Edge::start(&[("github", &github)]).await;
+    edge.knowledge
+        .answer(RETURNS, 200, json!({"state": "returned"}));
+    let uri = format!("/v1/library/sources/repository/{SOURCE}/return");
+    let waiting = async || {
+        sqlx::query_scalar::<_, i64>("select count(*) from operations.library_returns")
+            .fetch_one(edge.harness.pool())
+            .await
+            .unwrap()
+    };
+    // The time of the next try has come.
+    let due = async |age: &str| {
+        sqlx::query(
+            "update operations.library_returns
+                set next_attempt_at = next_attempt_at - interval '1 hour',
+                    requested_at = requested_at - $1::interval",
+        )
+        .bind(age)
+        .execute(edge.harness.pool())
+        .await
+        .unwrap();
+        library_removal::run_next(&edge.state).await.unwrap()
+    };
+
+    github.answer(RESTATEMENTS, 503, Value::Null);
+    let (status, body) = edge.call("POST", &uri, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body, json!({"state": "waiting"}));
+    assert!(!library_removal::run_next(&edge.state).await.unwrap());
+    assert_eq!(github.calls(RESTATEMENTS).len(), 1);
+
+    assert!(due("0 hours").await);
+    assert_eq!(waiting().await, 1);
+    github.answer(RESTATEMENTS, 200, json!({"state": "stated"}));
+    assert!(due("0 hours").await);
+    let calls = github.calls(RESTATEMENTS);
+    assert_eq!((calls.len(), waiting().await), (3, 0));
+    assert_eq!(calls[2], calls[0]);
+
+    // An answer at once leaves nothing to do, a day without one ends the tries, and a new deletion too.
+    edge.call("POST", &uri, None).await;
+    assert_eq!(waiting().await, 0);
+    github.answer(RESTATEMENTS, 503, Value::Null);
+    edge.call("POST", &uri, None).await;
+    assert!(!due("25 hours").await);
+    assert_eq!(waiting().await, 0);
+    edge.call("POST", &uri, None).await;
+    edge.has_analysis("repository");
+    let item = format!("/v1/library/items/{ANALYSIS}");
+    let (status, _) = edge.call("DELETE", &item, Some("away")).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    assert_eq!(waiting().await, 0);
     edge.harness.cleanup().await.unwrap();
 }
 

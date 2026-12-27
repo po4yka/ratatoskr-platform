@@ -95,11 +95,15 @@ key gets the same operation, also after the item is gone.
 |---|---|---|
 | `requested` | The service stated the source. It is analysed, which is a paid call | `200` `stated` |
 | `not_available` | The service has the source and does not hand it over now, for example a repository that is not tracked | `200` `unavailable` |
-| `source_gone` | No service has the source | `404` `source_not_found` from each |
+| `source_gone` | No service has the source | `404` with a code that ends with `.library.source_not_found`, from each |
+| `waiting` | The service, or one that can be the owner, does not answer now. Edge asks again | `5xx`, or none within 5 seconds |
 | `when_changed` | A service that can be the owner has no such route or is not configured. The item appears when its content changes | `404` without that code |
 
-- A service that does not answer makes the return `503`, unless another one has the source. The same request again is
-  safe.
+- The block has ended by then, so the page of the source cannot offer the return again. So Edge stores the return in
+  `operations.library_returns` before it asks. It asks again after 10 seconds, then up to 10 minutes apart, for one day.
+  An import of an archive, for example, holds the account for minutes. The row goes with the first answer, whatever it
+  says, and with a new deletion of the source. After a day without an answer the item appears when its content changes.
+- When Knowledge does not answer, the return is `503` and nothing is stored. The same request again is safe.
 - Tags and highlights do not come back.
 - An article has no return. It comes back when the user sends the link or the file again.
 

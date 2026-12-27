@@ -14,6 +14,8 @@ use futures_util::future::join_all;
 use http::StatusCode;
 use http::header::CONTENT_TYPE;
 use platform_core::FailureKind;
+use platform_operations::library_deletions::{Family, Item};
+use platform_operations::{OperationError, library_returns};
 use uuid::Uuid;
 
 use crate::library::{KnowledgeClient, no_store};
@@ -35,6 +37,8 @@ pub enum ReturnState {
     NotAvailable,
     /// The service does not have the source any more.
     SourceGone,
+    /// The service does not answer now. It is asked again for a day, and the item appears after its answer.
+    Waiting,
     /// The service cannot be asked in this version. The source appears when its content changes.
     WhenChanged,
 }
@@ -61,14 +65,44 @@ pub async fn bring_back(
     };
     let returned = async {
         end_block(&state, principal.user_id, family, source_id).await?;
-        restate(&state, principal.user_id, family, source_id)
-            .await
-            .ok_or(FailureKind::UpstreamUnavailable)
+        let item = Item {
+            owner: principal.user_id,
+            family: Family::parse(family.as_str()).ok_or(FailureKind::InvalidRequest)?,
+            source_id,
+            requested_at: jiff::Timestamp::now(),
+        };
+        // The row comes first, so a stop of Edge loses no return.
+        let pool = state.database.pool();
+        stored(library_returns::record(pool, &item).await)?;
+        let Some(answer) = restate(&state, &item).await else {
+            return Ok(ReturnState::Waiting);
+        };
+        stored(library_returns::forget(pool, &item).await)?;
+        Ok(answer)
     };
     match returned.await {
         Ok(state) => no_store(Json(LibrarySourceReturn { state }).into_response()),
         Err(kind) => platform_http::reject(kind),
     }
+}
+
+fn stored(outcome: Result<(), OperationError>) -> Result<(), FailureKind> {
+    outcome.map_err(|error| {
+        tracing::error!(%error, "a return to the library could not be stored");
+        FailureKind::RequestTimeout
+    })
+}
+
+/// Ask again for the return that is due. `false` when none is.
+pub(crate) async fn run_next(state: &ApiState) -> Result<bool, OperationError> {
+    let pool = state.database.pool();
+    let Some(item) = library_returns::claim(pool, jiff::Timestamp::now()).await? else {
+        return Ok(false);
+    };
+    if restate(state, &item).await.is_some() {
+        library_returns::forget(pool, &item).await?;
+    }
+    Ok(true)
 }
 
 /// Let Knowledge take the source again. The same request again changes nothing.
@@ -101,30 +135,24 @@ async fn end_block(
 }
 
 /// The services that can own a source of `family`. The id does not say which one of several it is.
-const fn owners(family: SourceFamily) -> &'static [&'static str] {
+const fn owners(family: Family) -> &'static [&'static str] {
     match family {
-        SourceFamily::Repository => &["github"],
-        SourceFamily::Social => &["x", "instagram", "threads"],
-        SourceFamily::AiArchiveConversation | SourceFamily::AiArchiveProject => {
-            &["chatgpt", "claude"]
-        }
-        SourceFamily::Note => &["notes"],
+        Family::Article => &[],
+        Family::Repository => &["github"],
+        Family::Social => &["x", "instagram", "threads"],
+        Family::AiArchiveConversation | Family::AiArchiveProject => &["chatgpt", "claude"],
+        Family::Note => &["notes"],
     }
 }
 
 /// Ask the owner of the source to state it again. `None` when the request must be made again.
-async fn restate(
-    state: &ApiState,
-    owner: Uuid,
-    family: SourceFamily,
-    source_id: Uuid,
-) -> Option<ReturnState> {
+async fn restate(state: &ApiState, item: &Item) -> Option<ReturnState> {
     let body = serde_json::json!({
-        "owner": owner,
-        "family": family.as_str(),
-        "source_id": source_id,
+        "owner": item.owner,
+        "family": item.family.as_str(),
+        "source_id": item.source_id,
     });
-    let answers = join_all(owners(family).iter().map(|service| {
+    let answers = join_all(owners(item.family).iter().map(|service| {
         let body = &body;
         async move {
             if state.gateway.service_listener(service).is_none() {
@@ -158,7 +186,7 @@ async fn restate(
 #[derive(Default, serde::Deserialize)]
 struct Said {
     state: Option<String>,
-    error: Option<String>,
+    code: Option<String>,
 }
 
 /// What one service said, `None` when it must be asked again.
@@ -166,12 +194,16 @@ fn read_answer(service: &str, status: StatusCode, body: Option<&[u8]>) -> Option
     let said: Said = body
         .and_then(|body| serde_json::from_slice(body).ok())
         .unwrap_or_default();
-    match (status, said.state.as_deref(), said.error.as_deref()) {
-        (StatusCode::OK, Some("stated"), _) => Some(ReturnState::Requested),
-        (StatusCode::OK, Some("unavailable"), _) => Some(ReturnState::NotAvailable),
-        (StatusCode::NOT_FOUND, _, Some("source_not_found")) => Some(ReturnState::SourceGone),
+    // The code of the shared envelope starts with the name of the service.
+    let is_unknown = said
+        .code
+        .is_some_and(|code| code.ends_with(".library.source_not_found"));
+    match (status, said.state.as_deref()) {
+        (StatusCode::OK, Some("stated")) => Some(ReturnState::Requested),
+        (StatusCode::OK, Some("unavailable")) => Some(ReturnState::NotAvailable),
+        (StatusCode::NOT_FOUND, _) if is_unknown => Some(ReturnState::SourceGone),
         // An older version of the service has no such route.
-        (StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED, _, _) => {
+        (StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED, _) => {
             Some(ReturnState::WhenChanged)
         }
         _ => {

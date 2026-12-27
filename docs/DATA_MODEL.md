@@ -27,4 +27,4 @@ The relay deletes a published outbox row after `RATATOSKR__RETENTION__OUTBOX_DAY
 
 **`operations.operations` is swept by nothing.** Operation history is what a user reads, so how long it is kept is a product decision with somebody on the other end of it, and no milestone owns that decision yet. It is named here rather than left to be discovered.
 
-`operations.library_deletions` is swept by nothing either, on purpose: after a restore from an older dump its rows are what deletes the items again.
+`operations.library_deletions` is swept by nothing either, on purpose: after a restore from an older dump its rows are what deletes the items again. `operations.library_returns` holds a return whose service did not answer, for a day at most.

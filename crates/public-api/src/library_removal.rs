@@ -250,18 +250,17 @@ pub async fn removals(
     }
 }
 
-/// Carry out one step of the deletion that is due. `false` when none is.
+/// Carry out one step of the deletion that is due, or else ask again for a return. `false` when neither is.
 ///
 /// # Errors
 ///
 /// [`platform_operations::OperationError`] if a row cannot be read or written.
 pub async fn run_next(state: &ApiState) -> Result<bool, platform_operations::OperationError> {
-    library_deletions::run_next(
-        state.database.pool(),
-        &Services(state),
-        jiff::Timestamp::now(),
-    )
-    .await
+    let now = jiff::Timestamp::now();
+    if library_deletions::run_next(state.database.pool(), &Services(state), now).await? {
+        return Ok(true);
+    }
+    library_return::run_next(state).await
 }
 
 /// Knowledge and the Extractor.

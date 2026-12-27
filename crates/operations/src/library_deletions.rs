@@ -205,6 +205,17 @@ pub async fn record(
     .execute(&mut **transaction)
     .await
     .map_err(PersistenceError::Query)?;
+    // The user does not want the source back any more.
+    sqlx::query(
+        "delete from operations.library_returns
+          where owner_user_id = $1 and family = $2 and source_id = $3",
+    )
+    .bind(item.owner)
+    .bind(item.family.as_str())
+    .bind(item.source_id)
+    .execute(&mut **transaction)
+    .await
+    .map_err(PersistenceError::Query)?;
     Ok(())
 }
 

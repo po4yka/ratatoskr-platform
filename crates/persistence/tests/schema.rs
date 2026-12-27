@@ -84,6 +84,7 @@ async fn the_schema_applies_once_and_tolerates_being_applied_again() {
         "identity.users",
         "operations.operations",
         "operations.library_deletions",
+        "operations.library_returns",
         "platform_ingest.webhook_sources",
         "platform_ingest.feed_usage",
     ] {

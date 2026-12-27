@@ -7489,6 +7489,11 @@
             "type": "string"
           },
           {
+            "const": "waiting",
+            "description": "The service does not answer now. It is asked again for a day, and the item appears after its answer.",
+            "type": "string"
+          },
+          {
             "const": "when_changed",
             "description": "The service cannot be asked in this version. The source appears when its content changes.",
             "type": "string"

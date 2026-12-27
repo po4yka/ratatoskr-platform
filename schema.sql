@@ -1150,6 +1150,34 @@ create index library_deletions_owner_idx
     on operations.library_deletions (owner_user_id, requested_at);
 
 -- ---------------------------------------------------------------------------------------------
+-- library_returns
+-- ---------------------------------------------------------------------------------------------
+
+create table operations.library_returns (
+    owner_user_id   uuid        not null,
+    family          text        not null,
+    source_id       uuid        not null,
+    requested_at    timestamptz not null,
+    attempts        integer     not null default 0,
+    next_attempt_at timestamptz not null,
+
+    primary key (owner_user_id, family, source_id),
+
+    constraint library_returns_family_is_known
+        check (family in ('repository', 'social', 'ai_archive_conversation', 'ai_archive_project',
+                          'note')),
+    constraint library_returns_attempts_are_not_negative
+        check (attempts >= 0)
+);
+
+comment on table operations.library_returns is
+    'One row for each deleted source that its user brought back and whose service did not answer yet. The '
+    'row goes with the answer, with a new deletion of the source, or after a day.';
+
+create index library_returns_due_idx
+    on operations.library_returns (next_attempt_at);
+
+-- ---------------------------------------------------------------------------------------------
 -- operation_errors
 -- ---------------------------------------------------------------------------------------------
 
