@@ -10,10 +10,11 @@
 //! import is the exception: its reports carry no tenant, and Platform's
 //! acceptance record binds the owner, the provider and the producer instead.
 //!
-//! A kind that is not in the table allows no producer. Adding a new operation kind to Platform
-//! therefore fails closed: its reports are rejected until a row names who may send them, and the
-//! test `every_minted_operation_kind_has_an_authority_row` fails first. A listed kind whose
-//! operation recorded no reporter accepts no producer either, and the test
+//! A kind that is not in the table allows no producer. `library.item.delete` has no row on purpose:
+//! Platform itself carries it out ([`crate::library_deletions`]), so no service reports it. Adding a
+//! new operation kind to Platform therefore fails closed: its reports are rejected until a row names
+//! who may send them, and the test `every_minted_operation_kind_has_an_authority_row` fails first.
+//! A listed kind whose operation recorded no reporter accepts no producer either, and the test
 //! `every_mint_site_passes_a_lane_for_a_listed_kind` fails when a mint site passes none.
 //!
 //! What this does not close, recorded in `docs/ARCHITECTURE.md` section 11.2: the subject is still
@@ -62,7 +63,10 @@ const SITES_PRODUCERS: &[&str] = &["ratatoskr-sites"];
 /// The one producer of a scheduled synchronization.
 const GITHUB_PRODUCERS: &[&str] = &["ratatoskr-github"];
 
-/// Every operation kind Platform mints, and who may report for it.
+/// The one producer of a new analysis that a user asked for.
+const KNOWLEDGE_PRODUCERS: &[&str] = &["ratatoskr-knowledge"];
+
+/// Every operation kind Platform mints for another service, and who may report for it.
 ///
 /// `channel_digest.schedule.occurrence` and `github.sync` are the `operation_kind`s that
 /// channel-digests and github register with the scheduler; Platform mints one for each due
@@ -103,6 +107,10 @@ pub const AUTHORITY: &[(&str, Producers)] = &[
     ),
     ("sites.release.build", Producers::Listed(SITES_PRODUCERS)),
     ("github.sync", Producers::Listed(GITHUB_PRODUCERS)),
+    (
+        "library.item.reanalyze",
+        Producers::Listed(KNOWLEDGE_PRODUCERS),
+    ),
 ];
 
 /// The one service that continues the work of another one, as `(kind, second producer)`.

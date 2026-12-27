@@ -3180,6 +3180,7 @@ dependencies = [
  "ratatoskr-operation-contracts",
  "ratatoskr-platform-core",
  "ratatoskr-platform-eventing",
+ "ratatoskr-platform-idempotency",
  "ratatoskr-platform-persistence",
  "ratatoskr-platform-telemetry",
  "ratatoskr-service-runtime",

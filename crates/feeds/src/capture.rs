@@ -28,8 +28,9 @@ pub struct Captured {
 /// Capture one entry because the user asked for it, whatever its state is. `None` when the user has no
 /// such entry.
 ///
-/// A capture that runs or ended with a result is the answer again. One that failed or was cancelled gets
-/// a new operation. The bounds of the day do not hold here: the user asked for one page.
+/// A capture that runs or ended with a result is the answer again. One that failed, was cancelled, got no
+/// analysis for good or was deleted from the library gets a new operation. The bounds of the day do not
+/// hold here: the user asked for one page.
 ///
 /// # Errors
 ///
@@ -161,8 +162,11 @@ pub(crate) async fn capture(
     })
 }
 
-/// The newest operation that captured the page of the entry from any feed of the user, unless it failed
-/// or was cancelled.
+/// The newest operation that captured the page of the entry from any feed of the user, unless it failed,
+/// was cancelled, or its item was deleted from the library.
+///
+/// A click also starts anew when the analysis failed for good. The loop does not: nobody asked for the
+/// second paid call.
 async fn usable(
     connection: &mut PgConnection,
     request: &Request<'_>,
@@ -173,10 +177,17 @@ async fn usable(
            join platform_ingest.feeds f using (feed_id)
            join operations.operations o on o.operation_id = e.operation_id
           where e.url = $1 and f.owner_user_id = $2 and o.status not in ('failed', 'cancelled')
+            and o.item_removed_at is null
+            and not ($3 and exists (select from operations.operation_errors w
+                                     where w.operation_id = o.operation_id
+                                       and w.severity = 'warning' and w.code <> $4
+                                       and w.code like 'knowledge.analysis.%'))
           order by o.accepted_at desc limit 1",
     )
     .bind(request.url)
     .bind(request.owner)
+    .bind(request.session.is_some())
+    .bind(crate::automatic::DEFERRED)
     .fetch_optional(connection)
     .await?;
     let Some(row) = row else {

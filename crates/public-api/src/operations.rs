@@ -87,6 +87,8 @@ pub struct OperationView {
     pub cancellable: bool,
     /// Where the operation came from, null for every origin that has no word here.
     pub origin: Option<OperationOrigin>,
+    /// Whether the item that the capture led to was deleted from the library.
+    pub item_removed: bool,
 }
 
 impl OperationView {
@@ -103,6 +105,7 @@ impl OperationView {
             cancellable: operation.is_cancellable()
                 && !platform_operations::transition::is_terminal(snapshot.status),
             origin: OperationOrigin::of(&operation),
+            item_removed: operation.item_removed,
             snapshot,
         })
     }
@@ -153,6 +156,8 @@ pub struct OperationSummary {
     pub cancellable: bool,
     /// Where the operation came from, null for every origin that has no word here.
     pub origin: Option<OperationOrigin>,
+    /// Whether the item that the capture led to was deleted from the library.
+    pub item_removed: bool,
     /// The correlation identifier that ties this operation to its acceptance request.
     pub correlation_id: String,
     /// When it was accepted.
@@ -259,6 +264,7 @@ impl OperationSummary {
             retryable: operation.retryable,
             cancellable: operation.is_cancellable(),
             origin: OperationOrigin::of(operation),
+            item_removed: operation.item_removed,
             correlation_id: operation.correlation_id.clone(),
             accepted_at: ratatoskr_identifiers::WireTimestamp::from_jiff(operation.accepted_at),
             status_changed_at: ratatoskr_identifiers::WireTimestamp::from_jiff(
@@ -292,7 +298,7 @@ fn is_listable_kind(raw: &str) -> bool {
 }
 
 /// The continuation anchor of one row, as opaque text: acceptance instant then identity.
-fn encode_cursor(accepted_at: jiff::Timestamp, operation_id: Uuid) -> String {
+pub(crate) fn encode_cursor(accepted_at: jiff::Timestamp, operation_id: Uuid) -> String {
     format!("{}.{}", accepted_at.as_microsecond(), operation_id)
 }
 
@@ -300,7 +306,7 @@ fn encode_cursor(accepted_at: jiff::Timestamp, operation_id: Uuid) -> String {
 ///
 /// A forged but well-formed value can only move the window within the caller's own listing, which
 /// any legitimate cursor does too; there is no secret to leak and nothing to sign.
-fn decode_cursor(raw: &str) -> Option<(jiff::Timestamp, Uuid)> {
+pub(crate) fn decode_cursor(raw: &str) -> Option<(jiff::Timestamp, Uuid)> {
     let (micros, identifier) = raw.split_once('.')?;
     let operation_id = Uuid::parse_str(identifier).ok()?;
     let accepted_at = jiff::Timestamp::from_microsecond(micros.parse::<i64>().ok()?).ok()?;

@@ -217,6 +217,9 @@ a partial or unrelated document cannot enable either route family. The cross-rep
 cited passages. `library.ask` appears only while Knowledge takes questions
 ([docs/specs/library-questions.md](docs/specs/library-questions.md)).
 
+A user deletes an item of the library, has it analysed again or brings a deleted source back. Edge repeats a deletion at
+Knowledge and the Extractor until nothing is left ([docs/specs/library-deletion.md](docs/specs/library-deletion.md)).
+
 `notes.vaults` appears while the database is reachable and the deployment routes the notes service
 (`RATATOSKR__GATEWAY__ROUTES__NOTES__*`). The notes service serves no capability document, so the
 name follows the route and not a sample of notes.

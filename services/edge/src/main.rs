@@ -23,6 +23,7 @@ use sqlx::PgPool;
 
 mod bus;
 mod feeds;
+mod library;
 
 const ROLE: RuntimeRole = RuntimeRole::Edge;
 
@@ -174,6 +175,7 @@ impl platform_http::PublicRoutes for EdgeRoutes {
             RegistrationHandler::new(config.scheduling.allowed_registrars.clone()),
             Duration::from_secs(config.retention.outbox_days.saturating_mul(24 * 60 * 60)),
         );
+        let stale_after_seconds = config.operations.stale_after_seconds;
         let mut tasks = vec![
             watcher,
             spawn_observer(
@@ -182,10 +184,8 @@ impl platform_http::PublicRoutes for EdgeRoutes {
                 Arc::clone(&state),
             ),
             spawn_retention(database.pool().clone(), config.retention.clone()),
-            spawn_reconciler(
-                database.pool().clone(),
-                config.operations.stale_after_seconds,
-            ),
+            spawn_reconciler(database.pool().clone(), stale_after_seconds),
+            library::spawn(&state),
         ];
         tasks.extend(feeds::spawn(
             database.pool(),

@@ -21,6 +21,9 @@ use secrecy::{ExposeSecret as _, SecretString};
 use crate::gateway::Gateway;
 
 const READ_PATH: &str = "/internal/feeds/read";
+const REMOVAL_PATH: &str = "/internal/library/removals";
+const REMOVED_PATH: &str = "/internal/library/removed-addresses/check";
+const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 /// The extractor ends a read after 30 seconds.
 const READ_TIMEOUT: Duration = Duration::from_secs(40);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -60,23 +63,39 @@ impl FeedReaderClient {
     /// The probe has no body. The extractor checks the secret first, so `400` says that both are right,
     /// and it reads no feed.
     pub(crate) async fn refresh(&self) {
-        let found = match self.call(Vec::new(), PROBE_TIMEOUT).await {
+        let found = match self.call(READ_PATH, Vec::new(), PROBE_TIMEOUT).await {
             Some((status, _)) => status == StatusCode::BAD_REQUEST,
             None => false,
         };
         self.available.store(found, Ordering::Release);
     }
 
+    /// Ask the extractor to delete a document with its files.
+    pub(crate) async fn remove_document(
+        &self,
+        item: &platform_operations::library_deletions::Item,
+        limit: Duration,
+    ) -> Option<(StatusCode, Option<axum::body::Bytes>)> {
+        let body = serde_json::json!({
+            "tenant": format!("user:{}", item.owner),
+            "document_id": item.source_id,
+            "requested_at": item.requested_at.to_string(),
+        });
+        self.call(REMOVAL_PATH, body.to_string().into_bytes(), limit)
+            .await
+    }
+
     /// The status and the body of one call, or `None` when no answer came in time.
     async fn call(
         &self,
+        path: &str,
         body: Vec<u8>,
         limit: Duration,
     ) -> Option<(StatusCode, Option<axum::body::Bytes>)> {
         let mut bearer =
             HeaderValue::from_str(&format!("Bearer {}", self.secret.expose_secret())).ok()?;
         bearer.set_sensitive(true);
-        let request = hyper::Request::post(format!("http://{}{READ_PATH}", self.listener))
+        let request = hyper::Request::post(format!("http://{}{path}", self.listener))
             .header(AUTHORIZATION, bearer)
             .header(CONTENT_TYPE, "application/json")
             .body(Body::from(body))
@@ -97,7 +116,7 @@ impl FeedReader for FeedReaderClient {
         let Ok(question) = serde_json::to_vec(&question) else {
             return REFUSED;
         };
-        match self.call(question, READ_TIMEOUT).await {
+        match self.call(READ_PATH, question, READ_TIMEOUT).await {
             Some((StatusCode::OK, body)) => body
                 .and_then(|body| serde_json::from_slice::<Answer>(&body).ok())
                 .map_or_else(
@@ -116,6 +135,32 @@ impl FeedReader for FeedReaderClient {
             None => ReadOutcome::ReaderUnavailable,
         }
     }
+
+    async fn is_removed(&self, owner: uuid::Uuid, url: &str) -> Option<bool> {
+        let question = serde_json::json!({"tenant": format!("user:{owner}"), "url": url});
+        let question = question.to_string().into_bytes();
+        let (status, body) = self.call(REMOVED_PATH, question, CHECK_TIMEOUT).await?;
+        match status {
+            StatusCode::OK => serde_json::from_slice::<Removed>(&body?)
+                .ok()
+                .map(|answer| answer.removed),
+            // An extractor without the route deletes nothing, and an address that it does not take was
+            // never captured.
+            StatusCode::NOT_FOUND | StatusCode::BAD_REQUEST | StatusCode::PAYLOAD_TOO_LARGE => {
+                Some(false)
+            }
+            _ => {
+                tracing::debug!(status = status.as_u16(), "the extractor checked no address");
+                None
+            }
+        }
+    }
+}
+
+/// Whether the user deleted a page.
+#[derive(serde::Deserialize)]
+struct Removed {
+    removed: bool,
 }
 
 const REFUSED: ReadOutcome = failed(ReadError::AddressDenied);

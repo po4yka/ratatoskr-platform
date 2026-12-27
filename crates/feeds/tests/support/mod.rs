@@ -7,7 +7,7 @@
     reason = "assertions in a test binary, and each binary uses a part of these helpers"
 )]
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
 
 use jiff::{SignedDuration, Timestamp};
@@ -26,6 +26,8 @@ type Asked = (String, Option<String>, Option<String>);
 pub(crate) struct Fake {
     answers: Mutex<VecDeque<ReadOutcome>>,
     asked: Mutex<Vec<Asked>>,
+    /// What it says about each page that a user can have deleted, `Some(false)` for every other one.
+    removed: Mutex<HashMap<(Uuid, String), Option<bool>>>,
 }
 
 impl Fake {
@@ -33,7 +35,13 @@ impl Fake {
         Self {
             answers: Mutex::new(answers.into_iter().collect()),
             asked: Mutex::default(),
+            removed: Mutex::default(),
         }
+    }
+
+    pub(crate) fn say_removed(&self, owner: Uuid, url: &str, removed: Option<bool>) {
+        let mut answers = self.removed.lock().unwrap();
+        answers.insert((owner, url.to_owned()), removed);
     }
 
     pub(crate) fn asked(&self) -> Vec<Asked> {
@@ -50,6 +58,12 @@ impl FeedReader for Fake {
         ));
         let answer = self.answers.lock().unwrap().pop_front();
         std::future::ready(answer.expect("an answer is prepared for each read"))
+    }
+
+    fn is_removed(&self, owner: Uuid, url: &str) -> impl Future<Output = Option<bool>> + Send {
+        let answers = self.removed.lock().unwrap();
+        let answer = answers.get(&(owner, url.to_owned())).copied();
+        std::future::ready(answer.unwrap_or(Some(false)))
     }
 }
 

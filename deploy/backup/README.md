@@ -220,14 +220,34 @@ configuration archive overwrites `/etc` paths by design.
    exist first, those of the other services included.
 4. [Put the files of the services back](#restore-the-files-of-the-services), while the services are
    still stopped.
-5. Start the services:
+5. When the dump is not the newest one, [repeat the deletions of the library](#repeat-the-deletions-of-the-library).
+6. Start the services:
 
    ```bash
    sudo systemctl enable --now ratatoskr-edge ratatoskr-ingest ratatoskr-scheduler
    ```
 
-6. Remove the temporary decrypted files and identity when the restore is checked. A remote Borg
+7. Remove the temporary decrypted files and identity when the restore is checked. A remote Borg
    export, if there is one, is an additional recovery artifact.
+
+### Repeat the deletions of the library
+
+A dump that is not the newest one has items that a user deleted after it. The newest dump that can be read knows them,
+and its rows contain those of every older one. Decrypt it as `/root/newest.dump`, and run this while the services are
+still stopped:
+
+```bash
+docker exec -i shared-postgres psql -U postgres -d ratatoskr -v ON_ERROR_STOP=1 \
+  -c 'truncate operations.library_deletions'
+sudo sh -c 'docker exec -i shared-postgres pg_restore -U postgres --dbname=ratatoskr --data-only \
+  --schema=operations --table=library_deletions --exit-on-error < /root/newest.dump'
+docker exec -i shared-postgres psql -U postgres -d ratatoskr -v ON_ERROR_STOP=1 -c "
+  update operations.library_deletions
+     set step = 'analyses', attempts = 0, attempted_at = null, reopened_at = now(), next_attempt_at = now()"
+```
+
+After its start Edge asks each service again. What a user captured after the deletion stays. A deleted source that a user
+brought back is deleted again (`docs/specs/library-deletion.md`).
 
 ### Restore the files of the services
 

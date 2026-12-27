@@ -3067,6 +3067,10 @@
             "$ref": "#/components/schemas/WireTimestamp",
             "description": "When Platform saw it first."
           },
+          "item_removed": {
+            "description": "Whether the item that the capture led to was deleted from the library.",
+            "type": "boolean"
+          },
           "operation_id": {
             "description": "The operation of its capture, for `GET /v1/operations/{operation_id}`.",
             "format": "uuid",
@@ -3117,7 +3121,8 @@
           "entry_id",
           "url",
           "first_seen_at",
-          "state"
+          "state",
+          "item_removed"
         ],
         "type": "object"
       },
@@ -4399,6 +4404,14 @@
             "description": "The model of the accepted answer.",
             "type": "string"
           },
+          "newer_analysis_id": {
+            "description": "The analysis that the library shows for the source now, when it is another one.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "provider": {
             "description": "The provider of the accepted answer.",
             "type": "string"
@@ -5031,6 +5044,48 @@
         ],
         "type": "object"
       },
+      "LibraryRemoval": {
+        "description": "A capture of the caller whose item left the library.",
+        "properties": {
+          "operation_id": {
+            "description": "The operation of the capture.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "removed_at": {
+            "$ref": "#/components/schemas/WireTimestamp",
+            "description": "When the item left the library."
+          }
+        },
+        "required": [
+          "operation_id",
+          "removed_at"
+        ],
+        "type": "object"
+      },
+      "LibraryRemovalPage": {
+        "description": "One page of the captures whose item left the library, in the order in which the items left.",
+        "properties": {
+          "items": {
+            "description": "The captures, empty when none came after the cursor.",
+            "items": {
+              "$ref": "#/components/schemas/LibraryRemoval"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "The place after the last entry, or the cursor of the request when the page is empty. It asks for\nwhat comes later, also on another day. Null before the first removal.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "LibrarySourceAnalysis": {
         "description": "The analysis that the library shows for a source.",
         "properties": {
@@ -5054,6 +5109,19 @@
         "required": [
           "analysis_id",
           "analyzed_at"
+        ],
+        "type": "object"
+      },
+      "LibrarySourceReturn": {
+        "description": "The answer after a source may come back.",
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/ReturnState",
+            "description": "When the item appears."
+          }
+        },
+        "required": [
+          "state"
         ],
         "type": "object"
       },
@@ -5919,6 +5987,10 @@
             "description": "The correlation identifier that ties this operation to its acceptance request.",
             "type": "string"
           },
+          "item_removed": {
+            "description": "Whether the item that the capture led to was deleted from the library.",
+            "type": "boolean"
+          },
           "kind": {
             "description": "What work it performs.",
             "type": "string"
@@ -5986,6 +6058,7 @@
           "status",
           "retryable",
           "cancellable",
+          "item_removed",
           "correlation_id",
           "accepted_at",
           "status_changed_at"
@@ -6014,6 +6087,10 @@
               "$ref": "#/components/schemas/ErrorEnvelope"
             },
             "type": "array"
+          },
+          "item_removed": {
+            "description": "Whether the item that the capture led to was deleted from the library.",
+            "type": "boolean"
           },
           "kind": {
             "$ref": "#/components/schemas/OperationKind",
@@ -6113,7 +6190,8 @@
           "correlation_id",
           "accepted_at",
           "status_changed_at",
-          "cancellable"
+          "cancellable",
+          "item_removed"
         ],
         "type": "object",
         "x-ratatoskr-unknown-policy": "preserve"
@@ -7389,6 +7467,36 @@
               "blob"
             ],
             "type": "object"
+          }
+        ]
+      },
+      "ReturnState": {
+        "description": "What the service of the source said about it.",
+        "oneOf": [
+          {
+            "const": "requested",
+            "description": "The service stated the source again. It is analysed and appears in the library.",
+            "type": "string"
+          },
+          {
+            "const": "not_available",
+            "description": "The service has the source and does not hand it over now: a repository that is not tracked, a note\nthat is excluded, a post or a conversation without text. The user can change that there.",
+            "type": "string"
+          },
+          {
+            "const": "source_gone",
+            "description": "The service does not have the source any more.",
+            "type": "string"
+          },
+          {
+            "const": "waiting",
+            "description": "The service does not answer now. It is asked again for a day, and the item appears after its answer.",
+            "type": "string"
+          },
+          {
+            "const": "when_changed",
+            "description": "The service cannot be asked in this version. The source appears when its content changes.",
+            "type": "string"
           }
         ]
       },
@@ -17940,6 +18048,126 @@
         ]
       }
     },
+    "/v1/library/captures/{operation_id}": {
+      "delete": {
+        "description": "Deletes what a capture stored, also when it has no analysis. It is the same deletion as the one of an item, for a capture that ended with a document or a post.",
+        "operationId": "deleteLibraryCapture",
+        "parameters": [
+          {
+            "description": "The operation of the capture.",
+            "in": "path",
+            "name": "operation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A key that the client makes for each click, 1 to 255 characters. The same request again gets the same operation.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptureAccepted"
+                }
+              }
+            },
+            "description": "The operation of the deletion."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No `Idempotency-Key`, the identifier is not a UUID, or a parameter is unknown."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The session does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The capture is absent, stored nothing, was deleted or belongs to another principal."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`platform.library.capture_running`: the capture did not end yet. `platform.request.idempotency_conflict`: this key belongs to another request."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too many requests. `Retry-After` says when to come back.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The capture stored a document, and no extractor is configured."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Delete the item of a capture",
+        "tags": [
+          "library"
+        ]
+      }
+    },
     "/v1/library/collections": {
       "get": {
         "description": "Returns a bounded page of the caller's collections, the last changed first.",
@@ -18687,6 +18915,144 @@
       }
     },
     "/v1/library/items/{analysis_id}": {
+      "delete": {
+        "description": "Deletes the source of the analysis from the library, with every analysis of it, the tags, the highlights and the places in collections. For an article, the page or the file goes too. Nothing is kept for an undo, and the operation cannot be cancelled. The item leaves the library at once in most cases. The operation has the stage `erasing_files` while the files of an article wait for other work of the extractor. What the source service has stays there.",
+        "operationId": "deleteLibraryItem",
+        "parameters": [
+          {
+            "description": "The `analysis_id` of a library item.",
+            "in": "path",
+            "name": "analysis_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A key that the client makes for each click, 1 to 255 characters. The same request again gets the same operation.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptureAccepted"
+                }
+              }
+            },
+            "description": "The operation of the deletion."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No `Idempotency-Key`, the identifier is not a UUID, or a parameter is unknown."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The session does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The analysis is absent, was deleted or belongs to another principal."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`platform.request.idempotency_conflict`: this key belongs to another request."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too many requests. `Retry-After` says when to come back.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge returned an invalid response."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge is unavailable, or the item is an article and no extractor is configured. Nothing was stored."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge exceeded its response budget. Nothing was stored."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Delete an item from the library",
+        "tags": [
+          "library"
+        ]
+      },
       "get": {
         "description": "Returns one accepted analysis of the authenticated principal with its citations. The cited blocks are in the document of the same analysis.",
         "operationId": "readLibraryAnalysis",
@@ -19119,6 +19485,146 @@
           }
         ],
         "summary": "Replace one library item's read state",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/v1/library/items/{analysis_id}/reanalysis": {
+      "post": {
+        "description": "Makes a new analysis from the text that the library has. Each one is a paid call of a model. The old analysis stays until the new one is accepted, and the new one takes its tags, highlights, places in collections, read state and favorite. The operation ends with the result `knowledge.analysis`, or fails with one `knowledge.reanalysis.*` code, for example `limit_reached`. While a new analysis of the source is on its way, the answer is its operation.",
+        "operationId": "reanalyzeLibraryItem",
+        "parameters": [
+          {
+            "description": "The `analysis_id` of a library item.",
+            "in": "path",
+            "name": "analysis_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A key that the client makes for each click, 1 to 255 characters. The same request again gets the same operation.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptureAccepted"
+                }
+              }
+            },
+            "description": "The operation that ends with the new analysis."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "No `Idempotency-Key`, the identifier is not a UUID, or a parameter is unknown."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The session does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The analysis is absent, was deleted or belongs to another principal."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "`platform.request.idempotency_conflict`: this key belongs to another request."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too many requests. `Retry-After` says when to come back.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge returned an invalid response. Send the same request again with the same key."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge is unavailable or makes no analyses now. Nothing was started."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge exceeded its response budget. Send the same request again with the same key."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Analyse an item again",
         "tags": [
           "library"
         ]
@@ -19813,6 +20319,96 @@
         ]
       }
     },
+    "/v1/library/removals": {
+      "get": {
+        "description": "Returns the captures of the caller whose item left the library, in the order in which the items left. A client that shows captures keeps `next_cursor` and asks with it for what is new. No entry comes before a cursor that was given out.",
+        "operationId": "listLibraryRemovals",
+        "parameters": [
+          {
+            "description": "The `next_cursor` of the last answer, unchanged. Absent for the first page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size from 1 through 100; defaults to 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryRemovalPage"
+                }
+              }
+            },
+            "description": "One page. An empty one says that nothing is new."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A parameter is wrong or unknown."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The session does not authenticate here."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too many requests. `Retry-After` says when to come back.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "List the captures whose item was deleted",
+        "tags": [
+          "library"
+        ]
+      }
+    },
     "/v1/library/search": {
       "get": {
         "description": "Returns a bounded page owned by the authenticated principal. Tenant identity is derived by Edge and cannot be supplied by the caller.",
@@ -20007,7 +20603,7 @@
                 }
               }
             },
-            "description": "The source has no analysis yet or never gets one, is absent, or belongs to another principal."
+            "description": "`platform.library.source_removed`: the caller deleted the source from the library, and it stays out. `platform.resource.not_found`: the source has no analysis yet or never gets one, is absent, or belongs to another principal."
           },
           "502": {
             "content": {
@@ -20049,6 +20645,136 @@
           }
         ],
         "summary": "Find the analysis of a source",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/v1/library/sources/{family}/{source_id}/return": {
+      "post": {
+        "description": "Lets a source into the library again that the caller deleted, and asks its service to state it again. The analysis is a new paid call, and the tags and highlights of the old one do not come back. The same request again is safe. An article comes back when its page or file is sent again.",
+        "operationId": "returnLibrarySource",
+        "parameters": [
+          {
+            "description": "What `source_id` names: `repository`, `social`, `ai_archive_conversation`, `ai_archive_project` or `note`.",
+            "in": "path",
+            "name": "family",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The identity of the source at its service.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibrarySourceReturn"
+                }
+              }
+            },
+            "description": "The source may come back, and `state` says when it does."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The family is unknown or `article`, the identifier is not a UUID, or a parameter is unknown."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The session does not authenticate here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The caller never deleted this source."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too many requests. `Retry-After` says when to come back.",
+            "headers": {
+              "Retry-After": {
+                "description": "The whole seconds after which the same request passes. Absent when Edge does not know the time.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge returned an invalid response."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge is unavailable. Nothing was stored. Send the same request again."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Knowledge exceeded its response budget. Send the same request again."
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          },
+          {
+            "browserSessionCookie": []
+          }
+        ],
+        "summary": "Bring a deleted source back",
         "tags": [
           "library"
         ]

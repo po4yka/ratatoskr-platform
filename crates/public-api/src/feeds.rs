@@ -216,6 +216,8 @@ pub struct FeedEntry {
     pub operation_id: Option<Uuid>,
     /// The status of that operation. A failed or cancelled capture can be requested again.
     pub operation_status: Option<OperationStatus>,
+    /// Whether the item that the capture led to was deleted from the library.
+    pub item_removed: bool,
     /// The item of the library that the capture led to.
     pub analysis_id: Option<Uuid>,
 }
@@ -620,6 +622,7 @@ impl From<platform_feeds::Entry> for FeedEntry {
             },
             operation_id: entry.operation_id,
             operation_status: entry.operation_status,
+            item_removed: entry.item_removed,
             analysis_id: entry.analysis_id,
         }
     }

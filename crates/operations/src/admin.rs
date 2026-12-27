@@ -59,6 +59,7 @@ where
                 operation.status, operation.stage, operation.progress_percent,
                 operation.correlation_id, operation.reporter, operation.retryable,
                 operation.held_by_platform, operation.from_feed,
+                operation.item_removed_at is not null as item_removed,
                 operation.cancellation_requested_at, operation.accepted_at,
                 operation.status_changed_at, operation.terminated_at,
                 failure.code as failure_code

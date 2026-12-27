@@ -76,7 +76,8 @@ Tests: `crates/public-api/src/sent_links.rs`, `crates/public-api/tests/capture.r
   A phone keeps a capture for up to 30 days while the server is away. A repeat with the same body returns the
   original operation and sends no command, also when that operation has ended. On `/v1/captures` the
   same body means the same bytes.
-- When the operation does not exist any more, its key is gone too, and a repeat is a new capture.
+- When the operation does not exist any more, or its item was [deleted from the library](library-deletion.md), its key is
+  gone too, and a repeat is a new capture.
 - The event identifier of a webhook, which names a capture too, is known for 31 days. The key of any other command
   is known for 24 hours.
 - After that time the operation gives its key back, and a repeat is a new operation with a new command. Two such

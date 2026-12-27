@@ -39,6 +39,7 @@ tracing.workspace   = true
 ratatoskr-service-runtime.workspace = true
 tokio-util.workspace = true
 ratatoskr-platform-eventing = { workspace = true, features = ["test-support"] }
+ratatoskr-platform-idempotency.workspace = true
 ratatoskr-platform-persistence = { workspace = true, features = ["test-support"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "sync"] }
 async-nats.workspace = true

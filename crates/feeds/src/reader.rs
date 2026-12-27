@@ -9,6 +9,11 @@ pub trait FeedReader: Send + Sync {
     /// Read one feed. A failure is an answer too, so this has no error. The call ends within
     /// [`LEASE`](crate::LEASE).
     fn read(&self, request: ReadRequest<'_>) -> impl Future<Output = ReadOutcome> + Send;
+
+    /// Whether `owner` deleted the page at `url` from the library. `None` when the service does not answer
+    /// now.
+    fn is_removed(&self, owner: uuid::Uuid, url: &str)
+    -> impl Future<Output = Option<bool>> + Send;
 }
 
 /// One read.

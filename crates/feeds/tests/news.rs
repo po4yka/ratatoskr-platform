@@ -81,6 +81,10 @@ async fn read(pool: &PgPool, reader: &impl FeedReader, at: Timestamp, times: usi
 struct Two<'a>(&'a [&'a str], &'a [&'a str]);
 
 impl FeedReader for Two<'_> {
+    fn is_removed(&self, _: Uuid, _: &str) -> impl Future<Output = Option<bool>> + Send {
+        std::future::ready(Some(false))
+    }
+
     fn read(&self, request: ReadRequest<'_>) -> impl Future<Output = ReadOutcome> + Send {
         std::future::ready(if request.address == "https://one.test/feed" {
             titled("One", self.0)
@@ -253,6 +257,10 @@ struct Hostile {
 }
 
 impl FeedReader for Hostile {
+    fn is_removed(&self, _: Uuid, _: &str) -> impl Future<Output = Option<bool>> + Send {
+        std::future::ready(Some(false))
+    }
+
     fn read(&self, request: ReadRequest<'_>) -> impl Future<Output = ReadOutcome> + Send {
         std::future::ready(if self.again && request.address.contains("stop") {
             ReadOutcome::Failed {

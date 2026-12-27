@@ -24,6 +24,7 @@ pub use crate::notes_conflicts::NotesConflictProjection;
 pub use crate::notify::{Notice, follow_by_bot, mark_from_feed, raise};
 pub use crate::projection::ProgressProjection;
 pub use crate::stage::StatusReport;
+pub use crate::withdraw::withdraw;
 use ratatoskr_error_contracts::{ErrorEnvelope, WarningEnvelope};
 use ratatoskr_identifiers::{EntityRef, Extensions, OperationId, TenantRef, UserId, WireTimestamp};
 use ratatoskr_operation_contracts::{
@@ -39,6 +40,8 @@ mod admin;
 pub mod archive;
 pub mod authority;
 pub mod cancel;
+pub mod library_deletions;
+pub mod library_returns;
 pub mod list;
 pub mod notes;
 pub mod notes_conflicts;
@@ -47,6 +50,7 @@ pub mod projection;
 pub mod reconcile;
 mod stage;
 pub mod transition;
+mod withdraw;
 
 /// A refusal that is an expected outcome rather than a fault.
 #[derive(Debug, thiserror::Error)]
@@ -95,6 +99,10 @@ pub enum OperationError {
 
 /// The stored operation, before projection.
 #[derive(Debug, Clone)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag is one independent stored fact"
+)]
 pub struct Operation {
     /// Its identity.
     pub operation_id: Uuid,
@@ -119,6 +127,8 @@ pub struct Operation {
     pub held_by_platform: bool,
     /// Whether it is the capture of an entry of a feed.
     pub from_feed: bool,
+    /// Whether the item that it captured left the library.
+    pub item_removed: bool,
     /// When the owner asked for the work to stop, if it was asked. A request, not a state: the
     /// operation reaches `cancelled` only when its owning service confirms it stopped.
     pub cancellation_requested_at: Option<jiff::Timestamp>,
@@ -245,6 +255,7 @@ where
         retryable: false,
         held_by_platform: false,
         from_feed: false,
+        item_removed: false,
         cancellation_requested_at: None,
         accepted_at: now,
         status_changed_at: now,
@@ -267,6 +278,7 @@ where
     let row = sqlx::query(
         "select operation_id, owner_user_id, kind, status, stage, progress_percent,
                 correlation_id, reporter, retryable, held_by_platform, from_feed,
+                item_removed_at is not null as item_removed,
                 cancellation_requested_at,
                 accepted_at, status_changed_at, terminated_at
            from operations.operations where operation_id = $1",

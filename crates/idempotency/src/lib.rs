@@ -276,6 +276,41 @@ async fn decide(
     })
 }
 
+/// The operation of an equal request that was accepted already, for a handler that must ask another
+/// service before it can reserve the key. That service can give another answer after the first request.
+///
+/// # Errors
+///
+/// [`PersistenceError::Query`] if the statement fails.
+pub async fn replayed<'e, E>(
+    executor: E,
+    owner_user_id: Uuid,
+    route: &str,
+    operation_kind: &str,
+    key: Digest,
+    fingerprint: Digest,
+    now: jiff::Timestamp,
+) -> Result<Option<Uuid>, PersistenceError>
+where
+    E: PgExecutor<'e>,
+{
+    let operation: Option<Option<Uuid>> = sqlx::query_scalar(
+        "select operation_id from operations.idempotency_records
+          where owner_user_id = $1 and route = $2 and operation_kind = $3 and key_hash = $4
+            and request_fingerprint = $5 and expires_at > $6 and completed_at is not null",
+    )
+    .bind(owner_user_id)
+    .bind(route)
+    .bind(operation_kind)
+    .bind(key.as_bytes().as_slice())
+    .bind(fingerprint.as_bytes().as_slice())
+    .bind(to_offset(now))
+    .fetch_optional(executor)
+    .await
+    .map_err(PersistenceError::Query)?;
+    Ok(operation.flatten())
+}
+
 /// Record the answer, so a later retry replays it.
 ///
 /// Called in the same transaction as the work it describes.

@@ -1,5 +1,6 @@
 //! Edge as a process, with a stub in the place of the feed reader of `ratatoskr-extractor`: it offers the
-//! feeds, reads a new subscription by itself and captures the entry that the user asked for.
+//! feeds, reads a new subscription by itself, captures the entry that the user asked for and carries out a
+//! deletion from the library.
 
 #![cfg(unix)]
 #![allow(
@@ -43,7 +44,7 @@ fn an_edge_with_a_feed_reader_reads_feeds_and_captures_entries() {
     reader.set_nonblocking(true).expect("a listener to poll");
     let stop = AtomicBool::new(false);
 
-    let (offered, feed, captured, told) = std::thread::scope(|scope| {
+    let (offered, feed, captured, told, deleted) = std::thread::scope(|scope| {
         scope.spawn(|| {
             while !stop.load(Ordering::Relaxed) {
                 match reader.accept() {
@@ -71,7 +72,8 @@ fn an_edge_with_a_feed_reader_reads_feeds_and_captures_entries() {
             });
             let (feed, captured) = runtime.block_on(follow(&database));
             let told = runtime.block_on(told(&database));
-            (offered, Some(feed), captured, told)
+            let deleted = runtime.block_on(deleted(&database));
+            (offered, Some(feed), captured, told, deleted)
         });
         terminate(&child);
         child.wait().expect("waiting for edge");
@@ -85,6 +87,7 @@ fn an_edge_with_a_feed_reader_reads_feeds_and_captures_entries() {
     assert_eq!(feed, Some(FeedState::Active));
     assert_eq!(captured, 1, "only the newest entry was asked for");
     assert!(told, "the user hears of the entry on the next day");
+    assert!(deleted, "the deletion is carried out");
 }
 
 /// Subscribe, and wait until Edge read the feed and captured the entry.
@@ -148,7 +151,32 @@ async fn told(database: &TestDatabase) -> bool {
     false
 }
 
-/// Answer one request as `POST /internal/feeds/read` does.
+/// Store the deletion of an article that Knowledge deleted already, and wait for the extractor.
+async fn deleted(database: &TestDatabase) -> bool {
+    let pool = database.pool();
+    sqlx::query(
+        "insert into operations.library_deletions
+             (operation_id, owner_user_id, family, source_id, requested_at, step, next_attempt_at)
+         select gen_random_uuid(), user_id, 'article', gen_random_uuid(), now(), 'files', now()
+           from identity.users",
+    )
+    .execute(pool)
+    .await
+    .expect("a deletion");
+    for _ in 0..100 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let step: String = sqlx::query_scalar("select step from operations.library_deletions")
+            .fetch_one(pool)
+            .await
+            .expect("the deletion");
+        if step == "done" {
+            return true;
+        }
+    }
+    false
+}
+
+/// Answer one request as the internal routes of the extractor do.
 fn answer(mut stream: TcpStream) {
     stream.set_nonblocking(false).expect("a blocking stream");
     stream
@@ -156,7 +184,7 @@ fn answer(mut stream: TcpStream) {
         .expect("a bounded read");
     let mut request = Vec::new();
     let mut chunk = [0_u8; 1024];
-    let body = loop {
+    let (head, body) = loop {
         match stream.read(&mut chunk) {
             Ok(read) if read > 0 => request.extend(chunk.iter().take(read)),
             _ => return,
@@ -166,7 +194,6 @@ fn answer(mut stream: TcpStream) {
             continue;
         };
         let head = head.to_ascii_lowercase();
-        assert!(head.starts_with("post /internal/feeds/read "), "{head}");
         assert!(head.contains(&format!("authorization: bearer {SECRET}")));
         let length = head
             .lines()
@@ -174,12 +201,17 @@ fn answer(mut stream: TcpStream) {
             .and_then(|length| length.parse().ok())
             .unwrap_or(0);
         if body.len() >= length {
-            break body.to_owned();
+            break (head, body.to_owned());
         }
     };
     let (status, answer) = if body.is_empty() {
         ("400 Bad Request", r#"{"error":"invalid_request"}"#)
+    } else if head.starts_with("post /internal/library/removals ") {
+        ("200 OK", r#"{"state":"removed"}"#)
+    } else if head.starts_with("post /internal/library/removed-addresses/check ") {
+        ("200 OK", r#"{"removed":false}"#)
     } else {
+        assert!(head.starts_with("post /internal/feeds/read "), "{head}");
         ("200 OK", FEED)
     };
     let answer = format!(

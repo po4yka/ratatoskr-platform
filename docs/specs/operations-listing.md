@@ -32,5 +32,5 @@
 ## Rows
 
 - A row has `operation_id`, `kind`, `status`, `stage`, `progress_percent`, `retryable`, `correlation_id`,
-  `accepted_at`, `status_changed_at` and `terminated_at`.
+  `accepted_at`, `status_changed_at`, `terminated_at` and `item_removed`.
 - A row never carries results, errors or warnings. `GET /v1/operations/{operation_id}` returns those.

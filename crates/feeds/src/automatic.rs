@@ -1,11 +1,12 @@
 //! The captures without a further step, and what a day has room for.
 
 use jiff::{SignedDuration, Timestamp};
+use platform_operations::library_deletions;
 use sqlx::{PgConnection, PgPool, Row as _};
 use uuid::Uuid;
 
 use crate::capture::{Request, capture};
-use crate::{FeedError, lock_owner, to_offset};
+use crate::{FeedError, FeedReader, lock_owner, to_offset};
 
 /// The captures of one user from feeds that may run at a time.
 ///
@@ -15,16 +16,17 @@ const MAX_RUNNING: i64 = 3;
 /// How long an entry waits for its turn.
 const LONGEST_WAIT: SignedDuration = SignedDuration::from_hours(7 * 24);
 /// The warning of a capture whose analysis comes later.
-const DEFERRED: &str = "knowledge.analysis.deferred";
+pub(crate) const DEFERRED: &str = "knowledge.analysis.deferred";
 
 /// Capture entries that wait, the newest first, as far as the bounds allow. It returns how many captures
-/// it began.
+/// it began. A page that the user deleted from the library is skipped, and `reader` knows those pages.
 ///
 /// # Errors
 ///
 /// [`FeedError`] if a row cannot be read or written. What was captured before the error stays.
 pub async fn capture_waiting(
     pool: &PgPool,
+    reader: &impl FeedReader,
     daily_captures: i32,
     now: Timestamp,
 ) -> Result<usize, FeedError> {
@@ -40,50 +42,60 @@ pub async fn capture_waiting(
     .await?;
     let mut captured = 0;
     for owner in owners {
-        while let Some(new) = capture_next(pool, owner, daily_captures, now).await? {
+        while let Some(new) = capture_next(pool, reader, owner, daily_captures, now).await? {
             captured += usize::from(new);
         }
     }
     Ok(captured)
 }
 
-/// Capture the next entry of `owner`. `None` when nothing waits or a bound is reached, `Some(false)` when
-/// the entry took the operation that captured its page already.
+/// Capture the next entry of `owner`. `None` when nothing waits, a bound is reached or nobody can say
+/// whether the user deleted the page. `Some(false)` when the entry took the operation that captured its
+/// page already, or when the user deleted the page and the entry is skipped.
 async fn capture_next(
     pool: &PgPool,
+    reader: &impl FeedReader,
     owner: Uuid,
     daily_captures: i32,
     now: Timestamp,
 ) -> Result<Option<bool>, FeedError> {
-    let today = to_offset(now).date();
-    let mut transaction = pool.begin().await?;
-    lock_owner(&mut transaction, owner).await?;
-    if !has_room(&mut transaction, owner, daily_captures, now).await? {
-        return Ok(None);
-    }
-    let entry = sqlx::query(
-        "select e.entry_id, e.url, f.feed_id
-           from platform_ingest.feed_entries e join platform_ingest.feeds f using (feed_id)
-          where f.owner_user_id = $1 and e.state = 'waiting'
-            and f.paused_reason is distinct from 'user'
-            and (f.captures_day is distinct from $2 or f.captures_count < f.daily_captures)
-          order by e.entry_id desc limit 1",
-    )
-    .bind(owner)
-    .bind(today)
-    .fetch_optional(&mut *transaction)
-    .await?;
-    let Some(entry) = entry else {
+    let mut connection = pool.acquire().await?;
+    let Some(next) = next_entry(&mut connection, owner, daily_captures, now).await? else {
         return Ok(None);
     };
-    let url: String = entry.try_get("url")?;
+    drop(connection);
+    // Outside a transaction, because another service answers.
+    let Some(removed) = reader.is_removed(owner, &next.url).await else {
+        return Ok(None);
+    };
+    let mut transaction = pool.begin().await?;
+    lock_owner(&mut transaction, owner).await?;
+    if removed {
+        sqlx::query(
+            "update platform_ingest.feed_entries set state = 'skipped'
+              where entry_id = $1 and state = 'waiting'",
+        )
+        .bind(next.entry_id)
+        .execute(&mut *transaction)
+        .await?;
+        transaction.commit().await?;
+        return Ok(Some(false));
+    }
+    // What changed since the question: a deletion, a click or a pause.
+    let Some(entry) = next_entry(&mut transaction, owner, daily_captures, now)
+        .await?
+        .filter(|entry| entry.entry_id == next.entry_id)
+    else {
+        return Ok(None);
+    };
+    let today = to_offset(now).date();
     let captured = capture(
         &mut transaction,
         &Request {
             owner,
             session: None,
-            entry_id: entry.try_get("entry_id")?,
-            url: &url,
+            entry_id: entry.entry_id,
+            url: &entry.url,
             previous: None,
             correlation: &platform_telemetry::correlation::mint_correlation().to_string(),
         },
@@ -97,7 +109,7 @@ async fn capture_next(
                     captures_day = $2
               where feed_id = $1",
         )
-        .bind(entry.try_get::<Uuid, _>("feed_id")?)
+        .bind(entry.feed_id)
         .bind(today)
         .execute(&mut *transaction)
         .await?;
@@ -115,6 +127,49 @@ async fn capture_next(
     }
     transaction.commit().await?;
     Ok(Some(captured.new))
+}
+
+/// An entry whose turn it is.
+struct Next {
+    entry_id: Uuid,
+    feed_id: Uuid,
+    url: String,
+}
+
+/// The entry of `owner` that may be captured now. `None` also while a deletion of the user is open: the
+/// answer about a page can change with it.
+async fn next_entry(
+    connection: &mut PgConnection,
+    owner: Uuid,
+    daily_captures: i32,
+    now: Timestamp,
+) -> Result<Option<Next>, FeedError> {
+    if !has_room(connection, owner, daily_captures, now).await?
+        || library_deletions::holds_captures(connection, owner, now, now).await?
+    {
+        return Ok(None);
+    }
+    let entry = sqlx::query(
+        "select e.entry_id, e.url, f.feed_id
+           from platform_ingest.feed_entries e join platform_ingest.feeds f using (feed_id)
+          where f.owner_user_id = $1 and e.state = 'waiting'
+            and f.paused_reason is distinct from 'user'
+            and (f.captures_day is distinct from $2 or f.captures_count < f.daily_captures)
+          order by e.entry_id desc limit 1",
+    )
+    .bind(owner)
+    .bind(to_offset(now).date())
+    .fetch_optional(connection)
+    .await?;
+    entry
+        .map(|entry| {
+            Ok(Next {
+                entry_id: entry.try_get("entry_id")?,
+                feed_id: entry.try_get("feed_id")?,
+                url: entry.try_get("url")?,
+            })
+        })
+        .transpose()
 }
 
 /// Whether one more capture may begin: the day has room, not too many run, and the last capture of the

@@ -43,6 +43,7 @@ they show the same parameters, response type and errors.
   `contract_version`. The OpenAPI document lists their fields. A client escapes every text of a result.
 - `tags` is a list of `{tag_id, name}` by name. `tags`, `read_state` and `favorite` are what the caller set on this
   analysis.
+- `newer_analysis_id` is there when the library shows another analysis for the source now.
 - A citation is `{path, block_id}`: a JSON Pointer into `result` and a block of the document.
 - Edge leaves out the owner context and the versions of the prompt and of the context builder.
 
@@ -81,6 +82,9 @@ a source service to the analysis that search shows for it now.
   that is not a UUID and a parameter are `400` (`platform.request.invalid`), and Edge does not call Knowledge.
 - A source without an analysis, one whose analysis waits for a budget or an operator, one of another user and a missing
   one get the same `404` (`platform.resource.not_found`).
+- A source that the caller deleted gets `404` with `platform.library.source_removed`.
+
+The deletion of an item, a new analysis and the return of a source are in [library-deletion.md](library-deletion.md).
 
 ## Read state
 
@@ -116,7 +120,7 @@ Every route needs a session, and every answer has `Cache-Control: no-store`.
 | `DELETE /v1/library/collections/{collection_id}` | deletes the collection and its list of items | `204` |
 | `PUT`, `DELETE /v1/library/collections/{collection_id}/items/{analysis_id}` | places an analysis in the collection, or takes it out | `204` |
 
-- No route here deletes or changes an analysis.
+- No route of this table deletes or changes an analysis.
 - A list takes `limit` (1 to 100, default 25) and `offset`, and answers `items`, `limit`, `offset` and `has_more`.
 - A name is trimmed. A tag has 1 to 128 characters, a collection 1 to 256, and U+0000 is not valid. A name is unique for
   the caller without regard to case. A used name is `409 platform.library.name_taken`, and nothing is merged. So a

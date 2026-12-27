@@ -64,6 +64,7 @@ where
     let rows = sqlx::query(
         "select operation_id, owner_user_id, kind, status, stage, progress_percent,
                 correlation_id, reporter, retryable, held_by_platform, from_feed,
+                item_removed_at is not null as item_removed,
                 cancellation_requested_at,
                 accepted_at, status_changed_at, terminated_at
            from operations.operations

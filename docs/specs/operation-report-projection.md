@@ -69,6 +69,7 @@ and the ingress subject with the stored operation.
 | `notes.connection.connect`, `notes.file.write`, `notes.connection.write_mode` | `ratatoskr-notes` |
 | `sites.release.build` | `ratatoskr-sites` |
 | `github.sync` | `ratatoskr-github` |
+| `library.item.reanalyze` | `ratatoskr-knowledge` |
 | `ai_archive.import` | the producer of the bound provider |
 | `social_export.import` | `ratatoskr-instagram`, `ratatoskr-threads` |
 
@@ -76,8 +77,8 @@ and the ingress subject with the stored operation.
 - `tenant_id` must be present and equal `user:<owner>` of the operation.
 - For every kind but `ai_archive.import`, the producer must also equal the `reporter` that the operation
   recorded. An operation without a reporter accepts no report.
-- One second producer is allowed: `ratatoskr-knowledge`, only for a `content.capture.submit`, whichever service it was
-  dispatched to. It is never a recorded reporter itself.
+- One second producer is allowed: `ratatoskr-knowledge`, for a `content.capture.submit`, whichever service it was
+  dispatched to. It is the recorded reporter only of a `library.item.reanalyze`.
 
 ### The recorded reporter
 
@@ -91,6 +92,7 @@ that the kind does not list, and then records no operation.
 | Channel-digest routes | `ratatoskr-channel-digests` |
 | Notes connect, write and write-mode routes | `ratatoskr-notes` |
 | Site build | `ratatoskr-sites` |
+| [New analysis of an item](library-deletion.md#a-new-analysis) | `ratatoskr-knowledge` |
 | Scheduled occurrence | the `service_name` of the schedule, or none when the table does not list it for the kind |
 | AI archive | `ratatoskr-chatgpt` or `ratatoskr-claude`, by provider |
 
@@ -122,8 +124,8 @@ that the kind does not list, and then records no operation.
 - `succeeded`, `cancelled` and a reported `partially_succeeded` raise none. Neither does a failure that Edge finds
   while it answers the request, such as an archive or a vault write that the service refuses: the caller has the
   answer. The service that does the work raises no `operation_failed` for an operation of Platform.
-- A capture that a session of the Telegram bot sent raises none, because the bot shows its end in the message of
-  that capture. `operations.operations.followed_by_bot` records this when the operation is accepted. The bot's
+- A capture or a [new analysis](library-deletion.md#a-new-analysis) that a session of the Telegram bot asked for raises
+  none, because the bot shows its end in the message of that request. `operations.operations.followed_by_bot` records this when the operation is accepted. The bot's
   session is the kind `telegram_mini_app`. A Mini App with the same kind of session would need its own mark.
 - The capture of an entry of a feed raises none, because the list of the entries shows its end
   ([feeds.md](feeds.md)). `operations.operations.from_feed` records this when the operation is accepted.

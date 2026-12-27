@@ -16,6 +16,8 @@ failure or partial success. The decision is in [ADR-0014](../adr/0014-stale-oper
   and no chunk is a fact of the operation.
 - A delivered archive keeps its session for one day. The importer has this day for its first report, also when the
   window is shorter. The same holds for a [captured file](file-capture.md).
+- An operation whose [deletion from the library](library-deletion.md) is open is not stale. Edge repeats the deletion
+  until it is done.
 
 ## What the reaper does
 

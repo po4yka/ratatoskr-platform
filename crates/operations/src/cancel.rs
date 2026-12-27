@@ -24,11 +24,12 @@ use crate::{Operation, OperationError};
 /// The work that a request can stop, as `(kind, reporter)` of an operation.
 ///
 /// A row needs a service that consumes `platform.operation.cancel_requested.v1`, stops and reports
-/// `cancelled`. The extractor and Knowledge do both halves of a capture, and the two archive
-/// importers stop their import. A capture of a social provider and an import of a Data Export, like
-/// every other kind, have no service that would answer.
+/// `cancelled`. The extractor and Knowledge do both halves of a capture, Knowledge makes an analysis
+/// again, and the two archive importers stop their import. A capture of a social provider and an import
+/// of a Data Export, like every other kind, have no service that would answer.
 const STOPPABLE: &[(&str, &str)] = &[
     ("content.capture.submit", "ratatoskr-extractor"),
+    ("library.item.reanalyze", "ratatoskr-knowledge"),
     ("ai_archive.import", "ratatoskr-claude"),
     ("ai_archive.import", "ratatoskr-chatgpt"),
 ];
@@ -93,6 +94,7 @@ pub async fn request_cancellation(
     let row = sqlx::query(
         "select operation_id, owner_user_id, kind, status, stage, progress_percent,
                 correlation_id, reporter, retryable, held_by_platform, from_feed,
+                item_removed_at is not null as item_removed,
                 cancellation_requested_at,
                 accepted_at, status_changed_at, terminated_at
            from operations.operations
@@ -187,6 +189,9 @@ pub(crate) fn operation_from_row(row: &sqlx::postgres::PgRow) -> Result<Operatio
             .try_get("held_by_platform")
             .map_err(PersistenceError::Query)?,
         from_feed: row.try_get("from_feed").map_err(PersistenceError::Query)?,
+        item_removed: row
+            .try_get("item_removed")
+            .map_err(PersistenceError::Query)?,
         cancellation_requested_at: requested_at.map(crate::from_offset),
         accepted_at: crate::from_offset(
             row.try_get("accepted_at")

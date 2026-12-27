@@ -78,6 +78,9 @@ pub struct LibraryAnalysis {
     pub read_state: ReadState,
     /// Whether the caller marked the analysis as a favorite.
     pub favorite: bool,
+    /// The analysis that the library shows for the source now, when it is another one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub newer_analysis_id: Option<uuid::Uuid>,
 }
 
 /// One statement of a result and one block that supports it.
@@ -174,7 +177,7 @@ pub enum SourceFamily {
 }
 
 impl SourceFamily {
-    const fn as_str(self) -> &'static str {
+    pub(crate) const fn as_str(self) -> &'static str {
         match self {
             Self::Repository => "repository",
             Self::Social => "social",
@@ -341,7 +344,7 @@ pub const SOURCE_ANALYSIS_DOC: RouteDoc = RouteDoc {
         },
         ResponseDoc {
             status: 404,
-            description: "The source has no analysis yet or never gets one, is absent, or belongs to another principal.",
+            description: "`platform.library.source_removed`: the caller deleted the source from the library, and it stays out. `platform.resource.not_found`: the source has no analysis yet or never gets one, is absent, or belongs to another principal.",
             payload: Some(Payload::Json("ErrorEnvelope")),
         },
         ResponseDoc {

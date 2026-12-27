@@ -728,6 +728,7 @@ create table operations.operations (
     status_changed_at  timestamptz not null,
     terminated_at      timestamptz,
     reported_at        timestamptz,
+    item_removed_at    timestamptz,
 
     constraint operations_status_is_known
         check (status in ('accepted', 'queued', 'running',
@@ -770,6 +771,9 @@ comment on column operations.operations.reported_at is
     'When the producer made the newest report that was taken, from `occurred_at` of its envelope. A '
     'report that repeats the status changes the stage only when it is newer. Null before the first '
     'report, and never a sign of life for the reaper.';
+comment on column operations.operations.item_removed_at is
+    'When the item that this capture led to left the library of its owner. Its key is free then, so the '
+    'same link is new work. The bot reads these rows in the order of this time.';
 comment on column operations.operations.reporter is
     'The one service this operation was dispatched to, as the `producer` of the reports it may '
     'receive (XR-021 R3-02). Written once, when the operation is accepted. Knowledge may report too '
@@ -804,6 +808,10 @@ create index operations_live_idx
 
 create index operations_correlation_id_idx
     on operations.operations (correlation_id);
+
+create index operations_item_removed_idx
+    on operations.operations (owner_user_id, item_removed_at, operation_id)
+    where item_removed_at is not null;
 
 -- ARCHITECTURE S8.1 scopes the idempotency key by actor, route and operation kind. The route is not
 -- a column here — it belongs to the ledger below, which is where a reservation is taken — so what
@@ -1090,6 +1098,84 @@ comment on table operations.operation_results is
 
 create index operation_results_operation_id_idx
     on operations.operation_results (operation_id);
+
+-- A deletion from the library looks for the captures that led to a source.
+create index operation_results_target_idx
+    on operations.operation_results (target);
+
+-- ---------------------------------------------------------------------------------------------
+-- library_deletions
+-- ---------------------------------------------------------------------------------------------
+
+create table operations.library_deletions (
+    operation_id    uuid        primary key,
+    owner_user_id   uuid        not null,
+    family          text        not null,
+    source_id       uuid        not null,
+    requested_at    timestamptz not null,
+    step            text        not null default 'analyses',
+    attempts        integer     not null default 0,
+    attempted_at    timestamptz,
+    next_attempt_at timestamptz not null,
+    reopened_at     timestamptz,
+
+    constraint library_deletions_family_is_known
+        check (family in ('article', 'repository', 'social', 'ai_archive_conversation',
+                          'ai_archive_project', 'note')),
+    constraint library_deletions_step_is_known
+        check (step in ('analyses', 'files', 'done')),
+    constraint library_deletions_only_an_article_has_files
+        check (step <> 'files' or family = 'article'),
+    constraint library_deletions_attempts_are_not_negative
+        check (attempts >= 0)
+);
+
+comment on table operations.library_deletions is
+    'One row for each item that a user deleted from the library. It names the source and holds no '
+    'content. The rows stay for good: after a restore of a service from a backup an operator opens them '
+    'again, and the deletion is repeated (docs/specs/library-deletion.md).';
+comment on column operations.library_deletions.operation_id is
+    'References operations.operations semantically, with no foreign key: rows that were copied into an '
+    'older backup can name an operation that the backup does not have.';
+comment on column operations.library_deletions.step is
+    'What comes next: `analyses` in Knowledge, then `files` in the Extractor for an article.';
+comment on column operations.library_deletions.reopened_at is
+    'When an operator opened the row again. Such a row goes after the new ones.';
+
+create index library_deletions_due_idx
+    on operations.library_deletions (next_attempt_at)
+    where step <> 'done';
+
+create index library_deletions_owner_idx
+    on operations.library_deletions (owner_user_id, requested_at);
+
+-- ---------------------------------------------------------------------------------------------
+-- library_returns
+-- ---------------------------------------------------------------------------------------------
+
+create table operations.library_returns (
+    owner_user_id   uuid        not null,
+    family          text        not null,
+    source_id       uuid        not null,
+    requested_at    timestamptz not null,
+    attempts        integer     not null default 0,
+    next_attempt_at timestamptz not null,
+
+    primary key (owner_user_id, family, source_id),
+
+    constraint library_returns_family_is_known
+        check (family in ('repository', 'social', 'ai_archive_conversation', 'ai_archive_project',
+                          'note')),
+    constraint library_returns_attempts_are_not_negative
+        check (attempts >= 0)
+);
+
+comment on table operations.library_returns is
+    'One row for each deleted source that its user brought back and whose service did not answer yet. The '
+    'row goes with the answer, with a new deletion of the source, or after a day.';
+
+create index library_returns_due_idx
+    on operations.library_returns (next_attempt_at);
 
 -- ---------------------------------------------------------------------------------------------
 -- operation_errors
