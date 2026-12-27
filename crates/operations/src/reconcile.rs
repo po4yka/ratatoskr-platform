@@ -83,6 +83,9 @@ pub async fn run_once(
                              where t.operation_id = o.operation_id
                                and t.session_state <> 'failed'
                                and t.expires_at > $3)
+            and not exists (select 1
+                              from operations.library_deletions d
+                             where d.operation_id = o.operation_id and d.step <> 'done')
           order by o.status_changed_at, o.operation_id
           limit $2",
     )

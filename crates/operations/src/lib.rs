@@ -39,6 +39,7 @@ mod admin;
 pub mod archive;
 pub mod authority;
 pub mod cancel;
+pub mod library_deletions;
 pub mod list;
 pub mod notes;
 pub mod notes_conflicts;
