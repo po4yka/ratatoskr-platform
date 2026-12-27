@@ -81,7 +81,9 @@ async fn end_all(pool: &PgPool, at: Timestamp, deferred: bool) {
 async fn drain(pool: &PgPool, daily: i32, at: Timestamp) -> usize {
     let mut captured = 0;
     loop {
-        let step = capture_waiting(pool, daily, at).await.unwrap();
+        let step = capture_waiting(pool, &Fake::new([]), daily, at)
+            .await
+            .unwrap();
         if step == 0 {
             return captured;
         }
@@ -106,14 +108,29 @@ async fn at_most_three_captures_run_at_a_time_and_the_newest_go_first() {
     let owner = user(pool).await;
     let feed = waiting(pool, owner, "a", 5).await;
 
-    assert_eq!(capture_waiting(pool, 20, now()).await.unwrap(), 3);
-    assert_eq!(capture_waiting(pool, 20, now()).await.unwrap(), 0);
+    assert_eq!(
+        capture_waiting(pool, &Fake::new([]), 20, now())
+            .await
+            .unwrap(),
+        3
+    );
+    assert_eq!(
+        capture_waiting(pool, &Fake::new([]), 20, now())
+            .await
+            .unwrap(),
+        0
+    );
     assert_eq!(
         captured(pool, owner, feed).await,
         ["a-04", "a-03", "a-02"].map(|name| format!("https://example.test/{name}"))
     );
     end_all(pool, now(), false).await;
-    assert_eq!(capture_waiting(pool, 20, now()).await.unwrap(), 2);
+    assert_eq!(
+        capture_waiting(pool, &Fake::new([]), 20, now())
+            .await
+            .unwrap(),
+        2
+    );
 
     let quiet: bool = sqlx::query_scalar("select bool_and(from_feed) from operations.operations")
         .fetch_one(pool)
@@ -177,7 +194,12 @@ async fn a_bound_of_zero_leaves_every_entry_to_a_click() {
     let pool = harness.pool();
     let owner = user(pool).await;
     let feed = waiting(pool, owner, "a", 1).await;
-    assert_eq!(capture_waiting(pool, 0, now()).await.unwrap(), 0);
+    assert_eq!(
+        capture_waiting(pool, &Fake::new([]), 0, now())
+            .await
+            .unwrap(),
+        0
+    );
     assert_eq!(states(pool, owner, feed).await[0].1, EntryState::Waiting);
 
     harness.cleanup().await.expect("cleanup");
@@ -196,7 +218,12 @@ async fn an_entry_that_waited_a_week_is_left_to_the_user() {
     let later = now() + hours(7 * 24 + 1);
     platform_feeds::sweep(pool, later).await.unwrap();
     assert_eq!(states(pool, owner, feed).await[0].1, EntryState::Skipped);
-    assert_eq!(capture_waiting(pool, 20, later).await.unwrap(), 0);
+    assert_eq!(
+        capture_waiting(pool, &Fake::new([]), 20, later)
+            .await
+            .unwrap(),
+        0
+    );
 
     harness.cleanup().await.expect("cleanup");
 }
@@ -208,10 +235,20 @@ async fn a_used_model_budget_stops_the_captures_until_the_next_day() {
     let owner = user(pool).await;
     waiting(pool, owner, "a", 9).await;
 
-    assert_eq!(capture_waiting(pool, 20, now()).await.unwrap(), 3);
+    assert_eq!(
+        capture_waiting(pool, &Fake::new([]), 20, now())
+            .await
+            .unwrap(),
+        3
+    );
     end_all(pool, now(), true).await;
     let later = now() + minutes(5);
-    assert_eq!(capture_waiting(pool, 20, later).await.unwrap(), 0);
+    assert_eq!(
+        capture_waiting(pool, &Fake::new([]), 20, later)
+            .await
+            .unwrap(),
+        0
+    );
 
     // A capture that got its analysis shows that there is room again. This one is of the user.
     platform_operations::accept(
@@ -226,14 +263,23 @@ async fn a_used_model_budget_stops_the_captures_until_the_next_day() {
     .await
     .expect("a capture");
     end_all(pool, later, false).await;
-    assert_eq!(capture_waiting(pool, 20, later).await.unwrap(), 3);
+    assert_eq!(
+        capture_waiting(pool, &Fake::new([]), 20, later)
+            .await
+            .unwrap(),
+        3
+    );
     end_all(pool, later + minutes(1), true).await;
     assert_eq!(
-        capture_waiting(pool, 20, later + minutes(2)).await.unwrap(),
+        capture_waiting(pool, &Fake::new([]), 20, later + minutes(2))
+            .await
+            .unwrap(),
         0
     );
     assert_eq!(
-        capture_waiting(pool, 20, now() + hours(12)).await.unwrap(),
+        capture_waiting(pool, &Fake::new([]), 20, now() + hours(12))
+            .await
+            .unwrap(),
         3
     );
 

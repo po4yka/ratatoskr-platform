@@ -62,6 +62,6 @@ async fn step(
     reader: &FeedReaderClient,
     daily_captures: i32,
 ) -> Result<ReadStep, platform_feeds::FeedError> {
-    platform_feeds::capture_waiting(pool, daily_captures, jiff::Timestamp::now()).await?;
+    platform_feeds::capture_waiting(pool, reader, daily_captures, jiff::Timestamp::now()).await?;
     platform_feeds::read_due(pool, reader, jiff::Timestamp::now()).await
 }

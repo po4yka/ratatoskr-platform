@@ -22,6 +22,8 @@ use crate::gateway::Gateway;
 
 const READ_PATH: &str = "/internal/feeds/read";
 const REMOVAL_PATH: &str = "/internal/library/removals";
+const REMOVED_PATH: &str = "/internal/library/removed-addresses/check";
+const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 /// The extractor ends a read after 30 seconds.
 const READ_TIMEOUT: Duration = Duration::from_secs(40);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -133,6 +135,32 @@ impl FeedReader for FeedReaderClient {
             None => ReadOutcome::ReaderUnavailable,
         }
     }
+
+    async fn is_removed(&self, owner: uuid::Uuid, url: &str) -> Option<bool> {
+        let question = serde_json::json!({"tenant": format!("user:{owner}"), "url": url});
+        let question = question.to_string().into_bytes();
+        let (status, body) = self.call(REMOVED_PATH, question, CHECK_TIMEOUT).await?;
+        match status {
+            StatusCode::OK => serde_json::from_slice::<Removed>(&body?)
+                .ok()
+                .map(|answer| answer.removed),
+            // An extractor without the route deletes nothing, and an address that it does not take was
+            // never captured.
+            StatusCode::NOT_FOUND | StatusCode::BAD_REQUEST | StatusCode::PAYLOAD_TOO_LARGE => {
+                Some(false)
+            }
+            _ => {
+                tracing::debug!(status = status.as_u16(), "the extractor checked no address");
+                None
+            }
+        }
+    }
+}
+
+/// Whether the user deleted a page.
+#[derive(serde::Deserialize)]
+struct Removed {
+    removed: bool,
 }
 
 const REFUSED: ReadOutcome = failed(ReadError::AddressDenied);

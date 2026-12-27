@@ -80,12 +80,10 @@ impl From<sqlx::Error> for FeedError {
 /// Make the changes to the feeds of one user follow each other, until the transaction ends.
 ///
 /// The number of subscriptions, the captures of a day and "this page is captured already" are facts
-/// about all feeds of the user, so the lock of one row does not protect them.
+/// about all feeds of the user, so the lock of one row does not protect them. A deletion from the library
+/// takes the same lock.
 async fn lock_owner(connection: &mut PgConnection, owner: Uuid) -> Result<(), FeedError> {
-    sqlx::query("select pg_advisory_xact_lock(hashtextextended('platform.feeds:' || $1::text, 0))")
-        .bind(owner)
-        .execute(connection)
-        .await?;
+    platform_operations::library_deletions::lock_captures(connection, owner).await?;
     Ok(())
 }
 

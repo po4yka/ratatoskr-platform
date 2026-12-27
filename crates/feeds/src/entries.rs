@@ -58,7 +58,9 @@ pub struct Entry {
     pub operation_id: Option<Uuid>,
     /// The status of that operation, absent when the operation does not exist any more.
     pub operation_status: Option<OperationStatus>,
-    /// The analysis that the capture led to.
+    /// Whether the item of the capture was deleted from the library.
+    pub item_removed: bool,
+    /// The analysis that the capture led to. Absent when the item was deleted.
     pub analysis_id: Option<Uuid>,
 }
 
@@ -88,9 +90,10 @@ pub async fn list_entries(
         return Ok(None);
     }
     let rows = sqlx::query(
-        "select e.*, o.status,
+        "select e.*, o.status, o.item_removed_at is not null as item_removed,
                 (select r.target from operations.operation_results r
-                  where r.operation_id = e.operation_id and r.result_kind = 'knowledge.analysis'
+                  where r.operation_id = o.operation_id and o.item_removed_at is null
+                    and r.result_kind = 'knowledge.analysis'
                   order by r.recorded_at desc, r.result_id desc limit 1) as analysis
            from platform_ingest.feed_entries e
            left join operations.operations o on o.operation_id = e.operation_id
@@ -128,6 +131,7 @@ fn from_row(row: &PgRow) -> Result<Entry, FeedError> {
                 platform_operations::status_from_str(&status).ok_or_else(|| crate::unknown(&status))
             })
             .transpose()?,
+        item_removed: row.try_get("item_removed")?,
         analysis_id: analysis.and_then(|target| target.strip_prefix("analysis:")?.parse().ok()),
     })
 }
